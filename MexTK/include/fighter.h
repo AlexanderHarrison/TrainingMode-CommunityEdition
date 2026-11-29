@@ -3481,6 +3481,6 @@ GXColor Fighter_GetPlyHUDColor(int ply); // used for lupe, pokemon stadium text 
 void FSmash_GetASForAnalogAngle(GOBJ *ft);
 Mtx *Fighter_GetMtxPtr(FighterData *fp);
 void Kirby_RemoveKirbyHat(GOBJ *ft);
-void Kirby_SetKirbyHat(GOBJ *ft, int hat_kind, bool play_sfx);
+void Kirby_SetKirbyHat(GOBJ *ft, int hat_kind, int play_sfx);
 
 #endif
