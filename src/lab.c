@@ -4696,7 +4696,8 @@ void Record_Restart(SavestateHeader *savestate, int flags) {
 }
 
 void Record_LoadSavestate(SavestateHeader *savestate) {
-    Record_Restart(savestate, 0);
+    if (event_vars->game_timer != savestate->frame)
+        Record_Restart(savestate, 0);
     Record_RerollSlotRNG();
 }
 

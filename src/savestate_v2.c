@@ -1,5 +1,8 @@
 #include "events.h"
 
+// #define DEBUG_PRINT OSReport
+#define DEBUG_PRINT(...) do {} while (0)
+
 static bool ItemAttachBone(ItemSaveState_v2 *st, JOBJ *item_jobj) {
     if (item_jobj == 0)
         return false;
@@ -12,7 +15,7 @@ static bool ItemAttachBone(ItemSaveState_v2 *st, JOBJ *item_jobj) {
     ) {
         st->attached = item_jobj;
         st->attached_to = robj->u.jobj;
-        OSReport("save: attached %p->%p!\n", st->attached, st->attached_to);
+        DEBUG_PRINT("save: attached %p->%p!\n", st->attached, st->attached_to);
         return true;
     }
     
@@ -85,7 +88,7 @@ static GOBJ *IDToGOBJ(GOBJ *gobj) {
             list_idx--;
         }
 
-        OSReport("load: list_idx out of bounds in IDToGOBJ!\n");
+        DEBUG_PRINT("load: list_idx out of bounds in IDToGOBJ!\n");
     }
     
     return 0;
@@ -125,7 +128,7 @@ static ItemLinkData *ItemLinkDataToID(ItemLinkData *item_link_data) {
 
     if (owner)
         return (ItemLinkData *)GOBJToID(owner);
-    OSReport("GOBJ not found for item_link_data pointer!\n");
+    DEBUG_PRINT("GOBJ not found for item_link_data pointer!\n");
     return 0;
 }
 
@@ -235,7 +238,7 @@ static void SaveGOBJ(GOBJSaveState_v2 *state, GOBJ *gobj) {
         for (GOBJProc *proc = proc_lists[i]; proc; proc = proc->next) {
             if (proc->parentGOBJ == gobj) {
                 if (proc_count == countof(state->proc)) {
-                    OSReport("too many gobj procs!\n");
+                    DEBUG_PRINT("too many gobj procs!\n");
                     break;
                 }
 
@@ -260,7 +263,7 @@ static void SaveGOBJObject(JOBJSaveState_v2 *state, GOBJ *gobj) {
 }
         
 static GOBJ *LoadGOBJ(GOBJSaveState_v2 *state) {
-    // OSReport("spawn gobj %i %i %i\n", gobj->entity_class, gobj->p_link, gobj->p_priority);
+    // DEBUG_PRINT("spawn gobj %i %i %i\n", gobj->entity_class, gobj->p_link, gobj->p_priority);
 
     GOBJ *gobj = GObj_Create(state->entity_class, state->p_link, state->p_priority);
     GObj_AddGXLink(gobj, state->gx_cb, state->gx_link, state->gx_pri);
@@ -343,7 +346,7 @@ static bool PotentialJOBJ(JOBJ *ptr) {
 // use enum savestate_flags for flags
 int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
 {
-    OSReport("START SAVE --------------------------------------\n");
+    DEBUG_PRINT("START SAVE --------------------------------------\n");
 
     savestate->header.version_major = 2;
     savestate->header.version_minor = 0;
@@ -439,7 +442,7 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
             memcpy(&ft_data->hitbox, &fighter_data->hitbox, sizeof(fighter_data->hitbox));
             for (u32 k = 0; k < countof(fighter_data->hitbox); k++)
             {
-                OSReport("save: ft hitbox %x -> %x\n", ft_data->hitbox[k].bone, BoneToID(fighter, ft_data->hitbox[k].bone));
+                DEBUG_PRINT("save: ft hitbox %x -> %x\n", ft_data->hitbox[k].bone, BoneToID(fighter, ft_data->hitbox[k].bone));
                 ft_data->hitbox[k].bone = BoneToID(fighter, ft_data->hitbox[k].bone);
                 for (u32 l = 0; l < countof(fighter_data->hitbox->victims); l++)
                     ft_data->hitbox[k].victims[l].data = FtDataToID(ft_data->hitbox[k].victims[l].data);
@@ -449,7 +452,7 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
             memcpy(&ft_data->throw_hitbox, &fighter_data->throw_hitbox, sizeof(fighter_data->throw_hitbox));
             for (u32 k = 0; k < countof(fighter_data->throw_hitbox); k++)
             {
-                OSReport("save: ft throw hitbox %x -> %x\n", ft_data->throw_hitbox[k].bone, BoneToID(fighter, ft_data->throw_hitbox[k].bone));
+                DEBUG_PRINT("save: ft throw hitbox %x -> %x\n", ft_data->throw_hitbox[k].bone, BoneToID(fighter, ft_data->throw_hitbox[k].bone));
                 ft_data->throw_hitbox[k].bone = BoneToID(fighter, ft_data->throw_hitbox[k].bone);
                 for (u32 l = 0; l < countof(fighter_data->throw_hitbox->victims); l++)
                     ft_data->throw_hitbox[k].victims[l].data = FtDataToID(ft_data->throw_hitbox[k].victims[l].data);
@@ -467,14 +470,14 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
             int fighter_var_ptr_count = 0;
             for (int i = 0; i < 52; ++i) {
                 if (fighter_var_ptr_count == countof(ft_data->fighter_var_ptrs)) {
-                    OSReport("too many itemvar ptrs!\n");
+                    DEBUG_PRINT("too many itemvar ptrs!\n");
                     break;
                 }
     
                 GOBJ *ptr = ft_data->fighter_var.as_ptr[i];
                 GOBJ *id = GOBJToID(ptr);
                 if (id) {
-                    OSReport("save fighter var ptr %p:%p at %i\n", ptr, id, i);
+                    DEBUG_PRINT("save fighter var ptr %p:%p at %i\n", ptr, id, i);
                     ft_data->fighter_var.as_ptr[i] = id;
                     ft_data->fighter_var_ptrs[fighter_var_ptr_count++] = (VarPtr) {
                         .valid = 1,
@@ -489,14 +492,14 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
             int state_var_ptr_count = 0;
             for (int i = 0; i < 18; ++i) {
                 if (state_var_ptr_count == countof(ft_data->state_var_ptrs)) {
-                    OSReport("too many itemvar ptrs!\n");
+                    DEBUG_PRINT("too many itemvar ptrs!\n");
                     break;
                 }
     
                 GOBJ *ptr = ft_data->state_var.as_ptr[i];
                 GOBJ *id = GOBJToID(ptr);
                 if (id) {
-                    OSReport("save item var ptr %p at %i\n", ptr, i);
+                    DEBUG_PRINT("save item var ptr %p at %i\n", ptr, i);
                     ft_data->state_var.as_ptr[i] = id;
                     ft_data->state_var_ptrs[state_var_ptr_count++] = (VarPtr) {
                         .valid = 1,
@@ -513,13 +516,13 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
     for (GOBJ *item = (*stc_gobj_lookup)[MATCHPLINK_ITEM]; item; item = item->next) {
         // TODO rename gobj/item
         if (item_count == countof(savestate->item_state)) {
-            OSReport("too many items!\n");
+            DEBUG_PRINT("too many items!\n");
             break;
         }
 
         ItemSaveState_v2 *item_state = &savestate->item_state[item_count++];
         
-        OSReport("save item %i %p\n", item_count, item);
+        DEBUG_PRINT("save item %i %p\n", item_count, item);
         item_state->is_exist = 1;
         SaveGOBJ(&item_state->gobj, item);
         SaveGOBJObject(&item_state->jobj, item);
@@ -549,7 +552,7 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
 
         for (int i = 0; i < 4; ++i) {
             item_state->data.hitbox[i].bone = JOBJToID(item, item_data->hitbox[i].bone);
-            OSReport("save: item hitbox %p\n", item_state->data.hitbox[i].bone);
+            DEBUG_PRINT("save: item hitbox %p\n", item_state->data.hitbox[i].bone);
         }
 
         for (int i = 0; i < 2; ++i)
@@ -561,16 +564,16 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
         int var_ptr_count = 0;
         for (int i = 0; i < 126; ++i) {
             if (var_ptr_count == countof(item_state->var_ptrs)) {
-                OSReport("too many itemvar ptrs!\n");
+                DEBUG_PRINT("too many itemvar ptrs!\n");
                 break;
             }
 
             GOBJ *ptr = item_state->data.item_var.as_ptr[i];
-            // OSReport("save: check item var %u %p\n", i, ptr);
+            // DEBUG_PRINT("save: check item var %u %p\n", i, ptr);
             
             GOBJ *gobj_id = GOBJToID(ptr);
             if (gobj_id) {
-                OSReport("save itvar_ptr %p at %i (GOBJ)\n", ptr, i);
+                DEBUG_PRINT("save itvar_ptr %p at %i (GOBJ)\n", ptr, i);
                 item_state->data.item_var.as_ptr[i] = gobj_id;
                 item_state->var_ptrs[var_ptr_count++] = (VarPtr) {
                     .valid = 1,
@@ -581,7 +584,7 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
 
             void *userdata_id = UserdataToID(ptr);
             if (userdata_id) {
-                OSReport("save itvar_ptr %p at %i (Userdata)\n", ptr, i);
+                DEBUG_PRINT("save itvar_ptr %p at %i (Userdata)\n", ptr, i);
                 item_state->data.item_var.as_ptr[i] = userdata_id;
                 item_state->var_ptrs[var_ptr_count++] = (VarPtr) {
                     .valid = 1,
@@ -597,7 +600,7 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
     int item_link_count = 0;
     for (GOBJ *item_link = (*stc_gobj_lookup)[MATCHPLINK_ITEMLINK]; item_link; item_link = item_link->next) {
         if (item_link_count == countof(savestate->item_link_state)) {
-            OSReport("too many item links!\n");
+            DEBUG_PRINT("too many item links!\n");
             break;
         }
 
@@ -642,7 +645,7 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
             }
 
             if (parent_fighter == 0) {
-                OSReport("Parent fighter not found!\n");
+                DEBUG_PRINT("Parent fighter not found!\n");
                 continue;
             }
 
@@ -664,14 +667,14 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
             ItemData *item_data = gobj->userdata;
             for (u32 i = 0; i < countof(item_data->item_var.as_ptr); ++i) {
                 ItemLinkData *ptr = item_data->item_var.as_ptr[i];
-                if (i == 0) OSReport("check root ptr %p\n", ptr);
+                if (i == 0) DEBUG_PRINT("check root ptr %p\n", ptr);
                 if (ptr == item_link_data_root) {
                     parent_item = gobj;
                     break;
                 }
             }
         }
-        OSReport("searching for %x, %x\n", item_link_data_root, parent_item);
+        DEBUG_PRINT("searching for %x, %x\n", item_link_data_root, parent_item);
         
         // Save and load the JOBJDesc model pointer for an ItemLink.
         // This pointer is stored in the attributes in the parent Item.
@@ -680,7 +683,7 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
         item_link_state->parent_item = 0;
         item_link_state->parent_item_attributes_jobj_desc_idx = 0;
         if (parent_item == 0) {
-            OSReport("Parent Item not found for ItemLink!\n");
+            DEBUG_PRINT("Parent Item not found for ItemLink!\n");
         } else {
             // Find model desc index in attributes.
             JOBJ *target_model = item_link->hsd_object;
@@ -705,11 +708,11 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
                 }
                 
                 if (item_link_state->parent_item == 0) {
-                    OSReport("Parent Item JOBJDesc not found for ItemLink model!\n");
+                    DEBUG_PRINT("Parent Item JOBJDesc not found for ItemLink model!\n");
                 } 
             }
         }
-        OSReport("save itemlink %x %x %x %x\n", GOBJToID(item_link), item_link_state->parent_fighter, item_link_state->parent_item, item_link_state->parent_item_attributes_jobj_desc_idx);
+        DEBUG_PRINT("save itemlink %x %x %x %x\n", GOBJToID(item_link), item_link_state->parent_fighter, item_link_state->parent_item, item_link_state->parent_item_attributes_jobj_desc_idx);
     }
 
     if ((flags & Savestate_Silent) == 0) {
@@ -726,7 +729,7 @@ int Savestate_Save_v2(Savestate_v2 *savestate, int flags)
 // use enum savestate_flags for flags
 int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
 {
-    OSReport("START LOAD --------------------------------------\n");
+    DEBUG_PRINT("START LOAD --------------------------------------\n");
 
     if (!savestate->header.is_initialized) {
         if ((flags & Savestate_Silent) == 0)
@@ -734,7 +737,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
         return false;
     }
     
-    OSReport("load 1\n");
+    DEBUG_PRINT("load 1\n");
     
     // Enter sleep.
     // Do this before removing/spawning items to avoid double freeing items
@@ -756,7 +759,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
         }
     }
     
-    OSReport("load 2\n");
+    DEBUG_PRINT("load 2\n");
     
     // remove all existing items
     for (GOBJ *item = (*stc_gobj_lookup)[MATCHPLINK_ITEM]; item; item = item->next)
@@ -764,7 +767,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
     for (GOBJ *item = (*stc_gobj_lookup)[MATCHPLINK_ITEMLINK]; item; item = item->next)
         GObj_Destroy(item);
     
-    OSReport("load 3\n");
+    DEBUG_PRINT("load 3\n");
 
     // spawn items
     GOBJ *spawned_items[countof(savestate->item_state)];
@@ -778,12 +781,12 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
         memcpy(item_data, &item_state->data, sizeof(ItemData));
         LoadGOBJData(item, &item_state->jobj, &item_state->gobj, item_data);
 
-        OSReport("load: spawned item %x %x\n", GOBJToID(item), item);
+        DEBUG_PRINT("load: spawned item %x %x\n", GOBJToID(item), item);
 
         spawned_items[i] = item;
     }
 
-    OSReport("load 4\n");
+    DEBUG_PRINT("load 4\n");
     
     // spawn item links
     GOBJ *spawned_item_links[countof(savestate->item_link_state)];
@@ -796,9 +799,9 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
         ItemLinkData *item_link_data = HSD_ObjAlloc(stc_item_link_alloc_data);
         memcpy(item_link_data, &item_link_state->data, sizeof(ItemLinkData));
     
-        // OSReport("LOAD MODEL AT %p\n", item_link_state->model_desc);
+        // DEBUG_PRINT("LOAD MODEL AT %p\n", item_link_state->model_desc);
         GOBJ *parent_item = IDToGOBJ(item_link_state->parent_item);
-        OSReport("load: parent item %x %x for %x %x\n", item_link_state->parent_item, parent_item, GOBJToID(item_link), item_link);
+        DEBUG_PRINT("load: parent item %x %x for %x %x\n", item_link_state->parent_item, parent_item, GOBJToID(item_link), item_link);
 
         ItemData *parent_item_data = parent_item->userdata;
         JOBJDesc **attrs = parent_item_data->itData->param_ext;
@@ -809,7 +812,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
         
         spawned_item_links[i] = item_link;
     }
-    OSReport("load 5\n");
+    DEBUG_PRINT("load 5\n");
 
     // restore item pointers
     for (u32 i = 0; i < countof(savestate->item_state); ++i) {
@@ -842,7 +845,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
 
             GOBJ *id = item_state->data.item_var.as_ptr[var_ptr.index];
             GOBJ *ptr = IDToGOBJ(id);
-            OSReport("restore item var ptr %i %p\n", var_ptr.index, ptr);
+            DEBUG_PRINT("restore item var ptr %i %p\n", var_ptr.index, ptr);
             item_data->item_var.as_ptr[var_ptr.index] = ptr;
         }
 
@@ -850,7 +853,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
 
         for (int i = 0; i < 4; ++i) {
             item_data->hitbox[i].bone = IDToJOBJ(item, item_state->data.hitbox[i].bone);
-            OSReport("load: item hitbox %x -> %x\n", item_state->data.hitbox[i].bone, item_data->hitbox[i].bone);
+            DEBUG_PRINT("load: item hitbox %x -> %x\n", item_state->data.hitbox[i].bone, item_data->hitbox[i].bone);
         }
             
         for (int i = 0; i < 2; ++i)
@@ -864,11 +867,11 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
         JOBJ *attached = IDToJOBJ(item, item_state->attached);
         JOBJ *attached_to = IDToJOBJ(item_data->fighter_gobj, item_state->attached_to);
         if (attached) {
-            OSReport("ATTACH ATTACH %x -> %x\n", attached, attached_to);
+            DEBUG_PRINT("ATTACH ATTACH %x -> %x\n", attached, attached_to);
             JOBJ_AttachPositionRotation(attached, attached_to);
         }
     }
-    OSReport("load 6\n");
+    DEBUG_PRINT("load 6\n");
 
     // restore item link pointers
     for (u32 i = 0; i < countof(savestate->item_link_state); ++i) {
@@ -901,7 +904,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
         //     JOBJ_AttachPositionRotation(attached, attached_to);
     }
 
-    OSReport("load 7\n");
+    DEBUG_PRINT("load 7\n");
     
     // loop through all players
     for (int i = 0; i < 6; i++)
@@ -925,12 +928,12 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
         // restore fighter data
         for (int j = 0; j < 2; j++)
         {
-            OSReport("load ft #%i sub %i\n", i, j);
+            DEBUG_PRINT("load ft #%i sub %i\n", i, j);
             
             FtSaveStateData_v2 *ft_data = &ft_state->data[j];
             if (ft_data->is_exist)
             {
-                OSReport("load ft 1\n", j);
+                DEBUG_PRINT("load ft 1\n", j);
                 
                 // get state
                 GOBJ *fighter = Fighter_GetSubcharGObj(i, j);
@@ -946,7 +949,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                 fighter_data->state.rate = ft_data->state_rate;
                 fighter_data->state.blend = ft_data->state_blend;
 
-                OSReport("load ft 2\n", j);
+                DEBUG_PRINT("load ft 2\n", j);
             
                 // restore phys struct
                 memcpy(&fighter_data->phys, &ft_data->phys, sizeof(fighter_data->phys)); // copy physics
@@ -964,7 +967,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                     fighter_data->phys.nudge_vel.X *= -1;
                 }
 
-                OSReport("load ft 3\n", j);
+                DEBUG_PRINT("load ft 3\n", j);
             
                 // restore inputs
                 memcpy(&fighter_data->input, &ft_data->input, sizeof(fighter_data->input)); // copy inputs
@@ -976,7 +979,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                     fighter_data->input.cstick_prev.X *= -1;
                 }
 
-                OSReport("load ft 4\n", j);
+                DEBUG_PRINT("load ft 4\n", j);
 
                 // restore coll data
                 CollData *thiscoll = &fighter_data->coll_data;
@@ -998,7 +1001,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                 thiscoll->joint_6 = joint_6;
                 thiscoll->joint_7 = joint_7;
 
-                OSReport("load ft 5\n", j);
+                DEBUG_PRINT("load ft 5\n", j);
             
                 fighter_data->ecb_bot_lock_frames = ft_data->ecb_bot_lock_frames;
                 fighter_data->ledge_cooldown = ft_data->ledge_cooldown;
@@ -1043,21 +1046,21 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                     }
                 }
 
-                OSReport("load ft 6\n", j);
+                DEBUG_PRINT("load ft 6\n", j);
             
                 // restore hitboxes
                 memcpy(&fighter_data->hitbox, &ft_data->hitbox, sizeof(fighter_data->hitbox));                   // copy hitbox
                 memcpy(&fighter_data->throw_hitbox, &ft_data->throw_hitbox, sizeof(fighter_data->throw_hitbox)); // copy hitbox
                 memcpy(&fighter_data->thrown_hitbox, &ft_data->thrown_hitbox, sizeof(fighter_data->thrown_hitbox));       // copy hitbox
 
-                OSReport("load ft 7\n", j);
+                DEBUG_PRINT("load ft 7\n", j);
             
                 // restore grab
                 memcpy(&fighter_data->grab, &ft_data->grab, sizeof(fighter_data->grab));
                 fighter_data->grab.attacker = IDToGOBJ(fighter_data->grab.attacker);
                 fighter_data->grab.victim = IDToGOBJ(fighter_data->grab.victim);
 
-                OSReport("load ft 8\n", j);
+                DEBUG_PRINT("load ft 8\n", j);
             
                 // restore cpu
                 memcpy(&fighter_data->cpu, &ft_data->cpu, sizeof(fighter_data->cpu)); // TODO check ptrs
@@ -1065,7 +1068,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                 memcpy(&fighter_data->wall, &ft_data->wall, sizeof(fighter_data->wall));
                 fighter_data->jab2_timer = ft_data->jab2_timer;
                 
-                OSReport("load ft 9\n", j);
+                DEBUG_PRINT("load ft 9\n", j);
 
                 // TODO check if we can id *_bubble struct bones
                 
@@ -1078,14 +1081,14 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                     IDToGOBJ(ft_data->item.held_special)
                 };
                 
-                OSReport("load ft 10\n", j);
+                DEBUG_PRINT("load ft 10\n", j);
             
                 // convert pointers
 
                 for (u32 k = 0; k < countof(fighter_data->hitbox); k++)
                 {
                     fighter_data->hitbox[k].bone = IDToBone(fighter, ft_data->hitbox[k].bone);
-                    OSReport("load: ft hitbox %x -> %x\n", ft_data->hitbox[k].bone, fighter_data->hitbox[k].bone);
+                    DEBUG_PRINT("load: ft hitbox %x -> %x\n", ft_data->hitbox[k].bone, fighter_data->hitbox[k].bone);
                     for (u32 l = 0; l < countof(fighter_data->hitbox->victims); l++) // pointers to hitbox victims
                     {
                         fighter_data->hitbox[k].victims[l].data = IDToFtData(ft_data->hitbox[k].victims[l].data);
@@ -1093,7 +1096,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                 }
                 for (u32 k = 0; k < countof(fighter_data->throw_hitbox); k++)
                 {
-                    OSReport("load: ft throw hitbox %x -> %x\n", ft_data->throw_hitbox[k].bone, BoneToID(fighter, ft_data->throw_hitbox[k].bone));
+                    DEBUG_PRINT("load: ft throw hitbox %x -> %x\n", ft_data->throw_hitbox[k].bone, BoneToID(fighter, ft_data->throw_hitbox[k].bone));
                     fighter_data->throw_hitbox[k].bone = IDToBone(fighter, ft_data->throw_hitbox[k].bone);
                     for (u32 l = 0; l < countof(fighter_data->throw_hitbox->victims); l++) // pointers to hitbox victims
                     {
@@ -1106,7 +1109,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                     fighter_data->thrown_hitbox.victims[k].data = IDToFtData(ft_data->thrown_hitbox.victims[k].data);
                 }
 
-                OSReport("load ft 11\n", j);
+                DEBUG_PRINT("load ft 11\n", j);
             
                 // restore fighter variables
                 memcpy(&fighter_data->fighter_var, &ft_data->fighter_var, sizeof(fighter_data->fighter_var)); // copy hitbox
@@ -1115,18 +1118,18 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                 fighter_data->anim_curr_ARAM = 0;
                 fighter_data->anim_persist_ARAM = 0;
 
-                OSReport("load ft 12\n", j);
+                DEBUG_PRINT("load ft 12\n", j);
             
                 // enter backed up state
                 GOBJ *anim_source = 0;
                 if (fighter_data->flags.is_robj_child == 1)
                     anim_source = fighter_data->grab.attacker;
-                OSReport("fighter %p\n", fighter);
+                DEBUG_PRINT("fighter %p\n", fighter);
                 Fighter_SetAllHurtboxesNotUpdated(fighter);
                 ActionStateChange(ft_data->state_frame, ft_data->state_rate, -1, fighter, ft_data->state_id, 0, anim_source);
                 fighter_data->state.blend = 0;
 
-                OSReport("load ft 13\n", j);
+                DEBUG_PRINT("load ft 13\n", j);
             
                 // copy physics again to work around some bugs. Notably, this fixes savestates during dash.
                 memcpy(&fighter_data->phys, &ft_data->phys, sizeof(fighter_data->phys));
@@ -1144,7 +1147,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                     fighter_data->phys.nudge_vel.X *= -1;
                 }
 
-                OSReport("load ft 14\n", j);
+                DEBUG_PRINT("load ft 14\n", j);
             
                 // restore state variables
                 memcpy(&fighter_data->state_var, &ft_data->state_var, sizeof(fighter_data->state_var)); // copy hitbox
@@ -1165,7 +1168,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                 // restore hurt variables
                 memcpy(&fighter_data->hurt, &ft_data->hurt, sizeof(fighter_data->hurt)); // copy hurtbox
 
-                OSReport("load ft 15\n", j);
+                DEBUG_PRINT("load ft 15\n", j);
             
                 // update jobj position
                 JOBJ *fighter_jobj = fighter->hsd_object;
@@ -1179,7 +1182,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                 // remove color overlay
                 Fighter_ColAnim_Remove(fighter_data, 9);
 
-                OSReport("load ft 16\n", j);
+                DEBUG_PRINT("load ft 16\n", j);
             
                 // restore color
                 memcpy(fighter_data->color, ft_data->color, sizeof(fighter_data->color));
@@ -1195,7 +1198,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                 memcpy(&fighter_data->reflect_hit, &ft_data->reflect_hit, sizeof(fighter_data->reflect_hit));
                 memcpy(&fighter_data->absorb_hit, &ft_data->absorb_hit, sizeof(fighter_data->absorb_hit));
 
-                OSReport("load ft 17\n", j);
+                DEBUG_PRINT("load ft 17\n", j);
             
                 // restore callback functions
                 memcpy(&fighter_data->cb, &ft_data->cb, sizeof(fighter_data->cb));
@@ -1208,10 +1211,10 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                     GOBJ *id = fighter_data->fighter_var.as_ptr[var_ptr.index];
                     GOBJ *ptr = IDToGOBJ(id);
                     fighter_data->fighter_var.as_ptr[var_ptr.index] = ptr;
-                    OSReport("restore fighter var ptr %i %p:%p\n", var_ptr.index, ptr, id);
+                    DEBUG_PRINT("restore fighter var ptr %i %p:%p\n", var_ptr.index, ptr, id);
                 }
     
-                OSReport("load ft 18\n", j);
+                DEBUG_PRINT("load ft 18\n", j);
             
                 // convert state var GOBJ pointers
                 for (u32 i = 0; i < countof(ft_data->state_var_ptrs); ++i) {
@@ -1221,10 +1224,10 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                     GOBJ *id = fighter_data->state_var.as_ptr[var_ptr.index];
                     GOBJ *ptr = IDToGOBJ(id);
                     fighter_data->state_var.as_ptr[var_ptr.index] = ptr;
-                    OSReport("restore state var ptr %i %p\n", var_ptr.index, ptr);
+                    DEBUG_PRINT("restore state var ptr %i %p\n", var_ptr.index, ptr);
                 }
                 
-                OSReport("load ft 19\n", j);
+                DEBUG_PRINT("load ft 19\n", j);
             
                 // stop player SFX
                 SFX_StopAllFighterSFX(fighter_data);
@@ -1239,7 +1242,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                 CmSubject *next = thiscam->next;
                 memcpy(thiscam, savedcam, sizeof(CmSubject));
     
-                OSReport("load ft 20\n", j);
+                DEBUG_PRINT("load ft 20\n", j);
             
                 if (flags & Savestate_Mirror)
                 {
@@ -1254,7 +1257,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                 // update their IK
                 Fighter_UpdateIK(fighter);
 
-                OSReport("load ft 21\n", j);
+                DEBUG_PRINT("load ft 21\n", j);
 
                 // if shield is up, update shield
                 if ((fighter_data->state_id >= ASID_GUARDON) && (fighter_data->state_id <= ASID_GUARDREFLECT))
@@ -1302,7 +1305,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
                 {
                     Fighter_ProcDynamics(fighter);
                 }
-                OSReport("load ft 23\n", j);
+                DEBUG_PRINT("load ft 23\n", j);
             }
         }
 
@@ -1318,12 +1321,12 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
             Match_CreateHUD(i);
     }
 
-    OSReport("load 8\n");
+    DEBUG_PRINT("load 8\n");
     
     // snap camera to the new positions
     Match_CorrectCamera();
 
-    OSReport("load 9\n");
+    DEBUG_PRINT("load 9\n");
     
     // stop crowd cheer
     SFX_StopCrowd();
@@ -1341,7 +1344,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
     // restore event data
     memcpy(event_vars->event_gobj->userdata, &savestate->event_data, sizeof(savestate->event_data));
 
-    OSReport("load 11\n");
+    DEBUG_PRINT("load 11\n");
     
     // remove all particles
     for (int i = 0; i < PTCL_LINKMAX; i++)
@@ -1398,7 +1401,7 @@ int Savestate_Load_v2(Savestate_v2 *savestate, int flags)
     if ((flags & Savestate_Silent) == 0)
         SFX_PlayCommon(0);
 
-    OSReport("load finish\n");
+    DEBUG_PRINT("load finish\n");
 
     return true;
 }
