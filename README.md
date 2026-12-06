@@ -74,7 +74,8 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
     - let the CPU powershield lasers that come in while it's still letting go of its last shield (a double laser's second shot gets through now)
     - a rally counter: how many times in a row the laser came back, with a session best
     - Change Stage, and Fox as an option for you
-- some kind of pivot fsmash OSD or training event?
+- a training event where you sdi up out of jab reset
+- some kind of pivot fsmash OSD or training event
 - cpu that attacks you on ledgedash practice. it should always default to off/whatever your previously used was, and only be able to change from the menu.
 - grabsercise setting to change the leniency for resetting (currently at 30 frames after they become active, maybe let user go all the way down to 0 or up to more)
 - need info in the escape ics handoff event about whether you can escape while they have the nana sidetilt and if so how to do it. Maybe add a wobbling mode where they perfectly just pummel side tilt and you can practice mashing and it will show you when you've reached enough inputs to break free
