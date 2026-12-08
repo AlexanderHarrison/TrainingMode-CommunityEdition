@@ -163,7 +163,7 @@ static EventMenuRow LabUI_Timing_rows[] = {
     LR(LabOptions_OSDs, 7, 3), LR(LabOptions_OSDs, 8, 3), LR(LabOptions_OSDs, 4, 3),
 };
 LMENU(LabUI_Timing, "Action Timing OSDs", "Global action and interrupt OSD colors.");
-/* The four global trail rows have their own menu, so this one fits nine rows. */
+/* The global trail rows have their own menu, linked from the top of this one. */
 static EventMenuRow LabUI_GlobalVisuals_rows[] = {
     LREF(LabLink_GlobalTrails, 1),
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 5, 3), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 6, 3), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 7, 3),
@@ -173,9 +173,9 @@ static EventMenuRow LabUI_GlobalVisuals_rows[] = {
 LMENU(LabUI_GlobalVisuals, "Global Visuals & Shields", "Shared trails, fighter cues and full shield refill.");
 static EventMenuRow LabUI_GlobalTrails_rows[] = {
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 3, 1), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 4, 1),
-    LR(LabOptions_OSDs, LABOSD_TRAILS_TRANSLUCENT_VERY_FAST, 3), LR(LabOptions_OSDs, LABOSD_TRAILS_TRANSLUCENT_INSTANT, 3),
+    LR(LabOptions_OSDs, LABOSD_TRAILS_TRANSLUCENT, 3),
 };
-LMENU(LabUI_GlobalTrails, "Global Hitbox Trails", "Shared trails in every match. Turning on an opaque row turns the translucent ones off, and the other way around.");
+LMENU(LabUI_GlobalTrails, "Global Hitbox Trails", "Shared trails in every match. Translucent Hitbox Trails draws whichever one is on see-through.");
 static EventMenuRow LabUI_Stage_rows[] = {
     LREF(LabLink_ChangeStage, 0), LR(LabOptions_Main, OPTLAB_STAGE, 0), LR(LabOptions_Main, OPTLAB_CHAR_RNG, 0),
 };

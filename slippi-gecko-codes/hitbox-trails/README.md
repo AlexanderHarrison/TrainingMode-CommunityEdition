@@ -1,10 +1,10 @@
 # Hitbox Trails (Slippi Gecko codes)
 
-Standalone versions of Tyro Edition's **Hitbox Trails** for vanilla NTSC 1.02 Melee, including Slippi netplay and replays. There are four, one for each of Training Mode's global trail settings:
+Standalone versions of Tyro Edition's **Hitbox Trails** for vanilla NTSC 1.02 Melee, including Slippi netplay and replays. There are four, one for each combination of Training Mode's global trail settings: Very Fast or Instant, with Translucent Hitbox Trails off or on. Each file name starts with the trail's speed, and ends in `-translucent` for the translucent one.
 
-- **Very Fast** ([hitbox-trails.txt](hitbox-trails.txt)): every hitbox is drawn while it's out, and each frame it leaves a faint copy behind that fades within a third of a second. You can see where a move swept and where it hit, not just the frame you happened to catch.
+- **Very Fast** ([hitbox-trails-very-fast.txt](hitbox-trails-very-fast.txt)): every hitbox is drawn while it's out, and each frame it leaves a faint copy behind that fades within a third of a second. You can see where a move swept and where it hit, not just the frame you happened to catch.
 - **Instant** ([hitbox-trails-instant.txt](hitbox-trails-instant.txt)): every hitbox is drawn while it's out, with no trail. Use it to see the hitboxes without the clutter.
-- **Translucent Very Fast** ([hitbox-trails-translucent.txt](hitbox-trails-translucent.txt)) and **Translucent Instant** ([hitbox-trails-translucent-instant.txt](hitbox-trails-translucent-instant.txt)): the same, drawn a little under half as opaque, so you can still see the characters clearly through a pile of hitboxes like Fox's drill.
+- **Translucent Very Fast** ([hitbox-trails-very-fast-translucent.txt](hitbox-trails-very-fast-translucent.txt)) and **Translucent Instant** ([hitbox-trails-instant-translucent.txt](hitbox-trails-instant-translucent.txt)): the same, drawn a little under half as opaque, so you can still see the characters clearly through a pile of hitboxes like Fox's drill.
 
 Enable only one. They use the same hook, so with more than one on only one runs.
 
@@ -50,7 +50,7 @@ With devkitPPC installed, from the repository root:
 python scripts/build_hitbox_trails_gecko.py
 ```
 
-It writes each code's `.txt` and `.gct`: `hitbox-trails` (Very Fast), `hitbox-trails-instant`, `hitbox-trails-translucent` and `hitbox-trails-translucent-instant`. Compiler scratch files stay under `build/<name>-gecko`.
+It writes each code's `.txt` and `.gct`: `hitbox-trails-very-fast`, `hitbox-trails-instant`, `hitbox-trails-very-fast-translucent` and `hitbox-trails-instant-translucent`. Compiler scratch files stay under `build/<name>-gecko`.
 
 ## Tests
 

@@ -59,7 +59,7 @@ The original Training Mode settings bytes, repacked by Tyro (format 3). Code: [s
 | 7 | 0-3 / 4-7 | Lab frame advance button / frame decrement button |
 | 8 | 0-3 / 4-7 | Lab D-Pad Up / D-Pad Down |
 | 9 | 0-3 / 4-7 | Lab D-Pad Left / D-Pad Right |
-| 10 | 0-5 | Flags: Override All OSDs Off, Hitbox Trails Very Fast, Hitbox Trails Instant, Missed L-Cancel, Actionable Yellow>Green, Infinite Shields. Very Fast's and Instant's bits are Translucent Very Fast's and Instant's (T11) while `TYEX` word 80 bit 3 is set |
+| 10 | 0-5 | Flags: Override All OSDs Off, Hitbox Trails Very Fast, Hitbox Trails Instant, Missed L-Cancel, Actionable Yellow>Green, Infinite Shields. `TYEX` word 80 bit 3 (Translucent Hitbox Trails, T11) draws Very Fast or Instant translucent |
 | 10 | 6-7 | Format version (3) |
 | 11 | 8 | Lab CPU input display |
 | 12..29 | 18 × 8 | 18 character overlays: Player choice in the low nibble, CPU choice in the high nibble |
@@ -386,7 +386,7 @@ Every migration to version 23 zeroes this word, and rows are stored as their dis
 | Bits | Setting |
 | --- | --- |
 | 0-2 | Powershield Training: Falco Position (`TM_PS_POSITION`, T11, no version bump, appended to `TMPowershieldPreference`): 0 Right (default), 1 Far Right, 2 Center Right, 3 Center, 4 Center Left, 5 Right Plat, 6 Top Plat, 7 Left Plat, named as Direction Right places them, stored as itself; the menu lists the ground ones from Far Right. The platform ones are Falco Location's Platforms, which has no bits of its own. Every value is a choice. Grabs-ercise's CPU Percent until version 26, which every migration to 26 zeroes, so only a version 26 record owns them; older records read Right |
-| 3 | Global hitbox trails: Translucent (`TM_FLAG_TRAILS_TRANSLUCENT`, T11, no version bump), 0 Opaque (default). Says whose core byte 10 bits 1-2 are: Hitbox Trails Very Fast's and Instant's while it's 0, Translucent Very Fast's and Instant's (`TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST`, `_INSTANT`) while it's 1. Turning on a row of one pair turns the other pair's off, and with every row off it's 0. Internal: written only through those four flags (`settings_game.c`). CPU Percent's top bit until version 26, which every migration to 26 zeroes, so only a version 26 record owns it; older records read Opaque, and an older build reads a translucent row as its opaque one |
+| 3 | Translucent Hitbox Trails (`TM_FLAG_TRAILS_TRANSLUCENT`, T11, no version bump), 0 Off (default): draws whichever global trail is on, core byte 10 bit 1 (Very Fast) or 2 (Instant), translucent. Its own row, independent of those two, and kept while both are off. Earlier T11 builds wrote the same bit for their Translucent Very Fast and Instant rows, which kept their on/off in those core bits, so their saves read the same. CPU Percent's top bit until version 26, which every migration to 26 zeroes, so only a version 26 record owns it; older records read Off, and an older build reads the trails as opaque |
 | 4-5 | Techchase: CPU Followup Action's high bits (T10, no version bump), above word 9 bit 14: 0 None (default), 1 Spotdodge, 2 Roll Away, 3 Roll In, 4 Shine, 5 Random. A stored 6 or 7 repairs to None. Older records read word 9's bit alone |
 | 6 | Global: Invincibility Stoplight (`TM_FLAG_INVINCIBILITY_ENDING`, T10, no version bump; Off is 0). Older records read Off |
 | 7-8 | Grabs-ercise: CPU Movement (T10, no version bump): 0 Random (default), 1 Still Only, 2 Moving Only. A stored 3 isn't a choice and reads as Random. Older records read Random |

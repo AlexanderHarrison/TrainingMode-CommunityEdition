@@ -20,15 +20,9 @@ void Trails_Configure(unsigned enabled, unsigned mode) {
 }
 static unsigned effective_mode(void) {
     if (override_choice) return TMTrail_OverrideMode(*override_choice);
-    /* At most one pair of global rows is on (see TM_FLAG_TRAILS_TRANSLUCENT). */
-    unsigned very_fast = Settings_Get(TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST);
-    unsigned instant = Settings_Get(TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT_INSTANT);
-    unsigned translucent = very_fast || instant;
-    if (!translucent) {
-        very_fast = Settings_Get(TM_SETTING_FLAG, TM_FLAG_TRAILS_VERY_FAST);
-        instant = Settings_Get(TM_SETTING_FLAG, TM_FLAG_TRAILS_INSTANT);
-    }
-    return TMTrail_Effective(very_fast, instant, translucent, local_enabled, local_mode);
+    return TMTrail_Effective(Settings_Get(TM_SETTING_FLAG, TM_FLAG_TRAILS_VERY_FAST),
+                             Settings_Get(TM_SETTING_FLAG, TM_FLAG_TRAILS_INSTANT),
+                             Settings_Get(TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT), local_enabled, local_mode);
 }
 void Trails_SetOverride(const s16 *choice) {
     unsigned before = effective_mode();

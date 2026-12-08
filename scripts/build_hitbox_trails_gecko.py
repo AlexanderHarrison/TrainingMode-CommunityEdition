@@ -1,6 +1,7 @@
 """Build the standalone Slippi Hitbox Trails Gecko codes with devkitPPC: Very
 Fast, Instant (the current frame only), and a translucent version of each,
-all from the same source.
+all from the same source. Each file name starts with the trail's speed, then
+-translucent for the translucent version.
 
 Run: python scripts/build_hitbox_trails_gecko.py
 No ISO, external Python packages or Training Mode DAT build is required.
@@ -17,12 +18,12 @@ HOOK = 0x8016E730  # StartMelee, first instruction (mflr r0). Every code uses it
 SAME_HOOK = "*Port colors, gray CPUs. Visual only. Enable only one Hitbox Trails code."
 # Stem, title, description and MODE for each code.
 CODES = [
-    ("hitbox-trails", "Very Fast", "*Draws every hitbox, with a short fading trail behind it.", None),
+    ("hitbox-trails-very-fast", "Very Fast", "*Draws every hitbox, with a short fading trail behind it.", None),
     ("hitbox-trails-instant", "Instant", "*Draws every hitbox while it's out, with no trail.", "TM_TRAIL_INSTANT"),
-    ("hitbox-trails-translucent", "Translucent Very Fast",
+    ("hitbox-trails-very-fast-translucent", "Translucent Very Fast",
      "*Very Fast, but see-through, so fighters show through the trail.",
      "(TM_TRAIL_VERY_FAST|TM_TRAIL_TRANSLUCENT)"),
-    ("hitbox-trails-translucent-instant", "Translucent Instant",
+    ("hitbox-trails-instant-translucent", "Translucent Instant",
      "*Instant, but see-through, so fighters show through the hitboxes.",
      "(TM_TRAIL_INSTANT|TM_TRAIL_TRANSLUCENT)"),
 ]

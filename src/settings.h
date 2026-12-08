@@ -67,8 +67,7 @@
 #define TM_GLOBAL_DEBUG_CONSOLE_OFF_NAME "Disable Dev Debug Menu"
 #define TM_GLOBAL_RANDALL_TIMER_ROW 38 /* Editor-only logical row. */
 #define TM_GLOBAL_RANDALL_TIMER_NAME "Randall Timer Minimap"
-#define TM_GLOBAL_TRAIL_TRANSLUCENT_VERY_FAST_ROW 39 /* Editor-only logical rows, beside the opaque ones. */
-#define TM_GLOBAL_TRAIL_TRANSLUCENT_INSTANT_ROW 40
+#define TM_GLOBAL_TRAIL_TRANSLUCENT_ROW 39 /* Editor-only logical row, under the two trail rows. 40 is free. */
 #define TM_GLOBAL_THREAT_LINES_ROW 41 /* Editor-only logical rows: every fighter's, */
 #define TM_GLOBAL_THREAT_LINES_NAME "Threat Lines (All)"
 #define TM_GLOBAL_THREAT_LINES_YOU_ROW 42 /* and only human players'. */
@@ -86,15 +85,14 @@
 #define TM_GLOBAL_INFINITE_SHIELDS_NAME "Infinite Shields"
 #define TM_GLOBAL_TRAIL_VERY_FAST_NAME "Hitbox Trails Very Fast"
 #define TM_GLOBAL_TRAIL_INSTANT_NAME "Hitbox Trails Instant"
-#define TM_GLOBAL_TRAIL_TRANSLUCENT_VERY_FAST_NAME "Translucent Very Fast"
-#define TM_GLOBAL_TRAIL_TRANSLUCENT_INSTANT_NAME "Translucent Instant"
+#define TM_GLOBAL_TRAIL_TRANSLUCENT_NAME "Translucent Hitbox Trails"
 #define TM_GLOBAL_TRAIL_STATE_NAMES "Global: Off", "Global: Very Fast", "Global: Instant", "Global: Both On", \
     "Global: Translucent Very Fast", "Global: Translucent Instant", "Global: Translucent Both On"
-/* The TM_GLOBAL_TRAIL_STATE_NAMES entry for the four global trail flags. */
-#define TM_GLOBAL_TRAIL_STATE(very_fast, instant, translucent_very_fast, translucent_instant) \
-    ((translucent_very_fast) || (translucent_instant) ? \
-        3 + ((translucent_very_fast) ? 1 : 0) + ((translucent_instant) ? 2 : 0) : \
-        ((very_fast) ? 1 : 0) + ((instant) ? 2 : 0))
+/* The TM_GLOBAL_TRAIL_STATE_NAMES entry for the three global trail flags.
+ * Translucent only shows while a trail is on. */
+#define TM_GLOBAL_TRAIL_STATE(very_fast, instant, translucent) \
+    ((very_fast) || (instant) ? \
+        ((very_fast) ? 1 : 0) + ((instant) ? 2 : 0) + ((translucent) ? 3 : 0) : 0)
 
 enum TMSettingsStatus {
     TM_SETTINGS_READY,
@@ -126,16 +124,14 @@ enum TMSettingsFlag {
     TM_FLAG_INVINCIBILITY_ENDING, /* TYEX word 80 bit 6 (T10): Invincibility Stoplight, red then yellow. */
     TM_FLAG_DEBUG_CONSOLE_OFF, /* TYEX word 80 bit 9 (T10): L/R + Z never opens the development console. */
     TM_FLAG_RANDALL_TIMER, /* TYEX word 80 bit 20 (T10): Yoshi's Story's match timer maps Randall's loop. */
-    /* Global hitbox trails (T11). Very Fast and Instant keep their core bits,
-     * and this TYEX bit (word 80 bit 3) says whether those bits are the
-     * translucent pair's. Internal: read-only through Settings_Get/Set. */
+    /* Translucent Hitbox Trails (T11), TYEX word 80 bit 3: draws whichever
+     * global trail is on, Very Fast or Instant, translucent. Its own row, on
+     * or off whatever the trail rows are. */
     TM_FLAG_TRAILS_TRANSLUCENT,
-    /* Translucent Very Fast and Instant (T11): Very Fast's and Instant's core
-     * bits while TRANSLUCENT is set, which TRAILS_VERY_FAST and TRAILS_INSTANT
-     * read only while it's clear. Each pair keeps Both On, and turning a row
-     * on turns the other pair's rows off (settings_game.c). */
-    TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST,
-    TM_FLAG_TRAILS_TRANSLUCENT_INSTANT,
+    /* Retired (T11): the Translucent Very Fast and Instant rows, which
+     * Translucent Hitbox Trails replaced. They read 0 and take no writes. */
+    TM_FLAG_RETIRED_TRANSLUCENT_VERY_FAST,
+    TM_FLAG_RETIRED_TRANSLUCENT_INSTANT,
     /* Global flags word bit 0 (T11, TYEX version 28, score slot 19): each
      * fighter's dash and burst jump distances as colored lines at its feet. */
     TM_FLAG_THREAT_LINES,
@@ -148,9 +144,6 @@ enum TMSettingsFlag {
     (index) == TM_FLAG_BLAST_ZONES || (index) == TM_FLAG_INVINCIBILITY_ENDING || (index) == TM_FLAG_DEBUG_CONSOLE_OFF || \
     (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT || (index) == TM_FLAG_THREAT_LINES || \
     (index) == TM_FLAG_THREAT_LINES_YOU)
-/* The four global trail rows' flags, whose values combine both records. */
-#define TM_TRAIL_FLAG(index) ((index) == TM_FLAG_TRAILS_VERY_FAST || (index) == TM_FLAG_TRAILS_INSTANT || \
-    (index) == TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST || (index) == TM_FLAG_TRAILS_TRANSLUCENT_INSTANT)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {

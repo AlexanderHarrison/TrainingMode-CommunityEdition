@@ -128,43 +128,6 @@ static void core_set(unsigned field, unsigned index, uint32_t value) {
 static int all_events_shown(void) {
     return TMExtension_Read(extension_view(), TM_SETTING_EVENT_LIST, TM_EVENT_LIST_SHOWN);
 }
-/* Global hitbox trails (T11). Very Fast's and Instant's core bits are the
- * opaque rows' while TYEX's Translucent bit is clear and the translucent
- * rows' while it's set, so an older build reads a translucent row as its
- * opaque one. Each pair keeps its own Both On, and turning a row on turns the
- * other pair's rows off. Turning off a row that's already off changes nothing,
- * so the native exit pass, which writes every row back, keeps the rows. */
-static unsigned trail_bit(unsigned index) {
-    return index == TM_FLAG_TRAILS_VERY_FAST || index == TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST ?
-        TM_FLAG_TRAILS_VERY_FAST : TM_FLAG_TRAILS_INSTANT;
-}
-static unsigned trail_translucent(unsigned index) {
-    return index == TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST || index == TM_FLAG_TRAILS_TRANSLUCENT_INSTANT;
-}
-static unsigned trail_pair(void) {
-    return TMExtension_Read(extension_view(), TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT);
-}
-static uint32_t trail_get(unsigned index) {
-    return TMSettings_Read(settings_view(), TM_SETTING_FLAG, trail_bit(index)) &&
-        trail_pair() == trail_translucent(index);
-}
-static void trail_set(unsigned index, uint32_t value) {
-    unsigned bit = trail_bit(index), translucent = trail_translucent(index), pair = trail_pair();
-    unsigned other = bit == TM_FLAG_TRAILS_VERY_FAST ? TM_FLAG_TRAILS_INSTANT : TM_FLAG_TRAILS_VERY_FAST;
-    if (value > 1) return;
-    if (value) {
-        if (pair != translucent) { /* The other pair's rows go off. */
-            core_set(TM_SETTING_FLAG, other, 0);
-            extension_set(TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT, translucent);
-        }
-        core_set(TM_SETTING_FLAG, bit, 1);
-    } else if (pair == translucent) {
-        core_set(TM_SETTING_FLAG, bit, 0);
-        /* With both rows off, clear the bit too: no global trails is all zeros. */
-        if (pair && !TMSettings_Read(settings_view(), TM_SETTING_FLAG, other))
-            extension_set(TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT, 0);
-    }
-}
 static u8 door_zelda[4]; /* See TM_SETTING_DOOR_ZELDA, and Settings_DoorCharacter. */
 uint32_t Settings_Get(unsigned field, unsigned index) {
     if (field == TM_SETTING_DOOR_ZELDA) return index < 4 ? door_zelda[index] : 0;
@@ -183,8 +146,7 @@ uint32_t Settings_Get(unsigned field, unsigned index) {
         return field == TM_SETTING_EVENT_PAGE ? TM_EVENT_PAGE_ALL :
             TMExtension_Read(extension_view(), TM_SETTING_EVENT_LIST, TM_EVENT_LIST_SELECTION);
     if(field==TM_SETTING_EDITOR_ROW) { index=TMSettings_EditorIDFor(editor_page,index); field=TM_SETTING_NATIVE_ROW; }
-    if(field==TM_SETTING_NATIVE_ROW && (TM_EXTENSION_FLAG(TMSettings_NativeFlag(index)) || TM_TRAIL_FLAG(TMSettings_NativeFlag(index)))) { index=TMSettings_NativeFlag(index); field=TM_SETTING_FLAG; }
-    if(field==TM_SETTING_FLAG && TM_TRAIL_FLAG(index)) return trail_get(index);
+    if(field==TM_SETTING_NATIVE_ROW && TM_EXTENSION_FLAG(TMSettings_NativeFlag(index))) { index=TMSettings_NativeFlag(index); field=TM_SETTING_FLAG; }
     if(field==TM_SETTING_OSD_COLOR) {
         int slot=TMSettings_OSDCategorySlot(index);
         u32 base=TM_EXTENSION_OSD(index)?TMExtension_Read(extension_view(),field,index):
@@ -211,9 +173,7 @@ void Settings_Set(unsigned field, unsigned index, uint32_t value) {
     if (field == TM_SETTING_OSD_PAGE) { if (value < 19) osd_page = value; return; }
     if (field == TM_SETTING_EDITOR_PAGE) { if (value < TM_EDITOR_PAGES) editor_page = value; return; }
     if(field==TM_SETTING_EDITOR_ROW) { index=TMSettings_EditorIDFor(editor_page,index); field=TM_SETTING_NATIVE_ROW; }
-    if(field==TM_SETTING_NATIVE_ROW && (TM_EXTENSION_FLAG(TMSettings_NativeFlag(index)) || TM_TRAIL_FLAG(TMSettings_NativeFlag(index)))) { index=TMSettings_NativeFlag(index); field=TM_SETTING_FLAG; }
-    if(field==TM_SETTING_FLAG && TM_TRAIL_FLAG(index)) { trail_set(index, value); return; }
-    if(field==TM_SETTING_FLAG && index==TM_FLAG_TRAILS_TRANSLUCENT) return; /* Written through the trail flags. */
+    if(field==TM_SETTING_NATIVE_ROW && TM_EXTENSION_FLAG(TMSettings_NativeFlag(index))) { index=TMSettings_NativeFlag(index); field=TM_SETTING_FLAG; }
     if(field==TM_SETTING_OSD_COLOR_EXTRA || field==TM_SETTING_EVENT_LIST || field==TM_SETTING_EVENT_HOME || field==TM_SETTING_EVENT_NAME_COLOR) return; /* Written through OSD_COLOR, and EVENT_PAGE and EVENT_SELECTION; HOME and NAME_COLOR are read-only. */
     if (field == TM_SETTING_EVENT_COLOR) {
         int slot = Events_ColorSlot(Settings_Get(TM_SETTING_EVENT_PAGE, 0), index);

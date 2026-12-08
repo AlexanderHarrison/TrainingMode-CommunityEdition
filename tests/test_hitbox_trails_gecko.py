@@ -19,10 +19,10 @@ sys.path.insert(0, str(ROOT / "build/actionable-gecko/deps"))
 from unicorn import Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE
 from unicorn import ppc_const as reg
 
-GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails.gct"
+GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-very-fast.gct"
 INSTANT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-instant.gct"
-TRANSLUCENT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-translucent.gct"
-TRANSLUCENT_INSTANT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-translucent-instant.gct"
+TRANSLUCENT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-very-fast-translucent.gct"
+TRANSLUCENT_INSTANT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-instant-translucent.gct"
 STOP, HOOK, R13 = 0x80004000, 0x8016E730, 0x804DB6A0
 MARKER = HOOK + 12  # Inside the stubbed native StartMelee.
 TRAILS_GOBJ, HEAP, LOOKUP = 0x80E00000, 0x80E10000, 0x80E20000

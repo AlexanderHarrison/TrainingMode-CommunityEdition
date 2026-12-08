@@ -260,9 +260,9 @@ STOPLIGHT = 12  # TM_FLAG_INVINCIBILITY_ENDING, a flag (field 11): word 80 bit 6
 DEBUG_OFF = 13  # TM_FLAG_DEBUG_CONSOLE_OFF, a flag (field 11): word 80 bit 9 (byte 81 bit 1), no version bump.
 RANDALL_TIMER = 14  # TM_FLAG_RANDALL_TIMER, a flag (field 11): word 80 bit 20 (byte 82 bit 4), no version bump.
 # TM_FLAG_TRAILS_TRANSLUCENT (T11), a flag: word 80 bit 3 (byte 80 bit 3), no version bump. Its
-# rows are TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST and _INSTANT (native rows 39 and 40), which keep
-# their on/off in Very Fast's and Instant's core bits.
-TRAILS_TRANSLUCENT, TRANSLUCENT_VF, TRANSLUCENT_INSTANT = 15, 16, 17
+# row, Translucent Hitbox Trails, is native row 39. The rows it replaced, Translucent Very Fast
+# and Instant, left retired flags that read 0 and take no writes.
+TRAILS_TRANSLUCENT, RETIRED_TRANSLUCENT = 15, (16, 17)
 
 class ExtensionTests(unittest.TestCase):
     def setUp(self):
@@ -3360,27 +3360,29 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(m.call('Settings_Get', 11, TRAILS_TRANSLUCENT), 0)
         core = m.record()
         before = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
-        m.call('Settings_Set', 11, TRANSLUCENT_VF, 1)
+        m.call('Settings_Set', 11, TRAILS_TRANSLUCENT, 1)
         after = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
         expected = bytearray(before); expected[80] |= 0x08
         self.assertEqual(after, bytes(expected))
         self.assertEqual(after[:8], HEADER)  # Still the current version.
-        on = bytearray(core); on[10] |= 0x02  # And Very Fast's core bit, byte 10 bit 1.
-        self.assertEqual(m.record(), bytes(on))
+        self.assertEqual(m.record(), core)  # The trail rows keep their own core bits.
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, TRAILS_TRANSLUCENT), 1)
         self.assertEqual([m.call('Settings_Get', *key) for key in ((31, PS_POSITION), (27, TECH_FOLLOWUP),
             (11, STOPLIGHT))], [7, 4, 1])
         m.call('Settings_Set', 31, PS_POSITION, 0); m.call('Settings_Set', 27, TECH_FOLLOWUP, 0)
-        self.assertEqual(m.call('Settings_Get', 11, TRANSLUCENT_VF), 1)  # Its neighbors' writes keep it.
+        self.assertEqual(m.call('Settings_Get', 11, TRAILS_TRANSLUCENT), 1)  # Its neighbors' writes keep it.
         m.call('Settings_Set', 31, PS_POSITION, 7); m.call('Settings_Set', 27, TECH_FOLLOWUP, 4)
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), after)
         self.assertEqual(m.call('TMExtension_Write', EXT, 11, TRAILS_TRANSLUCENT, 2), 0)  # Out of range.
-        m.call('Settings_Set', 11, TRAILS_TRANSLUCENT, 0)  # Written only through the trail rows.
-        self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), after)
+        for flag in RETIRED_TRANSLUCENT:
+            m.call('Settings_Set', 11, flag, 1)
+            self.assertEqual(m.call('Settings_Get', 11, flag), 0)
+        self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()), (after, core))
         m.call('Settings_Set', 16, 39, 0)  # Its logical editor row, as the native hooks write it.
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()), (before, core))
-        m.call('Settings_Set', 16, 40, 1)
-        self.assertEqual((m.call('Settings_Get', 16, 40), m.call('Settings_Get', 11, TRANSLUCENT_INSTANT)), (1, 1))
+        m.call('Settings_Set', 16, 39, 1)
+        self.assertEqual((m.call('Settings_Get', 16, 39), m.call('Settings_Get', 11, TRAILS_TRANSLUCENT)), (1, 1))
+        self.assertEqual(m.record(), core)
 
     def test_records_before_version_26_read_bit_3_as_opaque_and_migration_clears_it(self):
         for version, record in ((25, 'version_25_record'), (24, 'version_24_record'), (23, 'version_23_record')):
@@ -3393,7 +3395,7 @@ class ExtensionTests(unittest.TestCase):
                 self.assertEqual(m.call('TMExtension_Read', EXT, 11, TRAILS_TRANSLUCENT), 0)
                 self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(old))
                 m.write(11, 1, 1)  # Very Fast, as an older build saves it.
-                self.assertEqual([m.call('Settings_Get', 11, flag) for flag in (1, TRANSLUCENT_VF)], [1, 0])
+                self.assertEqual([m.call('Settings_Get', 11, flag) for flag in (1, TRAILS_TRANSLUCENT)], [1, 0])
                 migrated = m.cpu.mem_read(EXT, REGION_SIZE)
                 self.assertEqual((migrated[4], migrated[80] & 0x08), (CURRENT, 0))
 

@@ -1,6 +1,6 @@
 # Threat Range Lines
 
-**Threat Range Lines** are two global settings on the Global Overlays & Gameplay page, at the top of the right column under the translucent hitbox trails:
+**Threat Range Lines** are two global settings on the Global Overlays & Gameplay page, the last character overlays in the left column, under Invincibility Stoplight:
 
 - **Threat Lines (All)** draws them for every fighter, players and CPUs. Seeing both players' ranges is for footsies, but with every fighter's lines on screen it can get crowded.
 - **Threat Lines (You)** draws them only for human players, not CPUs. Seeing only your own range shows how you want to approach.

@@ -10,12 +10,10 @@ typedef char settings_overlay_capacity[(OVERLAY_COUNT <= TM_SETTINGS_OVERLAYS) ?
 typedef char settings_overlay_effects[(countof(LabValues_OverlayColours) == TM_SETTINGS_OVERLAY_CHOICES) ? 1 : -1];
 typedef char settings_osd_capacity[(countof(LabOSD_ID) == TM_SETTINGS_OSDS) ? 1 : -1];
 /* Rows appended after OSD Display, in order: Act OoAttack, Invincibility
- * Stoplight, Translucent Very Fast, Translucent Instant, Threat Lines (All)
- * and (You). */
+ * Stoplight, Translucent Hitbox Trails, Threat Lines (All) and (You). */
 typedef char lab_appended_osd_rows[(LABOSD_INVINCIBILITY_ENDING == LABOSD_ACT_OO_ATTACK + 1 &&
-    LABOSD_TRAILS_TRANSLUCENT_VERY_FAST == LABOSD_INVINCIBILITY_ENDING + 1 &&
-    LABOSD_TRAILS_TRANSLUCENT_INSTANT == LABOSD_TRAILS_TRANSLUCENT_VERY_FAST + 1 &&
-    LABOSD_THREAT_LINES == LABOSD_TRAILS_TRANSLUCENT_INSTANT + 1 &&
+    LABOSD_TRAILS_TRANSLUCENT == LABOSD_INVINCIBILITY_ENDING + 1 &&
+    LABOSD_THREAT_LINES == LABOSD_TRAILS_TRANSLUCENT + 1 &&
     LABOSD_THREAT_LINES_YOU == LABOSD_THREAT_LINES + 1 &&
     countof(LabOptions_OSDs) == LABOSD_THREAT_LINES_YOU + 1) ? 1 : -1];
 
@@ -457,14 +455,12 @@ void Lab_ChangeHitboxTrails(GOBJ *menu_gobj, int value) {
     static char *names[] = { TM_GLOBAL_TRAIL_STATE_NAMES };
     LabOptions_HitboxTrails[OPTHITBOXTRAILS_INFO].name = names[TM_GLOBAL_TRAIL_STATE(
         TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_VERY_FAST), TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_INSTANT),
-        TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST),
-        TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT_INSTANT))];
+        TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_TRAILS_TRANSLUCENT))];
 }
-/* The global trail rows and their flags, opaque then translucent. */
+/* The global trail rows and their flags. */
 static const struct { unsigned char row, flag; } global_trails[] = {
     {TM_SETTINGS_OSDS + 3, TM_FLAG_TRAILS_VERY_FAST}, {TM_SETTINGS_OSDS + 4, TM_FLAG_TRAILS_INSTANT},
-    {LABOSD_TRAILS_TRANSLUCENT_VERY_FAST, TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST},
-    {LABOSD_TRAILS_TRANSLUCENT_INSTANT, TM_FLAG_TRAILS_TRANSLUCENT_INSTANT},
+    {LABOSD_TRAILS_TRANSLUCENT, TM_FLAG_TRAILS_TRANSLUCENT},
 };
 static void Lab_RefreshGlobalTrails(void) {
     for (unsigned i = 0; i < countof(global_trails); ++i)
@@ -472,8 +468,7 @@ static void Lab_RefreshGlobalTrails(void) {
     Lab_ChangeHitboxTrails(0, 0);
 }
 static void Lab_SetGlobalTrail(unsigned flag, int value) {
-    // Change only the selected preference; another editor may have changed its siblings,
-    // and turning one pair's row on turns the other pair's rows off.
+    // Change only the selected preference; another editor may have changed its siblings.
     TM_SetSetting(TM_SETTING_FLAG, flag, value);
     Lab_RefreshGlobalTrails();
     Memcard_SaveIfChanged();
@@ -484,11 +479,8 @@ void Lab_ChangeGlobalVeryFast(GOBJ *menu_gobj, int value) {
 void Lab_ChangeGlobalInstant(GOBJ *menu_gobj, int value) {
     Lab_SetGlobalTrail(TM_FLAG_TRAILS_INSTANT, value);
 }
-void Lab_ChangeGlobalTranslucentVeryFast(GOBJ *menu_gobj, int value) {
-    Lab_SetGlobalTrail(TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST, value);
-}
-void Lab_ChangeGlobalTranslucentInstant(GOBJ *menu_gobj, int value) {
-    Lab_SetGlobalTrail(TM_FLAG_TRAILS_TRANSLUCENT_INSTANT, value);
+void Lab_ChangeGlobalTranslucent(GOBJ *menu_gobj, int value) {
+    Lab_SetGlobalTrail(TM_FLAG_TRAILS_TRANSLUCENT, value);
 }
 
 void Lab_ChangeOSDs(GOBJ *menu_gobj, int value) {

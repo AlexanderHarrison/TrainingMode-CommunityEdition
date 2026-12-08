@@ -20,13 +20,15 @@ IDS = [0, 1, 3, 5, 8, 9, 10, 12, 13, 14, 16, 18, 19, 20, 21, 22, 24, 26, 28]
 # Global Settings pages, read down the left column then the right; 255 = gap.
 EDITOR = [
     [0,1,20,19,5,8,30,255,3,16,27,18,28,255,255, 9,10,24,12,255,21,22,255,26,13,14,255,29,6],
-    # The right column starts with Translucent Very Fast (39) and Instant (40),
-    # beside Hitbox Trails Very Fast (2) and Instant (4), and Threat Lines (All)
-    # (41) and (You) (42) under them, then after a gap development builds'
-    # Disable Dev Debug Menu (37); the settings ELF is built with TM_DEBUG.
-    # Randall Timer Minimap (38) sits under Randall Overlay (31), so Don't
-    # Reset Timers (34) fills the left column's last row.
-    [2,4,7,17,11,25,36,255,23,255,35,31,38,255,34, 39,40,41,42,255,37] + [255] * 8,
+    # The left column has the character overlays: Hitbox Trails Very Fast (2)
+    # and Instant (4), Translucent Hitbox Trails (39), the flashes, Invincibility
+    # Overlay (25) and Stoplight (36), and Threat Lines (All) (41) and (You)
+    # (42), then after a gap Infinite Shields (23). The right column, after the
+    # column break, has the stage overlays (Blast Zones 35, Randall Overlay 31
+    # and Randall Timer Minimap 38), then after gaps Don't Reset Timers (34) and
+    # development builds' Disable Dev Debug Menu (37); the settings ELF is
+    # built with TM_DEBUG.
+    [2,4,39,7,17,11,25,36,41,42,255,23,255,255,255, 35,31,38,255,34,255,37] + [255] * 7,
     # Fixed Grid OSD Positions: page one's OSD rows, then JC Shine (32) and Reset All (33).
     [0,1,20,19,5,8,30,255,3,16,27,18,28,255,255, 9,10,24,12,255,21,22,255,26,13,14,255,32,33],
 ]
@@ -37,10 +39,10 @@ def signed(value): return value - (1 << 32) if value >= 1 << 31 else value
 PHYSICAL = [0,1,2,3,4,5,6,7,8,9,11,10,24,26,28,12,13,14,15,16,17,18,19,20,21,22,23,25,27]
 EDITOR_PAGE = 35
 TRANSLUCENT_MODE = 0x100  # TM_TRAIL_TRANSLUCENT, OR'd into a trail mode.
-# TM_FLAG_TRAILS_*: Very Fast, Instant, the internal Translucent bit, and the
-# translucent rows. The four rows, in TRAIL_FLAGS order, are native rows TRAIL_ROWS.
-VF, INSTANT, TRANSLUCENT, TVF, TI = 1, 2, 15, 16, 17
-TRAIL_FLAGS, TRAIL_ROWS = (VF, INSTANT, TVF, TI), (2, 4, 39, 40)
+# TM_FLAG_TRAILS_*: Very Fast, Instant and Translucent, whose rows are native
+# rows TRAIL_ROWS, and the retired Translucent Very Fast and Instant flags.
+VF, INSTANT, TRANSLUCENT, RETIRED_TRAILS = 1, 2, 15, (16, 17)
+TRAIL_FLAGS, TRAIL_ROWS = (VF, INSTANT, TRANSLUCENT), (2, 4, 39)
 CARD = 0x8045A6C0
 MENU_A, MENU_B, MENU_L, MENU_R = 0x200, 0x20, 0x40, 0x80
 def editor_row(id):
@@ -2173,8 +2175,9 @@ class TrailTests(unittest.TestCase):
 
 
 class GlobalTrailTests(unittest.TestCase):
-    """The four global trail rows: Very Fast's and Instant's core bits, with
-    TYEX word 80 bit 3 saying whether they're the translucent pair's."""
+    """The three global trail rows: Very Fast's and Instant's core bits, and
+    Translucent Hitbox Trails, TYEX word 80 bit 3, which draws whichever trail
+    is on translucent."""
     extension = CARD + 0x1AE0
 
     def setUp(self):
@@ -2197,9 +2200,8 @@ class GlobalTrailTests(unittest.TestCase):
         m = m or self.m
         return bytes(m.cpu.mem_read(CARD + 0x1AC0, 0x7C)) + m.record()
 
-    # Every combination the rows can show: either pair, never both.
-    states = [(vf, instant, 0, 0) for vf in (0, 1) for instant in (0, 1)] + \
-             [(0, 0, vf, instant) for vf in (0, 1) for instant in (0, 1) if vf or instant]
+    # Every combination of the three rows.
+    states = [(vf, instant, translucent) for vf in (0, 1) for instant in (0, 1) for translucent in (0, 1)]
 
     def show(self, state):
         for flag in TRAIL_FLAGS:
@@ -2208,32 +2210,20 @@ class GlobalTrailTests(unittest.TestCase):
             if on: self.set(flag, 1)
         self.assertEqual(self.rows(), list(state))
 
-    def test_translucent_rows_are_off_by_default_and_keep_both_on(self):
-        self.assertEqual(self.rows(), [0, 0, 0, 0])
-        self.assertEqual(self.m.call("Settings_Get", 11, TRANSLUCENT), 0)
-        self.set(TVF, 1)
-        self.assertEqual((self.rows(), self.raw()), ([0, 0, 1, 0], (1, 0, 1)))
-        self.assertEqual(self.m.call("Settings_Get", 11, TRANSLUCENT), 1)
-        self.set(TI, 1)  # Both On, as the opaque pair has.
-        self.assertEqual((self.rows(), self.raw()), ([0, 0, 1, 1], (1, 1, 1)))
-        self.set(TVF, 0)
-        self.assertEqual((self.rows(), self.raw()), ([0, 0, 0, 1], (0, 1, 1)))
-        self.set(TI, 0)  # No global trails is every bit clear.
-        self.assertEqual((self.rows(), self.raw()), ([0, 0, 0, 0], (0, 0, 0)))
-
-    def test_turning_a_row_on_turns_the_other_pairs_rows_off(self):
-        self.set(VF, 1); self.set(INSTANT, 1)
-        self.assertEqual((self.rows(), self.raw()), ([1, 1, 0, 0], (1, 1, 0)))
-        self.set(TI, 1)
-        self.assertEqual((self.rows(), self.raw()), ([0, 0, 0, 1], (0, 1, 1)))
-        self.set(TVF, 1)
-        self.assertEqual((self.rows(), self.raw()), ([0, 0, 1, 1], (1, 1, 1)))
+    def test_rows_are_off_by_default_and_each_changes_only_its_own_bit(self):
+        self.assertEqual((self.rows(), self.raw()), ([0, 0, 0], (0, 0, 0)))
+        self.set(TRANSLUCENT, 1)  # On with no trail on: kept for the next one turned on.
+        self.assertEqual((self.rows(), self.raw()), ([0, 0, 1], (0, 0, 1)))
         self.set(VF, 1)
-        self.assertEqual((self.rows(), self.raw()), ([1, 0, 0, 0], (1, 0, 0)))
-        self.set(TI, 1)
-        self.assertEqual((self.rows(), self.raw()), ([0, 0, 0, 1], (0, 1, 1)))
-        self.set(INSTANT, 1)
-        self.assertEqual((self.rows(), self.raw()), ([0, 1, 0, 0], (0, 1, 0)))
+        self.assertEqual((self.rows(), self.raw()), ([1, 0, 1], (1, 0, 1)))
+        self.set(INSTANT, 1)  # Both On, translucent too.
+        self.assertEqual((self.rows(), self.raw()), ([1, 1, 1], (1, 1, 1)))
+        self.set(VF, 0)
+        self.assertEqual((self.rows(), self.raw()), ([0, 1, 1], (0, 1, 1)))
+        self.set(TRANSLUCENT, 0)
+        self.assertEqual((self.rows(), self.raw()), ([0, 1, 0], (0, 1, 0)))
+        self.set(INSTANT, 0)
+        self.assertEqual((self.rows(), self.raw()), ([0, 0, 0], (0, 0, 0)))
 
     def test_writing_every_row_back_in_any_order_changes_nothing(self):
         """The native exit pass writes every row of the page back."""
@@ -2242,7 +2232,7 @@ class GlobalTrailTests(unittest.TestCase):
             with self.subTest(state=state):
                 self.show(state)
                 before = self.card()
-                for order in permutations(range(4)):
+                for order in permutations(range(3)):
                     for i in order:
                         self.set(TRAIL_FLAGS[i], state[i])
                     for i in order:  # And through their native rows.
@@ -2250,26 +2240,28 @@ class GlobalTrailTests(unittest.TestCase):
                 self.assertEqual(self.card(), before)
                 self.assertEqual([self.m.call("Settings_Get", 16, row) for row in TRAIL_ROWS], list(state))
 
-    def test_the_internal_bit_is_read_only_and_bad_values_change_nothing(self):
-        self.set(VF, 1)
+    def test_retired_flags_read_off_and_bad_values_change_nothing(self):
+        self.set(VF, 1); self.set(TRANSLUCENT, 1)
         before = self.card()
-        self.set(TRANSLUCENT, 1)
+        for flag in RETIRED_TRAILS:
+            self.set(flag, 1)
+            self.assertEqual(self.m.call("Settings_Get", 11, flag), 0)
         for flag in TRAIL_FLAGS:
             self.set(flag, 2)
         self.assertEqual(self.card(), before)
-        self.assertEqual(self.rows(), [1, 0, 0, 0])
+        self.assertEqual(self.rows(), [1, 0, 1])
 
-    def test_opaque_rows_never_create_the_extension_record(self):
+    def test_trail_rows_never_create_the_extension_record(self):
         before = bytes(self.m.cpu.mem_read(self.extension, 92))
         self.assertNotEqual(before[:4], b"TYEX")
-        for flag, value in ((VF, 1), (INSTANT, 1), (TVF, 0), (TI, 0), (VF, 0), (INSTANT, 0)):
+        for flag, value in ((VF, 1), (INSTANT, 1), (VF, 0), (INSTANT, 0)):
             self.set(flag, value)
         self.assertEqual(bytes(self.m.cpu.mem_read(self.extension, 92)), before)
-        self.set(TI, 1)
+        self.set(TRANSLUCENT, 1)
         self.assertEqual(bytes(self.m.cpu.mem_read(self.extension, 4)), b"TYEX")
-        self.assertEqual((self.rows(), self.raw()), ([0, 0, 0, 1], (0, 1, 1)))
+        self.assertEqual((self.rows(), self.raw()), ([0, 0, 1], (0, 0, 1)))
 
-    def test_rows_survive_a_fresh_service_and_older_builds_read_translucent_as_opaque(self):
+    def test_rows_survive_a_fresh_service_and_older_builds_read_the_trails_as_opaque(self):
         for state in self.states:
             with self.subTest(state=state):
                 self.show(state)
@@ -2278,11 +2270,10 @@ class GlobalTrailTests(unittest.TestCase):
                 fresh.put(self.m.record())
                 self.assertEqual(self.rows(fresh), list(state))
                 self.assertEqual(fresh.call("TestDirty"), 0)
-                # An older build has only the core bits.
-                self.assertEqual((fresh.read(11, VF), fresh.read(11, INSTANT)),
-                                 (state[0] | state[2], state[1] | state[3]))
+                # A build from before translucent trails has only the core bits.
+                self.assertEqual((fresh.read(11, VF), fresh.read(11, INSTANT)), state[:2])
 
-    def test_matches_draw_the_translucent_rows_fainter(self):
+    def test_matches_draw_translucent_trails_fainter(self):
         m = self.m
         m.call("TestTrailInit")
         frames = iter(range(10, 1000))
@@ -2292,15 +2283,16 @@ class GlobalTrailTests(unittest.TestCase):
             m.call("TestTrailTick", next(frames))
             return m.call("TestTrailDraw"), m.call("TestTrailAlpha")
 
-        for flag, current, history in ((VF, 216, 84), (INSTANT, 216, None), (TVF, 96, 32), (TI, 96, None)):
-            with self.subTest(flag=flag):
-                self.show([int(f == flag) for f in TRAIL_FLAGS])
+        for state, current, history in (((1, 0, 0), 216, 84), ((0, 1, 0), 216, None), ((1, 0, 1), 96, 32),
+                                        ((0, 1, 1), 96, None), ((1, 1, 1), 96, 32)):
+            with self.subTest(state=state):
+                self.show(state)
                 self.assertEqual(draw(), (1, current))
                 count, alpha = draw(0)  # Gone: only Very Fast leaves a trail.
                 self.assertEqual(count, int(history is not None))
                 if history: self.assertEqual(alpha, history)
-        self.show((0, 0, 0, 0))
-        self.assertEqual(draw()[0], 0)  # Local trails are off too.
+        self.show((0, 0, 1))
+        self.assertEqual(draw()[0], 0)  # Translucent alone draws nothing, and local trails are off.
 
 
 class OSDContextTests(unittest.TestCase):
@@ -3224,7 +3216,7 @@ class OSDEditorTests(unittest.TestCase):
 
     def test_every_setting_has_exactly_one_row_and_all_osds_are_on_page_one(self):
         rows = [id for page in EDITOR[:2] for id in page if id != 255]
-        self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42]))
+        self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 41, 42]))
         self.assertTrue(set(IDS + [30, 27]) <= set(EDITOR[0]))
         # The positions page keeps every OSD row where page one has it.
         self.assertEqual(EDITOR[2][:27], EDITOR[0][:27])
@@ -3233,14 +3225,18 @@ class OSDEditorTests(unittest.TestCase):
                 self.assertEqual(self.m.call("TMSettings_EditorIDFor", page, native), EDITOR[page][row])
         self.assertEqual(self.m.call("TMSettings_EditorIDFor", 3, 0), 255)
 
-    def test_overlay_page_groups_character_overlays_gameplay_stage_and_timers(self):
-        character, gameplay, stage, timers = [2, 4, 7, 17, 11, 25, 36], [23], [35, 31, 38], [34]
-        self.assertEqual(EDITOR[1][:15], character + [255] + gameplay + [255] + stage + [255] + timers)
+    def test_overlay_page_keeps_each_section_in_one_column(self):
+        character = [2, 4, 39, 7, 17, 11, 25, 36, 41, 42]
+        gameplay, stage, timers, debug = [23], [35, 31, 38], [34], [37]
+        self.assertEqual(EDITOR[1][:15], character + [255] + gameplay + [255] * 3)
+        # The column break separates sections, so the right column starts with one.
+        self.assertEqual(EDITOR[1][15:], stage + [255] + timers + [255] + debug + [255] * 7)
         m = self.m; open_editor(m, 1)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
-        for row in (7, 9, 13): self.assertEqual(m.call("TestEditorHidden", row), 1)
-        for row, label in ((6, "Invincibility Stoplight"), (10, "Blast Zone Overlay"), (11, "Randall Overlay"),
-                           (12, "Randall Timer Minimap"), (14, "Don't Reset Timers")):
+        for row in (10, 12, 13, 14, 18, 20): self.assertEqual(m.call("TestEditorHidden", row), 1)
+        for row, label in ((2, "Translucent Hitbox Trails"), (7, "Invincibility Stoplight"), (9, "Threat Lines (You)"),
+                           (11, "Infinite Shields"), (15, "Blast Zone Overlay"), (16, "Randall Overlay"),
+                           (17, "Randall Timer Minimap"), (19, "Don't Reset Timers")):
             self.assertEqual(self.label(m, row, len(label)), label)
 
     def test_randall_timer_row_sits_under_randall_overlay_and_saves_its_own_word_80_bit(self):
@@ -3270,12 +3266,12 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual((m.call("Settings_Get", 11, TIMER), self.choice(m, row)), (0, "Off"))
         self.assertEqual(m.cpu.mem_read(extension + 82, 1)[0], byte82)
 
-    def test_debug_menu_row_sits_under_the_translucent_trails_and_saves_its_own_word_80_bit(self):
+    def test_debug_menu_row_sits_under_dont_reset_timers_and_saves_its_own_word_80_bit(self):
         DEBUG_OFF = 13  # TM_FLAG_DEBUG_CONSOLE_OFF.
         extension = 0x8045A6C0 + 0x1AE0
         m = self.m
         self.assertEqual(m.call("Settings_Get", 11, DEBUG_OFF), 0)  # Off by default.
-        row = 20  # Under the translucent trail rows, both Threat Lines rows and a gap.
+        row = 21  # Under Don't Reset Timers and a gap.
         self.assertEqual(editor_row(37), (1, row))
         open_editor(m, 1)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
@@ -3287,7 +3283,7 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual(self.choice(m, row), "Off")
         # 0.9 times the other rows' size both ways, so it fits the column.
         self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [70, 90])
-        self.assertEqual([m.call("TestEditorScale100", 14, axis) for axis in (0, 1)], [78, 100])
+        self.assertEqual([m.call("TestEditorScale100", 19, axis) for axis in (0, 1)], [78, 100])
         m.call("Settings_Set", 11, 12, 0)  # Create the extension record.
         core = m.record()
         byte81 = m.cpu.mem_read(extension + 81, 1)[0]
@@ -3305,12 +3301,12 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual((m.call("Settings_Get", 11, DEBUG_OFF), self.choice(m, row)), (0, "Off"))
         self.assertEqual(m.cpu.mem_read(extension + 81, 1)[0], byte81)
 
-    def test_threat_lines_rows_sit_under_the_translucent_trails_and_save_their_global_flags_bits(self):
+    def test_threat_lines_rows_sit_under_invincibility_stoplight_and_save_their_global_flags_bits(self):
         extension = 0x8045A6C0 + 0x1AE0
         flags = extension - 32 - 4  # Score slot 19, below the event name colors.
-        # TM_FLAG_THREAT_LINES and _YOU: byte 0 bits 0 and 1, the rows under Translucent Instant.
+        # TM_FLAG_THREAT_LINES and _YOU: byte 0 bits 0 and 1, the rows under Invincibility Stoplight.
         rows = ((41, 18, 0x01, "Threat Lines (All)"), (42, 19, 0x02, "Threat Lines (You)"))
-        self.assertEqual([editor_row(id) for id, *_ in rows], [(1, editor_row(40)[1] + 1), (1, editor_row(40)[1] + 2)])
+        self.assertEqual([editor_row(id) for id, *_ in rows], [(1, editor_row(36)[1] + 1), (1, editor_row(36)[1] + 2)])
         for id, flag, bit, label in rows:
             with self.subTest(label=label):
                 m = Machine(); m.init()
@@ -3335,22 +3331,22 @@ class OSDEditorTests(unittest.TestCase):
                 # The native exit save writes the row back unchanged.
                 m.call("TestSettingsEditorWrite", PHYSICAL[row], m.call("TestEditorCache", row))
                 self.assertEqual(m.call("Settings_Get", 11, flag), 1)
-                for each in (9, 10, 11, 12, 13, 14, TRANSLUCENT, TVF, TI, other):  # The other extension flags stay Off.
+                for each in (9, 10, 11, 12, 13, 14, TRANSLUCENT, *RETIRED_TRAILS, other):  # The other extension flags stay Off.
                     self.assertEqual(m.call("Settings_Get", 11, each), 0)
                 m.call("TestEditorInput", MENU_B, row)
                 self.assertEqual((m.call("Settings_Get", 11, flag), self.choice(m, row)), (0, "Off"))
                 self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0)
 
-    def test_translucent_trail_rows_sit_beside_the_opaque_ones(self):
-        self.assertEqual([editor_row(id) for id in TRAIL_ROWS], [(1, 0), (1, 1), (1, 15), (1, 16)])
+    def test_translucent_row_sits_under_the_trail_rows(self):
+        self.assertEqual([editor_row(id) for id in TRAIL_ROWS], [(1, 0), (1, 1), (1, 2)])
         m = self.m
         open_editor(m, 1)
-        for row, label in ((15, "Translucent Very Fast"), (16, "Translucent Instant")):
-            self.assertEqual(self.label(m, row, len(label) + 1), label + "\0")
-            self.assertEqual(self.choice(m, row), "Off")
-            self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [78, 100])
+        label = "Translucent Hitbox Trails"
+        self.assertEqual(self.label(m, 2, len(label) + 1), label + "\0")
+        self.assertEqual(self.choice(m, 2), "Off")
+        self.assertEqual([m.call("TestEditorScale100", 2, axis) for axis in (0, 1)], [78, 100])
 
-    def test_turning_a_trail_row_on_shows_the_other_pair_off_and_saving_keeps_it(self):
+    def test_each_trail_row_changes_only_itself_and_saving_keeps_them(self):
         m = self.m
         m.cpu.mem_write(0x804DB6A0 - 0x6AE8, struct.pack(">ff", 3.0, 9.0))  # Checkbox Off, On.
         rows = [editor_row(id)[1] for id in TRAIL_ROWS]
@@ -3359,30 +3355,28 @@ class OSDEditorTests(unittest.TestCase):
         def saved(): return [m.call("Settings_Get", 11, flag) for flag in TRAIL_FLAGS]
         m.call("Settings_Set", 11, VF, 1); m.call("Settings_Set", 11, INSTANT, 1)
         open_editor(m, 1)
-        self.assertEqual(cached(), [1, 1, 0, 0])
-        m.call("TestEditorInput", MENU_A, rows[2])  # Translucent Very Fast.
-        self.assertEqual(shown(), ["Off", "Off", "On", "Off"])
-        # The other rows' Booleans and checkboxes follow at once; native think
-        # animates the cursor row's.
-        self.assertEqual(cached(), [0, 0, 0, 0])
-        self.assertEqual([m.call("TestEditorBoxFrame", row) for row in rows[:2]], [3, 3])
+        self.assertEqual(cached(), [1, 1, 0])
+        m.call("TestEditorInput", MENU_A, rows[2])  # Translucent Hitbox Trails.
+        self.assertEqual(shown(), ["On", "On", "On"])
+        # The trail rows keep their Booleans and checkboxes.
+        self.assertEqual(cached()[:2], [1, 1])
+        self.assertEqual([m.call("TestEditorBoxFrame", row) for row in rows[:2]], [9, 9])
         m.call("TestEditorAnimate", rows[2])
         for row, native in enumerate(PHYSICAL):  # The native exit pass writes every row back.
             m.call("TestSettingsEditorWrite", native, m.call("TestEditorCache", row))
-        self.assertEqual(saved(), [0, 0, 1, 0])
-        m.call("TestEditorInput", MENU_A, rows[1])  # Hitbox Trails Instant.
-        self.assertEqual(shown(), ["Off", "On", "Off", "Off"])
-        self.assertEqual((m.call("TestEditorCache", rows[2]), m.call("TestEditorBoxFrame", rows[2])), (0, 3))
-        m.call("TestEditorInput", MENU_R, rows[1])  # A page switch saves the same way.
-        self.assertEqual(saved(), [0, 1, 0, 0])
+        self.assertEqual(saved(), [1, 1, 1])
+        m.call("TestEditorInput", MENU_A, rows[0])  # Hitbox Trails Very Fast.
+        self.assertEqual(shown(), ["Off", "On", "On"])
+        m.call("TestEditorInput", MENU_R, rows[0])  # A page switch saves the same way.
+        self.assertEqual(saved(), [0, 1, 1])
 
     def test_checkboxes_are_posed_from_the_page_shown_not_the_previous_page(self):
         m = self.m
         frames = 0x804DB6A0 - 0x6AE8
         m.cpu.mem_write(frames, struct.pack(">ff", 3.0, 9.0))  # Off, On
-        m.call("Settings_Set", 14, 27, 7)  # Act OoAttack On at page 1 row 10, where Blast Zone Overlay sits on page 2.
+        m.call("Settings_Set", 14, 9, 7)  # Powershield Frame On at page 1 row 15, where Blast Zone Overlay sits on page 2.
         m.call("TestEditorInit")
-        row = editor_row(27)[1]
+        row = editor_row(9)[1]
         self.assertEqual(m.call("TestEditorBoxFrame", row), 9)
         self.assertEqual(m.call("TestEditorBoxFrame", 7), 3)  # Gap rows are posed Off.
         m.call("TestEditorInput", MENU_L, 0); m.call("TestEditorInput", MENU_R, 0)
@@ -3547,7 +3541,7 @@ class OSDEditorTests(unittest.TestCase):
         m.call("TestEditorReload")
         self.assertEqual(self.label(m, 0, 23), "Hitbox Trails Very Fast")
         self.assertEqual(m.call("TestEditorCache", 0), 1)
-        self.assertEqual(m.call("TestEditorHidden", 7), 1)  # The gap under Invincibility Stoplight.
+        self.assertEqual(m.call("TestEditorHidden", 10), 1)  # The gap under Threat Lines (You).
         self.assertEqual(m.call("TestEditorLabelChar", master, 0), 0)
         # Exit saving through the native row hook now binds Global Overlays rows.
         m.call("TestSettingsEditorWrite", PHYSICAL[0], 0)

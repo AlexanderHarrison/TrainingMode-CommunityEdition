@@ -82,8 +82,7 @@ void ActionLog_Think(void);
 void Lab_ChangeHitboxTrails(GOBJ *menu_gobj, int value);
 void Lab_ChangeGlobalVeryFast(GOBJ *menu_gobj, int value);
 void Lab_ChangeGlobalInstant(GOBJ *menu_gobj, int value);
-void Lab_ChangeGlobalTranslucentVeryFast(GOBJ *menu_gobj, int value);
-void Lab_ChangeGlobalTranslucentInstant(GOBJ *menu_gobj, int value);
+void Lab_ChangeGlobalTranslucent(GOBJ *menu_gobj, int value);
 void DIDraw_Init(void);
 void DIDraw_Reset(int ply);
 void DIDraw_Update(void);
@@ -983,10 +982,9 @@ static const char *LabOSD_ColorNames[] = { TM_OSD_COLOR_NAMES };
 // Appended after OSD Display so the existing TM_SETTINGS_OSDS + N rows keep their indices.
 #define LABOSD_ACT_OO_ATTACK (TM_SETTINGS_OSDS + 11)
 #define LABOSD_INVINCIBILITY_ENDING (TM_SETTINGS_OSDS + 12)
-#define LABOSD_TRAILS_TRANSLUCENT_VERY_FAST (TM_SETTINGS_OSDS + 13)
-#define LABOSD_TRAILS_TRANSLUCENT_INSTANT (TM_SETTINGS_OSDS + 14)
-#define LABOSD_THREAT_LINES (TM_SETTINGS_OSDS + 15)
-#define LABOSD_THREAT_LINES_YOU (TM_SETTINGS_OSDS + 16)
+#define LABOSD_TRAILS_TRANSLUCENT (TM_SETTINGS_OSDS + 13)
+#define LABOSD_THREAT_LINES (TM_SETTINGS_OSDS + 14)
+#define LABOSD_THREAT_LINES_YOU (TM_SETTINGS_OSDS + 15)
 static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_STRING,
@@ -1141,13 +1139,13 @@ static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_TRAIL_VERY_FAST_NAME,
-        .desc = {"Enable Very Fast trails in every gameplay match.", "Turns the translucent trails Off."},
+        .desc = {"Enable Very Fast trails in every gameplay match.", "Translucent Hitbox Trails makes them see-through."},
         .OnChange = Lab_ChangeGlobalVeryFast,
     },
     {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_TRAIL_INSTANT_NAME,
-        .desc = {"Show only current-frame hitboxes in every match.", "Very Fast takes precedence when both are On.", "Turns the translucent trails Off."},
+        .desc = {"Show only current-frame hitboxes in every match.", "Very Fast takes precedence when both are On.", "Translucent Hitbox Trails makes them see-through."},
         .OnChange = Lab_ChangeGlobalInstant,
     },
     {
@@ -1197,15 +1195,9 @@ static EventOption LabOptions_OSDs[] = {
     },
     {
         .kind = OPTKIND_TOGGLE,
-        .name = TM_GLOBAL_TRAIL_TRANSLUCENT_VERY_FAST_NAME,
-        .desc = {"Very Fast hitbox trails, translucent, in every match.", "Fighters stay visible through busy trails.", "Turns the opaque trails Off."},
-        .OnChange = Lab_ChangeGlobalTranslucentVeryFast,
-    },
-    {
-        .kind = OPTKIND_TOGGLE,
-        .name = TM_GLOBAL_TRAIL_TRANSLUCENT_INSTANT_NAME,
-        .desc = {"Instant hitboxes, translucent, in every match.", "Very Fast takes precedence when both are On.", "Turns the opaque trails Off."},
-        .OnChange = Lab_ChangeGlobalTranslucentInstant,
+        .name = TM_GLOBAL_TRAIL_TRANSLUCENT_NAME,
+        .desc = {"Draws the global Very Fast or Instant trails translucent.", "Fighters stay visible through busy trails.", "Does nothing while both trails are Off."},
+        .OnChange = Lab_ChangeGlobalTranslucent,
     },
     {
         .kind = OPTKIND_TOGGLE,

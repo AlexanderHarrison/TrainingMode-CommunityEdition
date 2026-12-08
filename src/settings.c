@@ -6,26 +6,30 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
     0, 1, 3, 5, 8, 9, 10, 12, 13, 14, 16, 18, 19, 20, 21, 22, 24, 26, 28,
 };
 /* Read down the left column, then the right. 255 marks a display-only gap.
+ * Sections are separated by a blank row, and the column break counts as one,
+ * so a column's first section needs no blank row above it. Keep each section
+ * in one column: when a section grows past the end of its column, move whole
+ * sections to the next column instead of splitting one.
  * Page 0, Global OSDs: movement/tech, Act Oo*, then (right column) shield and
  * escape, punish, ledge/items, and both overrides in the bottom-right corner.
- * Page 1, Global Overlays & Gameplay: character overlays (Invincibility
- * Stoplight under Invincibility Overlay), character gameplay (Infinite
- * Shields), stage overlays (Blast Zones, Randall, Randall Timer Minimap under
- * Randall Overlay), then the match clock (Don't Reset Timers) in the left column's
- * last row, separated by blank rows. The right column starts with Translucent
- * Very Fast and Instant, each beside its opaque row, and Threat Range Lines'
- * two rows (every fighter's and only yours), another character overlay, under
- * them, then after a blank row the development builds' Disable Dev Debug Menu
- * (a gap in release builds).
+ * Page 1, Global Overlays & Gameplay: the left column has the character
+ * overlays (Hitbox Trails Very Fast and Instant, Translucent Hitbox Trails,
+ * the flashes, Invincibility Overlay with Invincibility Stoplight under it,
+ * and Threat Range Lines' two rows, every fighter's and only yours), then
+ * character gameplay (Infinite Shields). The right column has the stage
+ * overlays (Blast Zones, Randall, Randall Timer Minimap under Randall
+ * Overlay), the match clock (Don't Reset Timers), and the development builds'
+ * Disable Dev Debug Menu (a gap in release builds), separated by blank rows.
  * Page 2, Fixed Grid OSD Positions: page 0's OSD rows in the same places; JC
  * Shine and Reset All take the overrides' corner. Its rows edit positions, so
  * their native Booleans mirror each OSD's On/Off and saving them is a no-op. */
 const uint8_t TMSettings_EditorIDs[TM_EDITOR_PAGES][TM_EDITOR_ROWS] = {
     { 0,1,20,19,5,8,30,255,3,16,27,18,28,255,255,
       9,10,24,12,255,21,22,255,26,13,14,255,29,6, },
-    { 2,4,7,17,11,25,TM_GLOBAL_INVINCIBILITY_ENDING_ROW,255,23,255,TM_GLOBAL_BLAST_ZONES_ROW,31,TM_GLOBAL_RANDALL_TIMER_ROW,255,TM_GLOBAL_DONT_RESET_TIMERS_ROW,
-      TM_GLOBAL_TRAIL_TRANSLUCENT_VERY_FAST_ROW,TM_GLOBAL_TRAIL_TRANSLUCENT_INSTANT_ROW,TM_GLOBAL_THREAT_LINES_ROW,
-      TM_GLOBAL_THREAT_LINES_YOU_ROW,255,TM_EDITOR_DEBUG_CONSOLE_OFF,255,255,255,255,255,255,255,255, },
+    { 2,4,TM_GLOBAL_TRAIL_TRANSLUCENT_ROW,7,17,11,25,TM_GLOBAL_INVINCIBILITY_ENDING_ROW,TM_GLOBAL_THREAT_LINES_ROW,
+      TM_GLOBAL_THREAT_LINES_YOU_ROW,255,23,255,255,255,
+      TM_GLOBAL_BLAST_ZONES_ROW,31,TM_GLOBAL_RANDALL_TIMER_ROW,255,TM_GLOBAL_DONT_RESET_TIMERS_ROW,255,
+      TM_EDITOR_DEBUG_CONSOLE_OFF,255,255,255,255,255,255,255, },
     { 0,1,20,19,5,8,30,255,3,16,27,18,28,255,255,
       9,10,24,12,255,21,22,255,26,13,14,255,TM_GRID_JC_SHINE_ROW,TM_GRID_RESET_ROW, },
 };
@@ -46,8 +50,7 @@ int TMSettings_NativeFlag(unsigned row) {
     case TM_GLOBAL_CPU_OSDS_OFF_ROW: return TM_FLAG_CPU_OSDS_OFF;
     case TM_GLOBAL_TRAIL_VERY_FAST_ROW: return TM_FLAG_TRAILS_VERY_FAST;
     case TM_GLOBAL_TRAIL_INSTANT_ROW: return TM_FLAG_TRAILS_INSTANT;
-    case TM_GLOBAL_TRAIL_TRANSLUCENT_VERY_FAST_ROW: return TM_FLAG_TRAILS_TRANSLUCENT_VERY_FAST;
-    case TM_GLOBAL_TRAIL_TRANSLUCENT_INSTANT_ROW: return TM_FLAG_TRAILS_TRANSLUCENT_INSTANT;
+    case TM_GLOBAL_TRAIL_TRANSLUCENT_ROW: return TM_FLAG_TRAILS_TRANSLUCENT;
     case TM_GLOBAL_MISSED_LCANCEL_ROW: return TM_FLAG_MISSED_LCANCEL;
     case TM_GLOBAL_ACTION_CUES_ROW: return TM_FLAG_LAST_BLOCKED_FRAME;
     case TM_GLOBAL_RUN_TURN_ROW: return TM_FLAG_RUN_TURNAROUND;
