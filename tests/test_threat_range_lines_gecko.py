@@ -1,16 +1,18 @@
-"""Execute the Threat Range Lines Gecko codes, You and All, in a PowerPC emulator.
+"""Execute the Threat Range Lines Gecko codes, You, Opponents and All, in a PowerPC emulator.
 
 python scripts/build_threat_range_lines_gecko.py
 python tests/test_threat_range_lines_gecko.py -v
 Requires Unicorn (the existing build/test-deps install is supported). The
-native functions the codes call are stubbed, the fighters are laid out in
-memory as the game keeps them, the floors the ground raycast finds are
-fixtures, and the GX FIFO writes are recorded, so this checks what the codes
-ask the GPU to draw, not the picture. The lines are src/threat_lines.h's, which
-Training Mode draws its Threat Lines (All) and (You) with: with devkitPPC, each
-code is also run side by side with tests/threat_lines_probe.c (the production
-stage overlay) and has to draw the same vertices. With melee.iso at the repo
-root, the hook is checked against the disc.
+native functions the codes call are stubbed, the fighters (with their
+attributes from melee.iso), the stage's collision and PlCo's common data are
+laid out in memory as the game keeps them, and the GX FIFO writes are recorded,
+so this checks what the codes ask the GPU to draw, not the picture. The lines
+are src/threat_lines.h's, which Training Mode draws its Threat Lines (You) and
+(Opponents) with: each draw is checked against tests/test_threat_lines.py's
+Mirror, and with devkitPPC each code is also run side by side with
+tests/threat_lines_probe.c (the production stage overlay) and has to draw the
+same vertices. The drawing tests need melee.iso at the repo root, and with it
+the hook is checked against the disc.
 """
 import os
 from pathlib import Path
@@ -26,10 +28,12 @@ sys.path.insert(0, str(ROOT / "tests"))
 from unicorn import (Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE,
                      UC_HOOK_MEM_WRITE)
 from unicorn import ppc_const as reg
+import test_threat_lines as tl
 
 FOLDER = ROOT / "slippi-gecko-codes/threat-range-lines"
-CODES = {'you': 'threat-range-lines-you', 'all': 'threat-range-lines-all'}
-HEADER = ROOT / "src/threat_lines.h"
+CODES = {'you': 'threat-range-lines-you', 'opponents': 'threat-range-lines-opponents',
+         'all': 'threat-range-lines-all'}
+NAMES = {'you': 'You', 'opponents': 'Opponents', 'all': 'All'}
 ISO = ROOT / "melee.iso"
 HOOK, CALLER = 0x802F390C, 0x8016E8BC  # InitHUD's first instruction; StartMelee's call to it.
 MARKER = HOOK + 12                     # Inside the stubbed native InitHUD.
@@ -37,25 +41,25 @@ STOP, R13, FIFO = 0x80004000, 0x804DB6A0, 0xCC008000
 SCENE, ONLINE_PTR, ONLINE = 0x80479D30, R13 - 0x49E4, 0x80B10000
 LINES_GOBJ, CAMERA = 0x80E00000, 0x80D00000
 FIGHTER_GOBJ, FIGHTER = 0x80C00000, 0x80A00000
-GX_LINES, WIDTH, TICK, LIFT, VERTICES = 0xA8, 18, 3.0, 1.0, 40  # VERTICES: the most in a batch.
+GX_LINES, WIDTH = 0xA8, 18
 # FighterData (MexTK's fighter.h): kind, state, position, air state, and the dead flag's word and bit.
 FT_KIND, FT_STATE, FT_X, FT_Y, FT_AIR, FT_DEAD, DEAD_BIT, FT_SIZE = 0x4, 0x10, 0xB0, 0xB4, 0xE0, 0x221C, 0x40, 0x2530
-# Facing, the state's frame, state_var1 (a landing's allow_interrupt) and the normal landing lag.
-FT_FACING, FT_FRAME, FT_VAR1, FT_LANDING_LAG = 0x2C, 0x894, 0x2340, 0x1F4
+# Facing, the state's frame, state_var1 (a landing's allow_interrupt), the normal landing lag, the
+# common attributes (walk_initial_velocity first) and coll_data.ground_index.
+FT_FACING, FT_FRAME, FT_VAR1, FT_LANDING_LAG, FT_ATTR, FT_GROUND = 0x2C, 0x894, 0x2340, 0x1F4, 0x110, 0x83C
 FOX, FALCON, PEACH, POPO, NANA, GANONDORF, ROY = 1, 2, 9, 10, 11, 25, 26
-WAIT, JUMPF, FALL, REBIRTHWAIT = 14, 25, 29, 13
+WAIT, JUMPF, FALL, REBIRTHWAIT, DAMAGEHI1, PASSIVE = 14, 25, 29, 13, 75, 199
 DASH, RUN, RUNBRAKE, KNEEBEND, LANDING, LANDINGFALLSPECIAL = 20, 21, 23, 24, 42, 43
-# The OSD palette's Yellow, Blue, Cyan, Red and Magenta, premultiplied at 230.
-PALETTE = [0xFFF000, 0x4691FF, 0x00FFFF, 0xFF4646, 0xFF50FF]
-COLORS = [(((rgb >> 16) * 230 // 255) << 24 | ((rgb >> 8 & 255) * 230 // 255) << 16 |
-           ((rgb & 255) * 230 // 255) << 8 | 230) for rgb in PALETTE]
-# Battlefield-like floors: the main floor, the side platforms and the top one.
-FLOORS = [(-68.4, 68.4, 0.0), (-57.6, -20.0, 27.2), (20.0, 57.6, 27.2), (-18.8, 18.8, 54.4)]
-BOTTOM = -140.0
+# The stage's collision, through the game's pointers (MexTK's collision.h): stc_colldata
+# (CollDataStage: vert_num 0x4, lines 0x8, line_num 0xC), stc_collline (CollLine, 8 bytes, its
+# desc first), stc_collvert (CollVert, 0x18 bytes, pos_curr at 0x8); and stc_ftcommon, PlCo's
+# common data (the drop's speed at 0x46C).
+COLLDATA_PTR, COLLLINE_PTR, COLLVERT_PTR, FTCOMMON_PTR = R13 - 0x51EC, R13 - 0x51E4, R13 - 0x51E8, R13 - 0x514C
+COLLDATA, DESCS, LINES, VERTS, FTCOMMON = 0x80B20000, 0x80B21000, 0x80B22000, 0x80B23000, 0x80B24000
+LINE_ENABLED = 0x80054ED8  # GrColl_CheckIfLineEnabled.
 NATIVES = {
     0x803901F0: 'GObj_Create', 0x8039069C: 'GObj_AddGXLink', 0x8003418C: 'Fighter_GetSubcharGObj',
-    0x8003241C: 'PlayerBlock_LoadSlotType', 0x80224B80: 'Stage_GetBlastzoneBottom',
-    0x8004F008: 'GrColl_RaycastGround',
+    0x8003241C: 'PlayerBlock_LoadSlotType', LINE_ENABLED: 'GrColl_CheckIfLineEnabled',
     0x8036C244: 'HSD_ClearVtxDesc', 0x80341510: 'GXSetCurrentMtx', 0x8036A288: 'COBJ_GetCurrent',
     0x803695F0: 'COBJ_GetViewingMtx', 0x80341494: 'GXLoadPosMtxImm',
     0x80361A74: 'HSD_StateSetLineWidth', 0x8036199C: 'HSD_SetupRenderMode',
@@ -90,28 +94,9 @@ def float_double(value):
     return struct.unpack(">Q", struct.pack(">d", value))[0]
 
 
-def header_table():
-    """src/threat_lines.h's rows, by internal kind: five distances each."""
-    rows = re.findall(r'\{(-?[\d.]+)f, (-?[\d.]+)f, (-?[\d.]+)f, (-?[\d.]+)f, (-?[\d.]+)f\}, // (.+)',
-                      HEADER.read_text())
-    return [[f32(float(v)) for v in values] for *values, _ in rows]
-
-
-TABLE = header_table()
-
-
-def expected(kind, x, y):
-    """ThreatLines_Emit's vertices for a fighter placed at (x, y): the lines
-    longest first (a tie in the table's order), then each one's end ticks."""
-    sizes = [abs(v) for v in TABLE[kind]]
-    order = sorted(range(5), key=lambda line: -sizes[line])
-    lines, ticks = [], []
-    for line in order:
-        lines += [(f32(x - sizes[line]), f32(y), COLORS[line]), (f32(x + sizes[line]), f32(y), COLORS[line])]
-        for side in (-1, 1):
-            end = f32(x + side * sizes[line])
-            ticks += [(end, f32(y), COLORS[line]), (end, f32(y + TICK), COLORS[line])]
-    return lines + ticks
+def rgba(line):
+    r, g, b, a = tl.color(line)
+    return r << 24 | g << 16 | b << 8 | a
 
 
 def code(which):
@@ -141,10 +126,16 @@ class Machine:
         self.cpu.mem_write(HOOK, struct.pack(">I", 0x48000000 | ((allocation - HOOK) & 0x3FFFFFC)))
         self.allocation, self.size = allocation, len(body)
         self.created, self.players, self.slot_types = LINES_GOBJ, {}, {}
-        self.floors, self.bottom = list(FLOORS), BOTTOM
-        self.calls, self.fifo, self.native_ran, self.gx, self.rays = [], [], None, None, []
+        self.calls, self.fifo, self.native_ran, self.gx = [], [], None, None
         self.offline()
-        self.cpu.hook_add(UC_HOOK_CODE, self.native)
+        self.w(COLLDATA_PTR, COLLDATA)
+        self.w(COLLLINE_PTR, LINES)
+        self.w(COLLVERT_PTR, VERTS)
+        self.w(FTCOMMON_PTR, FTCOMMON)
+        self.pass_speed(-0.5)
+        self.lines(tl.STAGE)
+        for address in (MARKER, *NATIVES):  # Only where the stubs are: a hook on every instruction is slow.
+            self.cpu.hook_add(UC_HOOK_CODE, self.native, begin=address, end=address)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=FIFO, end=FIFO + 3)
 
     def w(self, address, value, kind="I"):
@@ -159,9 +150,28 @@ class Machine:
         self.w(ONLINE_PTR, ONLINE if buffer else 0)
         self.cpu.mem_write(ONLINE, bytes([local]))
 
+    def lines(self, stage):
+        """The stage's lines, as tests/test_threat_lines.py's STAGE has them: each its own two
+        vertices, its flags in its desc (a floor 0xD 0x01, disabled 0xD 0x10, a platform 0xE
+        0x01), and switched off where GrColl_CheckIfLineEnabled says so."""
+        self.stage, self.enabled = stage, []
+        self.cpu.mem_write(COLLDATA, struct.pack(">4I", 0, 2 * len(stage), DESCS, len(stage)))
+        for i, (x0, y0, x1, y1, how, prev, nxt) in enumerate(stage):
+            flags = (0x01 if how & tl.FLOOR else 0x08) | (0x10 if how & tl.DISABLED else 0)
+            self.cpu.mem_write(DESCS + 0x10 * i, struct.pack(">6h4B", 2 * i, 2 * i + 1, prev, nxt, -1, -1,
+                                                             0, flags, 1 if how & tl.PLATFORM else 0, 0))
+            self.w(LINES + 8 * i, DESCS + 0x10 * i)
+            self.cpu.mem_write(VERTS + 0x18 * 2 * i + 8, struct.pack(">2f", x0, y0))
+            self.cpu.mem_write(VERTS + 0x18 * (2 * i + 1) + 8, struct.pack(">2f", x1, y1))
+            self.enabled.append(not how & tl.OFF)
+
+    def pass_speed(self, vy):
+        self.cpu.mem_write(FTCOMMON + 0x46C, struct.pack(">f", vy))
+
     def fighter(self, port, kind, x, y, air=False, state=WAIT, dead=False, cpu=False, which=0,
-                facing=1.0, frame=0.0, interruptible=False, landing_lag=4.0):
-        """A port's main fighter; which=1 lays out a second fighter for the slot."""
+                facing=1.0, frame=0.0, interruptible=False, landing_lag=4.0, ground=None):
+        """A port's main fighter; which=1 lays out a second fighter for the slot. ground: the
+        floor line it stands on, or the one under it."""
         gobj, data = FIGHTER_GOBJ + (port * 2 + which) * 0x100, FIGHTER + (port * 2 + which) * 0x3000
         self.cpu.mem_write(data, bytes(FT_SIZE))
         self.w(gobj + 0x2C, data)
@@ -174,6 +184,13 @@ class Machine:
         self.cpu.mem_write(data + FT_FRAME, struct.pack(">f", frame))
         self.w(data + FT_VAR1, int(interruptible))
         self.cpu.mem_write(data + FT_LANDING_LAG, struct.pack(">f", landing_lag))
+        self.w(data + FT_GROUND, (-1 if air else tl.ground_line(self.stage, x, y)) if ground is None else ground, "i")
+        rows, _ = tl.iso_data()
+        if kind in rows:
+            import threat_ranges as tr
+            for index, name in enumerate(tr.ATTRS):
+                value = rows[kind]["attrs"][name]
+                self.w(data + FT_ATTR + 4 * index, value, "I" if name == "max_jumps" else "f")
         self.players[port], self.slot_types[port] = gobj, int(cpu)
 
     def remove(self, port):
@@ -181,7 +198,6 @@ class Machine:
 
     def native(self, cpu, address, size, _):
         args = tuple(cpu.reg_read(gpr(n)) for n in range(3, 11))
-        floats = tuple(double_float(cpu.reg_read(fpr(n))) for n in range(1, 6))
         if address == MARKER:
             self.native_ran = len(self.calls)
             return
@@ -205,20 +221,10 @@ class Machine:
         elif name == 'PlayerBlock_LoadSlotType':
             assert args[0] in self.players, 'only asked about a port with a fighter'
             cpu.reg_write(gpr(3), self.slot_types[args[0]])
-        elif name == 'Stage_GetBlastzoneBottom':
-            cpu.reg_write(fpr(1), float_double(self.bottom))
-        elif name == 'GrColl_RaycastGround':
-            self.rays.append((args, floats))
-            from_x, from_y, to_x, to_y = floats[:4]
-            found = None
-            for x0, x1, y in self.floors:  # The fixtures are flat: the highest floor crossed going down.
-                if x0 <= from_x <= x1 and to_y <= y <= from_y and (found is None or y > found):
-                    found = y
-            if found is None:
-                cpu.reg_write(gpr(3), 0)
-            else:
-                cpu.mem_write(args[0], struct.pack(">3f", from_x, found, 0.0))
-                cpu.reg_write(gpr(3), 1)
+        elif name == 'GrColl_CheckIfLineEnabled':
+            line = args[0]
+            assert line < len(self.stage), 'only lines the stage has'
+            cpu.reg_write(gpr(3), int(self.enabled[line]))
         elif name == 'COBJ_GetCurrent':
             cpu.reg_write(gpr(3), CAMERA)
         cpu.reg_write(reg.UC_PPC_REG_PC, cpu.reg_read(reg.UC_PPC_REG_LR))
@@ -245,11 +251,11 @@ class Machine:
         for n, value in saved_fpr.items():
             self.cpu.reg_write(fpr(n), value)
         sp = self.cpu.reg_read(gpr(1))
-        self.calls, self.fifo, self.rays = [], [], []
+        self.calls, self.fifo = [], []
         self.cpu.reg_write(gpr(3), LINES_GOBJ)
         self.cpu.reg_write(gpr(4), pass_number)
         self.cpu.reg_write(reg.UC_PPC_REG_LR, STOP)
-        self.cpu.emu_start(self.gx, STOP, count=2000000)
+        self.cpu.emu_start(self.gx, STOP, count=100000000)
         assert self.cpu.reg_read(reg.UC_PPC_REG_PC) == STOP
         assert self.cpu.reg_read(gpr(1)) == sp, 'stack restored'
         for n, value in saved.items():
@@ -273,7 +279,7 @@ class Machine:
             vertices.append((x, y, (words[i + 3] << 24) | (words[i + 4] << 16) | (words[i + 5] << 8) | words[i + 6]))
         result = []
         for shape, fmt, count, *_ in begins:
-            assert (shape, fmt) == (GX_LINES, 0) and 0 < count <= VERTICES and count % 2 == 0
+            assert (shape, fmt) == (GX_LINES, 0) and 0 < count and count % 2 == 0
             result.append(vertices[:count])
             vertices = vertices[count:]
         assert vertices == [], 'every vertex in a batch'
@@ -323,7 +329,7 @@ class HookTests(unittest.TestCase):
                 self.assertEqual(m.named('GObj_AddGXLink'), [])
                 self.assertEqual(m.native_ran, 0)
 
-    def test_both_codes_share_a_hook_no_other_code_uses(self):
+    def test_the_codes_share_a_hook_no_other_code_uses(self):
         taken = set()
         for text in (ROOT / 'slippi-gecko-codes').glob('*/*.txt'):
             if text.parent == FOLDER:
@@ -352,103 +358,125 @@ class HookTests(unittest.TestCase):
                 body = bytes.fromhex(''.join(words).replace(' ', ''))
                 self.assertEqual((FOLDER / f"{stem}.gct").read_bytes(),
                                  bytes.fromhex("00D0C0DE 00D0C0DE") + body + bytes.fromhex("F0000000 00000000"))
-                name = 'You' if which == 'you' else 'All'
                 self.assertRegex(text.splitlines()[0],
-                                 rf'^\$Threat Range Lines \({name}\) v\d+ \(Slippi NTSC 1\.02\) \[Tyro\]$')
+                                 rf'^\$Threat Range Lines \({NAMES[which]}\) v\d+ \(Slippi NTSC 1\.02\) \[Tyro\]$')
                 self.assertIn('*Enable only one Threat Range Lines code.', text.splitlines())
 
 
+@unittest.skipUnless(ISO.exists(), "needs melee.iso at the repo root for the fighters' attributes")
 class DrawTests(unittest.TestCase):
-    def assertLines(self, batch, kind, x, y):
-        want = expected(kind, x, y)
+    def assertDrawn(self, batch, m, kind, x, y, line=None, held=0, eaten=0.0, back=True):
+        """batch is a fighter's lines as tests/test_threat_lines.py's expected() has them."""
+        want = tl.expected(m.stage, kind, x, y, line, held, eaten, back)
         self.assertEqual(len(batch), len(want))
-        for got, wanted in zip(batch, want):
-            self.assertEqual(got[2], wanted[2])
-            self.assertAlmostEqual(got[0], wanted[0], places=4)
-            self.assertAlmostEqual(got[1], wanted[1], places=4)
+        for got, (wx, wy, line_kind) in zip(batch, want):
+            self.assertEqual(got[2], rgba(line_kind))
+            self.assertAlmostEqual(got[0], wx, places=3)
+            self.assertAlmostEqual(got[1], wy, places=3)
 
-    def test_a_grounded_fighter_s_lines_are_at_its_feet_longest_first_with_end_ticks(self):
-        for which in CODES:
+    def test_a_grounded_fighter_s_lines_on_every_floor(self):
+        for which in ('you', 'all'):
             with self.subTest(code=which):
                 m = started(which)
-                m.fighter(0, FOX, 12.5, 3.25)
+                m.fighter(0, FOX, -10.0, 0.0)
                 (batch,) = m.draw()
-                self.assertLines(batch, FOX, 12.5, 3.25)
-                # Fox: full hop forward, short hop forward, short hop back, dash, full hop back.
-                self.assertEqual([v[2] for v in batch[:10:2]], [COLORS[i] for i in (4, 2, 1, 0, 3)])
-                self.assertEqual(m.rays, [])  # The ground needs no ray.
+                self.assertDrawn(batch, m, FOX, -10.0, 0.0)
+                self.assertEqual({v[1] for v in batch if v[2] == rgba(tl.FH)} >= {0.0, f32(27.2)}, True)
+                # Each floor line asked whether it's enabled; the walls aren't floors.
+                asked = {a[0] for a in m.named('GrColl_CheckIfLineEnabled')}
+                self.assertEqual(asked, {0, 1, 4, 5, 6})
 
-    def test_every_character(self):
-        for which in CODES:
-            m = started(which)
-            for kind in range(ROY + 1):
-                with self.subTest(code=which, kind=kind):
-                    m.fighter(2, kind, -5.0, 0.0)
+    def test_every_character_on_the_floor_and_on_a_platform(self):
+        m = started('all')
+        for kind in range(ROY + 1):
+            for x, y in ((-5.0, 0.0), (-40.0, f32(27.2))):
+                with self.subTest(kind=kind, x=x):
+                    m.fighter(2, kind, x, y)
                     (batch,) = m.draw()
-                    self.assertLines(batch, kind, -5.0, 0.0)
+                    self.assertDrawn(batch, m, kind, x, y)
 
-    def test_in_the_air_they_keep_the_takeoff_x_and_sit_on_the_floor_under_the_fighter(self):
-        for which in CODES:
+    def test_the_drop_from_a_platform_falls_at_plco_s_speed(self):
+        m = started('all')
+        m.fighter(0, FOX, -40.0, f32(27.2))
+        green = [v[0] for v in m.draw()[0] if v[2] == rgba(tl.DROP) and v[1] == 0]
+        self.assertTrue(green)
+        m.pass_speed(-3.0)
+        faster = [v[0] for v in m.draw()[0] if v[2] == rgba(tl.DROP) and v[1] == 0]
+        self.assertLess(max(faster), max(green))
+
+    def test_switched_off_and_disabled_lines_aren_t_floors(self):
+        m = started('all')
+        stage = list(tl.STAGE)
+        stage[tl.LEFT_PLATFORM] = stage[tl.LEFT_PLATFORM][:4] + (tl.FLOOR | tl.PLATFORM | tl.OFF, -1, -1)
+        stage[tl.RIGHT_PLATFORM] = stage[tl.RIGHT_PLATFORM][:4] + (tl.FLOOR | tl.PLATFORM | tl.DISABLED, -1, -1)
+        m.lines(stage)
+        m.fighter(0, FOX, -10.0, 0.0)
+        (batch,) = m.draw()
+        self.assertDrawn(batch, m, FOX, -10.0, 0.0)
+        self.assertNotIn(f32(27.2), {v[1] for v in batch})
+
+    def test_in_the_air_nothing_moves(self):
+        for which in ('you', 'all'):
             with self.subTest(code=which):
                 m = started(which)
                 m.fighter(0, FOX, -30.0, 0.0)
-                m.draw()
-                for x, y, floor in ((-35, 10, 0), (-40, 30, 27.2), (-10, 40, 0), (-5, 60, 54.4), (30, 5, 0),
-                                    (-100, 10, 0), (-50, 40, 27.2), (-90, 20, 27.2)):
+                first = m.draw()
+                for x, y in ((-35, 10), (-40, 30), (-5, 60), (-100, -20)):
                     m.fighter(0, FOX, x, y, air=True, state=JUMPF)
-                    (batch,) = m.draw()
-                    self.assertLines(batch, FOX, -30.0, floor)
-                    (args, floats), = m.rays
-                    # Straight down from just above its feet to the bottom blast zone, as Training Mode's.
-                    self.assertEqual(floats[:4], (f32(x), f32(y + LIFT), f32(x), BOTTOM))
-                    self.assertEqual((args[4], args[5], args[6], args[7]), (0xFFFFFFFF,) * 3 + (0,))
+                    self.assertEqual(m.draw(), first)
                 m.fighter(0, FOX, 40.0, f32(27.2))  # Landing on a platform puts them there.
                 (batch,) = m.draw()
-                self.assertLines(batch, FOX, 40.0, f32(27.2))
+                self.assertDrawn(batch, m, FOX, 40.0, f32(27.2))
 
-    def test_starting_in_the_air_waits_for_a_floor_under_the_fighter(self):
-        for which in CODES:
-            with self.subTest(code=which):
-                m = started(which)
-                m.fighter(0, FOX, -100.0, 30.0, air=True, state=JUMPF)
-                self.assertEqual(m.draw(), [])
-                m.fighter(0, FOX, -60.0, 30.0, air=True, state=JUMPF)
-                (batch,) = m.draw()
-                self.assertLines(batch, FOX, -60.0, 0.0)
+    def test_starting_in_the_air_waits_for_the_ground(self):
+        m = started('all')
+        m.fighter(0, FOX, -60.0, 30.0, air=True, state=JUMPF)
+        self.assertEqual(m.draw(), [])
+        m.fighter(0, FOX, -60.0, 0.0)
+        self.assertDrawn(m.draw()[0], m, FOX, -60.0, 0.0)
 
-    def test_dead_or_reviving_fighters_and_kinds_outside_the_table_have_none(self):
-        for which in CODES:
-            m = started(which)
-            for kind, state, dead in ((FOX, WAIT, True), (FOX, REBIRTHWAIT, False), (FOX, 0, False),
-                                      (27, WAIT, False), (32, WAIT, False), (-1, WAIT, False)):
-                with self.subTest(code=which, kind=kind, state=state, dead=dead):
-                    m.fighter(0, kind, 0.0, 80.0, air=True, state=state, dead=dead)
-                    self.assertEqual(m.draw(), [])
-            m.fighter(0, FOX, 5.0, 60.0, air=True, state=FALL)  # Off the revival platform: where it is now.
-            (batch,) = m.draw()
-            self.assertLines(batch, FOX, 5.0, f32(54.4))
-
-    def test_another_fighter_in_the_slot_starts_over(self):
-        for which in CODES:
+    def test_knockback_and_teching_hide_them_until_the_ground(self):
+        for which in ('you', 'all'):
             with self.subTest(code=which):
                 m = started(which)
                 m.fighter(0, FOX, 10.0, 0.0)
                 m.draw()
-                m.fighter(0, PEACH, 30.0, 30.0, air=True, state=JUMPF, which=1)
-                (batch,) = m.draw()
-                self.assertLines(batch, PEACH, 30.0, f32(27.2))
+                m.fighter(0, FOX, 15.0, 20.0, air=True, state=DAMAGEHI1)
+                self.assertEqual(m.draw(), [])
+                m.fighter(0, FOX, 20.0, 25.0, air=True, state=FALL)
+                self.assertEqual(m.draw(), [])
+                m.fighter(0, FOX, 22.0, 0.0, state=PASSIVE)
+                self.assertEqual(m.draw(), [])
+                m.fighter(0, FOX, 22.0, 0.0)
+                self.assertDrawn(m.draw()[0], m, FOX, 22.0, 0.0)
+
+    def test_dead_or_reviving_fighters_and_kinds_outside_the_table_have_none(self):
+        m = started('all')
+        for kind, state, dead in ((FOX, WAIT, True), (FOX, REBIRTHWAIT, False), (FOX, 0, False),
+                                  (27, WAIT, False), (32, WAIT, False), (-1, WAIT, False)):
+            with self.subTest(kind=kind, state=state, dead=dead):
+                m.fighter(0, kind, 0.0, 80.0, air=True, state=state, dead=dead)
+                self.assertEqual(m.draw(), [])
+        m.fighter(0, FOX, 5.0, f32(54.4))
+        self.assertDrawn(m.draw()[0], m, FOX, 5.0, f32(54.4))
+
+    def test_another_fighter_in_the_slot_starts_over(self):
+        m = started('all')
+        m.fighter(0, FOX, 10.0, 0.0)
+        m.draw()
+        m.fighter(0, PEACH, 30.0, f32(27.2), which=1)
+        self.assertDrawn(m.draw()[0], m, PEACH, 30.0, f32(27.2))
 
     def test_each_port_s_main_fighter_never_nana(self):
-        for which in CODES:
-            with self.subTest(code=which):
-                m = started(which)
-                m.fighter(0, FOX, -20.0, 0.0)
-                m.fighter(2, POPO, 10.0, 0.0)
-                m.fighter(5, GANONDORF, 30.0, f32(27.2))
-                batches = m.draw()
-                self.assertEqual(len(batches), 3)
-                self.assertLines(batches[1], POPO, 10.0, 0.0)
-                self.assertEqual([a[:2] for a in m.named('Fighter_GetSubcharGObj')], [(p, 0) for p in range(6)])
+        m = started('all')
+        m.fighter(0, FOX, -20.0, 0.0)
+        m.fighter(2, POPO, 10.0, 0.0)
+        m.fighter(5, GANONDORF, 30.0, f32(27.2))
+        batches = m.draw()
+        self.assertEqual(len(batches), 3)
+        self.assertDrawn(batches[1], m, POPO, 10.0, 0.0)
+        self.assertDrawn(batches[2], m, GANONDORF, 30.0, f32(27.2))
+        self.assertEqual([a[:2] for a in m.named('Fighter_GetSubcharGObj')], [(p, 0) for p in range(6)])
 
     def test_you_draws_only_yours(self):
         m = started('you')
@@ -459,19 +487,35 @@ class DrawTests(unittest.TestCase):
         m.fighter(1, PEACH, 0.0, 0.0)
         batches = m.draw()
         self.assertEqual(len(batches), 2)
-        self.assertLines(batches[0], PEACH, 0.0, 0.0)
-        self.assertLines(batches[1], FALCON, 20.0, 0.0)
+        self.assertDrawn(batches[0], m, PEACH, 0.0, 0.0)
+        self.assertDrawn(batches[1], m, FALCON, 20.0, 0.0)
         # Online, only the local player's, whoever else is human.
         m.online(local=3)
         (batch,) = m.draw()
-        self.assertLines(batch, FALCON, 20.0, 0.0)
+        self.assertDrawn(batch, m, FALCON, 20.0, 0.0)
         self.assertEqual(m.named('PlayerBlock_LoadSlotType'), [])
         m.online(local=0)  # The local port is the CPU slot in this setup: still drawn.
         (batch,) = m.draw()
-        self.assertLines(batch, FOX, -20.0, 0.0)
+        self.assertDrawn(batch, m, FOX, -20.0, 0.0)
         # Without Slippi's buffer, the slot types decide.
         m.online(local=3, buffer=False)
         self.assertEqual(len(m.draw()), 2)
+
+    def test_opponents_draws_every_fighter_but_yours(self):
+        m = started('opponents')
+        m.fighter(0, FOX, -20.0, 0.0, cpu=True)
+        m.fighter(3, FALCON, 20.0, 0.0)
+        m.fighter(1, PEACH, 0.0, 0.0)
+        # Offline, every CPU's.
+        (batch,) = m.draw()
+        self.assertDrawn(batch, m, FOX, -20.0, 0.0)
+        # Online, everyone's but the local player's, human or not.
+        m.online(local=3)
+        batches = m.draw()
+        self.assertEqual(len(batches), 2)
+        self.assertDrawn(batches[0], m, FOX, -20.0, 0.0)
+        self.assertDrawn(batches[1], m, PEACH, 0.0, 0.0)
+        self.assertEqual(m.named('PlayerBlock_LoadSlotType'), [])
 
     def test_all_draws_every_fighter_online_too(self):
         m = started('all')
@@ -483,8 +527,8 @@ class DrawTests(unittest.TestCase):
                     m.online(local=3)
                 batches = m.draw()
                 self.assertEqual(len(batches), 2)
-                self.assertLines(batches[0], FOX, -20.0, 0.0)
-                self.assertLines(batches[1], FALCON, 20.0, 0.0)
+                self.assertDrawn(batches[0], m, FOX, -20.0, 0.0)
+                self.assertDrawn(batches[1], m, FALCON, 20.0, 0.0)
                 self.assertEqual(m.named('PlayerBlock_LoadSlotType'), [])
 
     def test_a_port_that_stops_showing_forgets_its_lines(self):
@@ -495,25 +539,23 @@ class DrawTests(unittest.TestCase):
         m.online(local=1)  # Not yours now: forgotten.
         self.assertEqual(m.draw(), [])
         m.offline()
-        (batch,) = m.draw()
-        self.assertLines(batch, FOX, 30.0, f32(27.2))  # Placed again where Fox is.
+        self.assertEqual(m.draw(), [])  # Yours again, in the air: they wait for the ground.
+        m.fighter(0, FOX, 30.0, f32(27.2))
+        self.assertDrawn(m.draw()[0], m, FOX, 30.0, f32(27.2))
 
     def test_a_new_match_forgets_where_they_were(self):
-        for which in CODES:
-            with self.subTest(code=which):
-                m = started(which)
-                m.fighter(0, FOX, 10.0, 0.0)
-                m.draw()
-                m.fighter(0, FOX, 30.0, 40.0, air=True, state=JUMPF)
-                m.start()
-                (batch,) = m.draw()
-                self.assertLines(batch, FOX, 30.0, f32(27.2))
+        m = started('all')
+        m.fighter(0, FOX, 10.0, 0.0)
+        m.draw()
+        m.fighter(0, FOX, 30.0, 40.0, air=True, state=JUMPF)
+        m.start()
+        self.assertEqual(m.draw(), [])
 
     def test_other_render_passes_and_no_fighters_draw_nothing(self):
         for which in CODES:
             with self.subTest(code=which):
                 m = started(which)
-                m.fighter(0, FOX, 0.0, 0.0)
+                m.fighter(0, FOX, 0.0, 0.0, cpu=which == 'opponents')
                 for pass_number in (0, 1):
                     self.assertEqual(m.draw(pass_number), [])
                     self.assertEqual(m.calls, [])
@@ -523,54 +565,46 @@ class DrawTests(unittest.TestCase):
                 self.assertEqual(len(m.named('Fighter_GetSubcharGObj')), 6)
 
     def test_drawing_twice_in_a_frame_changes_nothing(self):
-        for which in CODES:
-            with self.subTest(code=which):
-                m = started(which)
-                m.fighter(0, FOX, 10.0, 0.0)
-                m.draw()
-                m.fighter(0, FOX, 30.0, 40.0, air=True, state=JUMPF)
-                first = m.draw()
-                self.assertEqual(m.draw(), first)
+        m = started('all')
+        m.fighter(0, FOX, 10.0, 0.0, state=DASH)
+        m.draw()
+        m.fighter(0, FOX, 16.0, 0.0, state=DASH)
+        first = m.draw()
+        self.assertEqual(m.draw(), first)
 
     def test_a_wavedash_slides_across_the_lines_until_it_s_actionable(self):
-        for which in CODES:
-            with self.subTest(code=which):
-                m = started(which)
-                m.fighter(0, FOX, 0.0, 0.0, state=KNEEBEND)
-                m.draw()
-                m.fighter(0, FOX, 12.0, 0.0, state=LANDINGFALLSPECIAL, frame=8.0)
-                self.assertLines(m.draw()[0], FOX, 0.0, 0.0)
-                m.fighter(0, FOX, 13.0, 0.0)
-                self.assertLines(m.draw()[0], FOX, 13.0, 0.0)
+        m = started('all')
+        m.fighter(0, FOX, -20.0, 0.0, state=KNEEBEND)
+        m.draw()
+        m.fighter(0, FOX, -8.0, 0.0, state=LANDINGFALLSPECIAL, frame=8.0)
+        self.assertDrawn(m.draw()[0], m, FOX, -20.0, 0.0)
+        m.fighter(0, FOX, -7.0, 0.0)
+        self.assertDrawn(m.draw()[0], m, FOX, -7.0, 0.0)
 
-    def test_a_dash_eats_the_front_half_and_a_run_drops_the_back(self):
-        dash = abs(TABLE[FOX][0])
-        for which in CODES:
-            with self.subTest(code=which):
-                m = started(which)
-                m.fighter(0, FOX, 0.0, 0.0, state=DASH)
-                m.draw()
-                m.fighter(0, FOX, 8.0, 0.0, state=DASH)
-                yellow = [v[0] for v in m.draw()[0] if v[2] == COLORS[0]]
-                self.assertEqual(yellow, [f32(-dash), 0.0, 8.0, f32(dash)] + [f32(-dash)] * 2 + [f32(dash)] * 2)
-                m.fighter(0, FOX, 30.0, 0.0, state=RUN)
-                batch = m.draw()[0]
-                self.assertNotIn(COLORS[0], [v[2] for v in batch])  # The dash line: no back, and eaten.
-                self.assertTrue(all(v[0] >= 30.0 for v in batch))
-                m.fighter(0, FOX, 60.0, 0.0, state=RUN)
-                self.assertEqual(m.draw(), [])  # Past every line's front: no batch at all.
+    def test_a_dash_eats_the_front_halves_and_a_run_drops_the_back(self):
+        m = started('all')
+        m.fighter(0, FOX, -60.0, 0.0, state=DASH)
+        m.draw()
+        m.fighter(0, FOX, -52.0, 0.0, state=DASH)
+        self.assertDrawn(m.draw()[0], m, FOX, -60.0, 0.0, held=1, eaten=8.0)
+        m.fighter(0, FOX, -30.0, 0.0, state=RUN)
+        batch = m.draw()[0]
+        self.assertDrawn(batch, m, FOX, -60.0, 0.0, held=1, eaten=30.0, back=False)
+        self.assertTrue(all(v[0] >= -30.0 for v in batch))
+        m.fighter(0, FOX, 70.0, 0.0, state=RUN)
+        self.assertEqual(m.draw(), [])  # Past every line's front: no batch at all.
 
 
 def probe():
     """Training Mode's stage overlay in its probe, or None without devkitPPC."""
     try:
-        import test_threat_lines
-        test_threat_lines.build()
-        return test_threat_lines
+        tl.build()
+        return tl
     except (OSError, ImportError, Exception):
         return None
 
 
+@unittest.skipUnless(ISO.exists(), "needs melee.iso at the repo root for the fighters' attributes")
 class SameAsTrainingModeTests(unittest.TestCase):
     """Each code and the production overlay through the same match: the same
     vertices, batch for batch."""
@@ -582,12 +616,12 @@ class SameAsTrainingModeTests(unittest.TestCase):
             raise unittest.SkipTest("needs devkitPPC for tests/threat_lines_probe.c")
 
     def run_both(self, which, flags):
-        tl = self.tl
-        iso = tl.Machine()
+        iso = self.tl.Machine()
         iso.fn("TestSet", 0, flags)
         gecko = started(which)
-        # Fox (human) and a CPU Peach: a jump over a platform, a landing on it and its lag, walking off,
-        # then a dash, a run past every line's front, a wavedash out of a dash and its slide.
+        # Fox (human) and a CPU Peach: a jump over a platform, a landing on it and its lag, a drop
+        # and a fall to the floor, knockback, then a dash, a run past every line's front, a wavedash
+        # out of a dash and its slide.
         left = {'facing': -1.0}
         steps = [
             ((0, FOX, -30.0, 0.0, False, WAIT), (1, PEACH, 30.0, 0.0, False, WAIT)),
@@ -596,9 +630,10 @@ class SameAsTrainingModeTests(unittest.TestCase):
             ((0, FOX, -45.0, f32(27.2), False, LANDING, {'frame': 2.0, 'interruptible': True}),
              (1, PEACH, 45.0, f32(27.2), False, LANDING, {'frame': 2.0, 'interruptible': True})),
             ((0, FOX, -46.0, f32(27.2), False, WAIT), (1, PEACH, 46.0, f32(27.2), False, WAIT)),
-            ((0, FOX, -60.0, 20.0, True, FALL), (1, PEACH, 60.0, 20.0, True, FALL)),
-            ((0, FOX, -80.0, 5.0, True, FALL), (1, PEACH, 80.0, 5.0, True, FALL)),
-            ((0, FOX, -10.0, 70.0, True, FALL), (1, PEACH, 10.0, 70.0, True, FALL)),
+            ((0, FOX, -47.0, 20.0, True, FALL), (1, PEACH, 47.0, 20.0, True, FALL)),
+            ((0, FOX, -48.0, 0.0, False, WAIT), (1, PEACH, 48.0, 0.0, False, WAIT)),
+            ((0, FOX, -10.0, 30.0, True, DAMAGEHI1), (1, PEACH, 10.0, 30.0, True, DAMAGEHI1)),
+            ((0, FOX, -10.0, 10.0, True, FALL), (1, PEACH, 10.0, 10.0, True, FALL)),
             ((0, FOX, -30.0, 0.0, False, WAIT), (1, PEACH, 30.0, 0.0, False, WAIT)),
             ((0, FOX, -30.0, 0.0, False, DASH), (1, PEACH, 30.0, 0.0, False, DASH, left)),
             ((0, FOX, -20.0, 0.0, False, DASH), (1, PEACH, 20.0, 0.0, False, DASH, left)),
@@ -615,16 +650,19 @@ class SameAsTrainingModeTests(unittest.TestCase):
                 cpu = port == 1
                 iso.fighter(port, kind, x, y, air=air, state=state, cpu=cpu, **(more[0] if more else {}))
                 gecko.fighter(port, kind, x, y, air=air, state=state, cpu=cpu, **(more[0] if more else {}))
-            want = [[(vx, vy, int.from_bytes(bytes(rgba), 'big')) for vx, vy, _, rgba in vertices]
+            want = [[(vx, vy, int.from_bytes(bytes(c), 'big')) for vx, vy, _, c in vertices]
                     for *_, vertices in iso.draws()]
             self.assertEqual(gecko.draw(), want, step)
         return len(want)
 
-    def test_all_is_threat_lines_all(self):
-        self.assertEqual(self.run_both('all', 1 << 18), 2)
-
     def test_you_is_threat_lines_you(self):
         self.assertEqual(self.run_both('you', 1 << 19), 1)
+
+    def test_opponents_is_threat_lines_opponents(self):
+        self.assertEqual(self.run_both('opponents', 1 << 18), 1)
+
+    def test_all_is_both_threat_lines_on(self):
+        self.assertEqual(self.run_both('all', 1 << 18 | 1 << 19), 2)
 
 
 SLIPPI_INI = Path(os.environ.get('APPDATA', '')) / 'Slippi Launcher/netplay/Sys/GameSettings/GALE01r2.ini'
@@ -699,8 +737,7 @@ class DiscTests(unittest.TestCase):
             address, _, name = line.partition(':')
             link[name.strip()] = int(address, 16)
         for name, address in (('Fighter_GetSubcharGObj', 0x8003418C), ('Fighter_GetSlotType', 0x8003241C),
-                              ('GrColl_RaycastGround', 0x8004F008), ('Stage_GetBlastzoneBottom', 0x80224B80),
-                              ('HSD_StateSetLineWidth', 0x80361A74)):
+                              ('GrColl_CheckIfLineEnabled', LINE_ENABLED), ('HSD_StateSetLineWidth', 0x80361A74)):
             self.assertEqual(link[name], address, name)
 
 

@@ -1202,17 +1202,17 @@ static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_THREAT_LINES_NAME,
-        .desc = {"How far every fighter dashes (yellow) and jumps out of one.",
-                 "Short hop blue/cyan, full hop red/magenta: drift back/forward.",
-                 "In the air the lines stay where you jumped until you land."},
+        .desc = {"How far every fighter but yours dashes (yellow), short hops",
+                 "(cyan) and full hops (magenta), and drops through (green).",
+                 "On every floor it reaches, each hop shortest to farthest."},
         .OnChange = Lab_ChangeGlobalCue,
     },
     {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_THREAT_LINES_YOU_NAME,
-        .desc = {"Threat Range Lines for human players only, not the CPUs.",
-                 "Short hop blue/cyan, full hop red/magenta: drift back/forward.",
-                 "Threat Lines (All) shows them too while it's On."},
+        .desc = {"Threat Range Lines for human players: you, not the CPUs.",
+                 "Yellow dash, cyan short hop, magenta full hop, green drop.",
+                 "Threat Lines (Opponents) adds everyone else's while it's On."},
         .OnChange = Lab_ChangeGlobalCue,
     },
 };

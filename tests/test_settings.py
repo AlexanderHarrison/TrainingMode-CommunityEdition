@@ -22,7 +22,7 @@ EDITOR = [
     [0,1,20,19,5,8,30,255,3,16,27,18,28,255,255, 9,10,24,12,255,21,22,255,26,13,14,255,29,6],
     # The left column has the character overlays: Hitbox Trails Very Fast (2)
     # and Instant (4), Translucent Hitbox Trails (39), the flashes, Invincibility
-    # Overlay (25) and Stoplight (36), and Threat Lines (All) (41) and (You)
+    # Overlay (25) and Stoplight (36), and Threat Lines (Opponents) (41) and (You)
     # (42), then after a gap Infinite Shields (23). The right column, after the
     # column break, has the stage overlays (Blast Zones 35, Randall Overlay 31
     # and Randall Timer Minimap 38), then after gaps Don't Reset Timers (34) and
@@ -3305,7 +3305,7 @@ class OSDEditorTests(unittest.TestCase):
         extension = 0x8045A6C0 + 0x1AE0
         flags = extension - 32 - 4  # Score slot 19, below the event name colors.
         # TM_FLAG_THREAT_LINES and _YOU: byte 0 bits 0 and 1, the rows under Invincibility Stoplight.
-        rows = ((41, 18, 0x01, "Threat Lines (All)"), (42, 19, 0x02, "Threat Lines (You)"))
+        rows = ((41, 18, 0x01, "Threat Lines (Opponents)"), (42, 19, 0x02, "Threat Lines (You)"))
         self.assertEqual([editor_row(id) for id, *_ in rows], [(1, editor_row(36)[1] + 1), (1, editor_row(36)[1] + 2)])
         for id, flag, bit, label in rows:
             with self.subTest(label=label):

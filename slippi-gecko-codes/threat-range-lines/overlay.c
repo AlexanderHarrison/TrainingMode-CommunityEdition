@@ -1,24 +1,22 @@
 /* Standalone Slippi NTSC 1.02 Threat Range Lines: Training Mode's Threat Lines
- * (You), or with -DALL its Threat Lines (All). For each fighter that's yours
- * (online, the local player's; offline, every human's), or with ALL every
- * fighter, it draws colored lines at its feet, as far each way as its dash
- * (yellow), and its short hop (blue back, cyan forward) and full hop (red back,
- * magenta forward) out of a dash, go. src/threat_lines.h, which Training Mode
- * draws them with, has the distances and places them: on the ground at the
- * fighter's feet, and in the air where it left the ground, on the floor under
- * it, until it lands and is actionable again; a dash holds them where it
- * started, eating the front half as it goes, and a run hides the back half.
+ * (You), with -DOPPONENTS its Threat Lines (Opponents), or with -DALL both.
+ * For each fighter that's yours (online, the local player's; offline, every
+ * human's), or every other fighter, or every fighter, it draws colored lines
+ * on the floors around it, as far as its dash (yellow), and its short hop
+ * (cyan) and full hop (magenta) out of a dash, reach on each, and below a
+ * platform it stands on its drop through it (green). src/threat_lines.h, which
+ * Training Mode draws them with, has the flights and places them: where the
+ * fighter stands, held in the air, through landing lag and while it dashes,
+ * and hidden in knockback and teching until it's on the ground again.
  * No Training Mode exports; it only reads game state and draws. */
 #include "../../MexTK/mex.h"
-#define GrColl_RaycastGround ((int (*)(Vec3 *, int *, int *, Vec3 *, int, int, int, void *, float, float, float, \
-                                       float, float))0x8004F008) /* threat_lines.h's floor under a fighter */
+#define GrColl_CheckIfLineEnabled ((int (*)(int))0x80054ED8) /* threat_lines.h's floor lines (Line_CheckIfEnabled) */
 #include "../../src/threat_lines.h"
 
 #define GObjCreate ((GOBJ *(*)(int, int, int))0x803901F0)
 #define GObjAddGXLink ((void (*)(GOBJ *, void *, int, int))0x8039069C)
 #define SubcharGObj ((GOBJ *(*)(int, int))0x8003418C) /* Fighter_GetSubcharGObj: 0 is the main fighter, not Nana */
 #define SlotType ((int (*)(int))0x8003241C)           /* PlayerBlock_LoadSlotType: 0 human, 1 CPU */
-#define BlastzoneBottom ((float (*)(void))0x80224B80) /* Stage_GetBlastzoneBottom */
 #define ClearVtxDesc ((void (*)(void))0x8036C244)
 #define SetCurrentMtx ((void (*)(int))0x80341510)
 #define CObjCurrent ((void *(*)(void))0x8036A288)
@@ -43,12 +41,17 @@ static int shown(int port) { return 1; }
 #else
 /* Online (Slippi's in-game scene, major 8 minor 2, with its buffer), only the
  * local player's port; otherwise a human's, not a CPU's. */
-static int shown(int port) {
+static int yours(int port) {
     unsigned scene = SCENE;
     unsigned char *online = ONLINE_DATA;
     if (scene >> 24 == 8 && (scene & 0xFF) == 2 && online) return online[0] == port;
     return SlotType(port) == 0;
 }
+#ifdef OPPONENTS
+static int shown(int port) { return !yours(port); }
+#else
+static int shown(int port) { return yours(port); }
+#endif
 #endif
 
 /* Training Mode's stage overlay begin for lines, with depth testing off so
@@ -82,10 +85,11 @@ static void vertex(float x, float y, GXColor color) {
 
 /* Each port's main fighter's lines, one GX_LINES batch each, as Training
  * Mode's ThreatLines_Draw. A port that isn't drawn forgets its lines. There's
- * no savestate serial outside Training Mode. */
+ * no savestate serial outside Training Mode. The plan is on the stack: a
+ * static one's zeros would be part of the code. */
 static void draw(GOBJ *gobj, int pass) {
     if (pass != 2) return; /* The match camera draws three passes: the lines once. */
-    float bottom = BlastzoneBottom();
+    ThreatPlan plan;
     for (int port = 0; port < 6; ++port) {
         ThreatAnchor *a = &anchors[port];
         GOBJ *fighter = SubcharGObj(port, 0);
@@ -93,11 +97,12 @@ static void draw(GOBJ *gobj, int pass) {
             ThreatLines_Clear(a);
             continue;
         }
-        if (!ThreatLines_Track(a, fighter, 0, bottom)) continue;
-        int kind = ((FighterData *)fighter->userdata)->kind, count = ThreatLines_Emit(a, kind, 0);
-        if (!count) continue; /* A run past every line's front half. */
+        if (!ThreatLines_Track(a, fighter, 0)) continue;
+        ThreatLines_Plan(a, fighter->userdata, &plan);
+        int count = ThreatLines_Emit(a, &plan, 0);
+        if (!count) continue; /* Nothing on any floor, like a run past every line's front half. */
         begin(count);
-        ThreatLines_Emit(a, kind, vertex);
+        ThreatLines_Emit(a, &plan, vertex);
     }
 }
 

@@ -1,91 +1,223 @@
 #ifndef THREAT_LINES_H
 #define THREAT_LINES_H
-/* Threat Range Lines (T11), a global overlay: colored lines at each fighter's
- * feet, as far each way as its burst movement goes. Yellow is its dash, blue
- * and cyan a short hop out of a dash drifting back and forward, red and magenta
- * a full hop out of a dash drifting back and forward. The lines are drawn
- * longest first, so each shorter one covers the longer ones' middles and every
- * color shows, each line's ends marked with a short tick. They're mirrored
- * behind the fighter: a dash back covers the same ground.
+/* Threat Range Lines (T11), a global overlay: colored lines on the floors
+ * around each fighter, as far as its burst movement reaches on each. Yellow is
+ * its dash, cyan a short hop out of a dash, magenta a full hop out of a dash and
+ * green a platform drop. Each hop's line runs from its shortest landing (a fast
+ * fall on the first frame it can, holding back) to its farthest (no fast fall,
+ * holding forward), with a short tick down where it starts and a taller one up
+ * where it ends; a line that reaches back to the fighter has no start tick. Each
+ * is mirrored behind the fighter: a burst the other way covers the same ground.
+ * The longest is drawn first, so the shorter ones show on top.
  *
- * On the ground they're at the fighter's feet. In the air they stay where it
- * left the ground, and sit on the floor under the fighter (a platform it's
- * over, or the main floor once it's past one), until it lands and is
- * actionable again: through a wavedash's slide and other landing lag too.
- * A dash holds them where it started, the front half eaten up to the fighter
- * as it goes; a run hides the back half too, since it can't dash back, until
- * the fighter stops. A jump out of either keeps the dash's start, which the
- * jumps' distances are measured from.
+ * Floors (ThreatLines_Plan): every enabled floor line of the stage. The one the
+ * fighter stood on, and the floor lines it connects to, get the dash and the
+ * hops landing back on it. Every other one gets the hops that land on it, at
+ * its height, and the floors below a platform the fighter stood on the drop
+ * too. Each is drawn only on its own line, and not where a floor in between
+ * catches the burst first (ThreatLines_Catches): a hop can't pass down through
+ * a platform in Melee (only a drop from crouching or shielding skips the one it
+ * stands on), so the floor under a platform shows its hop lines only past the
+ * platform's edges.
  *
- * The distances are scripts/threat_ranges.py's, from the ISO (see
- * docs/THREAT-RANGE-LINES.md): from standing, the dash up to the frame it
- * becomes a run, and each hop out of a dash on the earliest dash frame that
- * leaves the ground the fastest, drifting from its first airborne frame that
- * moves, to where it lands. A drift back can land behind where it started; the
- * line is that distance's size, the mirrored burst's landing.
+ * Placement (ThreatLines_Track): on the ground they're where the fighter
+ * stands, and nothing moves while it's in the air. After it lands they stay put
+ * until it's actionable again: through a wavedash's slide and other landing
+ * lag. A dash holds them where it started, the front halves eaten up to the
+ * fighter as it goes; a run hides the back halves too, since it can't dash
+ * back, until the fighter stops. A jump out of either keeps the dash's start,
+ * which the jumps are measured from. Knockback and teching hide them until the
+ * fighter is on the ground again.
+ *
+ * The flights (ThreatLines_Fly) are scripts/threat_ranges.py's fly(), from
+ * docs/THREAT-RANGE-LINES.md: the fighter's own attributes, and this table for
+ * what the game can't give at run time.
  *
  * The Threat Range Lines Gecko codes (slippi-gecko-codes/threat-range-lines)
  * include it too, so it uses no Training Mode globals, and calls only
- * GrColl_RaycastGround, which they define as its address. Include MexTK
+ * GrColl_CheckIfLineEnabled, which they define as its address. Include MexTK
  * first. */
 
-enum ThreatLine {
-    THREAT_DASH, THREAT_SH_BACK, THREAT_SH_FORWARD, THREAT_FH_BACK, THREAT_FH_FORWARD,
-    THREAT_LINE_COUNT,
+enum ThreatLine { THREAT_DASH, THREAT_SH, THREAT_FH, THREAT_DROP, THREAT_LINE_COUNT };
+
+/* What a running game can't give: how far the dash goes before it would become
+ * a run; where (past where the dash started) and how fast a hop out of it
+ * leaves the ground, on the earliest dash frame with the fastest takeoff; the
+ * ECB's bottom above the feet from the 10th airborne frame, while JumpF plays
+ * and once Fall does; and JumpF's length. */
+typedef struct ThreatChar {
+    float dash, takeoff_x, takeoff_vx, ecb_jump, ecb_fall, jump_frames;
+} ThreatChar;
+/* scripts/threat_ranges.py prints this table, by internal kind (FTKIND_*);
+ * Nana's row is Popo's. tests/test_threat_lines.py checks it against the
+ * script on melee.iso. */
+static const ThreatChar ThreatChars[FTKIND_ROY + 1] = {
+    {13.5f, 4.7999997f, 1.5f, 3.671915f, 3.5800233f, 55.0f}, // Mario
+    {21.76f, 4.82f, 1.7f, 5.1119576f, 3.8800416f, 40.0f}, // Fox
+    {32.059998f, 12.059999f, 2.1f, 2.8554323f, 2.370995f, 35.0f}, // Captain Falcon
+    {22.400003f, 5.8400006f, 1.6f, 0.0f, 0.0f, 35.0f}, // Donkey Kong
+    {15.399998f, 3.2400002f, 1.4f, 0.0f, 0.0f, 52.0f}, // Kirby
+    {16.159998f, 4.58f, 1.0f, 3.5759363f, 3.885522f, 50.0f}, // Bowser
+    {14.300001f, 5.0999994f, 1.2f, 6.086316f, 5.959044f, 40.0f}, // Link
+    {10.8f, 4.1400003f, 1.4f, 5.2150717f, 4.087361f, 45.0f}, // Sheik
+    {16.759998f, 3.9999998f, 1.3f, 0.55297554f, 0.7201046f, 60.0f}, // Ness
+    {18.2f, 3.6f, 1.05f, 1.3170518f, 2.4717653f, 50.0f}, // Peach
+    {16.799997f, 3.7799995f, 1.4f, 1.4508437f, 2.596344f, 18.0f}, // Popo
+    {16.799997f, 3.7799995f, 1.4f, 1.4508437f, 2.596344f, 18.0f}, // Nana
+    {21.599998f, 4.3199997f, 1.8f, 3.241913f, 2.1298864f, 45.0f}, // Pikachu
+    {11.340001f, 4.86f, 1.3f, 1.9968921f, 3.4036605f, 40.0f}, // Samus
+    {18.960001f, 5.210001f, 1.5f, 1.2504041f, 2.2200735f, 40.0f}, // Yoshi
+    {12.460001f, 4.3899994f, 1.29f, 0.0f, 0.0f, 52.0f}, // Jigglypuff
+    {23.799995f, 5.7999997f, 1.4f, 0.76141775f, 1.4409264f, 60.0f}, // Mewtwo
+    {12.06f, 4.7000003f, 0.75f, 4.1729856f, 4.0685654f, 55.0f}, // Luigi
+    {24.599997f, 5.4000006f, 1.2f, 3.6410422f, 3.8175082f, 45.0f}, // Marth
+    {15.4000025f, 3.0000002f, 0.84000003f, 1.6571141f, 2.7076304f, 50.0f}, // Zelda
+    {17.760002f, 5.6000004f, 1.2f, 4.6976047f, 4.6703053f, 40.0f}, // Young Link
+    {13.5f, 4.7999997f, 1.5f, 3.6719148f, 3.5668864f, 55.0f}, // Dr. Mario
+    {15.799999f, 7.1800003f, 1.7f, 3.8404896f, 4.4457307f, 40.0f}, // Falco
+    {20.64f, 4.2f, 1.7599999f, 2.2894182f, 2.2594533f, 45.0f}, // Pichu
+    {10.5f, 4.7999997f, 1.5f, 0.6347489f, 1.4936426f, 60.0f}, // Mr. Game & Watch
+    {18.900003f, 6.5800004f, 1.335f, 3.6171963f, 2.4755774f, 35.0f}, // Ganondorf
+    {22.330002f, 5.56f, 1.2f, 3.4718525f, 3.594687f, 45.0f}, // Roy
 };
-/* scripts/threat_ranges.py prints this table, by internal kind (FTKIND_*), in
- * ThreatLine's order; Nana's row is Popo's. tests/test_threat_lines.py checks
- * it against the script on melee.iso. */
-static const float ThreatRanges[FTKIND_ROY + 1][THREAT_LINE_COUNT] = {
-    {13.5000f, 30.5400f, 45.8520f, 22.2900f, 63.5000f}, // Mario
-    {21.7600f, 23.7400f, 37.6000f, 16.2200f, 53.4200f}, // Fox
-    {32.0600f, 49.5000f, 74.3000f, 43.5600f, 96.4100f}, // Captain Falcon
-    {22.4000f, 37.5200f, 48.1400f, 33.8400f, 71.1400f}, // Donkey Kong
-    {15.4000f, 13.5200f, 43.5800f, 3.3800f, 53.7200f}, // Kirby
-    {16.1600f, 13.6800f, 29.0800f, -0.5200f, 45.0800f}, // Bowser
-    {14.3000f, 13.0200f, 42.0600f, -4.4600f, 59.2000f}, // Link
-    {10.8000f, 14.3800f, 40.1400f, 3.9800f, 49.7400f}, // Sheik
-    {16.7600f, 13.8000f, 39.0200f, -8.3100f, 61.3400f}, // Ness
-    {18.2000f, -9.6000f, 50.8500f, -28.3000f, 69.5500f}, // Peach
-    {16.8000f, 25.3250f, 35.0200f, 10.4500f, 53.9200f}, // Popo
-    {16.8000f, 25.3250f, 35.0200f, 10.4500f, 53.9200f}, // Nana
-    {21.6000f, 37.5700f, 61.3700f, 32.3700f, 80.5200f}, // Pikachu
-    {11.3400f, 27.6100f, 63.3000f, 16.5550f, 75.7600f}, // Samus
-    {18.9600f, 27.3500f, 58.0220f, 14.1020f, 77.2220f}, // Yoshi
-    {12.4600f, -27.7100f, 50.2300f, -52.0100f, 74.5300f}, // Jigglypuff
-    {23.8000f, 24.7000f, 50.3520f, 0.3000f, 80.3520f}, // Mewtwo
-    {12.0600f, 0.3800f, 35.5800f, -22.0600f, 57.3400f}, // Luigi
-    {24.6000f, 15.1500f, 48.4950f, -3.4500f, 67.9500f}, // Marth
-    {15.4000f, -8.3240f, 48.4140f, -22.5740f, 63.6140f}, // Zelda
-    {17.7600f, 14.2400f, 41.5200f, -4.9600f, 61.7000f}, // Young Link
-    {13.5000f, 31.0680f, 45.8520f, 23.6680f, 64.0520f}, // Dr. Mario
-    {15.8000f, 28.6300f, 44.8800f, 10.1800f, 69.5400f}, // Falco
-    {20.6400f, 35.9900f, 58.4300f, 30.2100f, 78.6000f}, // Pichu
-    {10.5000f, 28.0500f, 43.8600f, 16.5500f, 64.8640f}, // Mr. Game & Watch
-    {18.9000f, 18.3100f, 41.0800f, 10.6000f, 48.1000f}, // Ganondorf
-    {22.3300f, 19.8100f, 39.3850f, 6.6100f, 58.2100f}, // Roy
-};
-/* The OSD palette's Yellow, Blue, Cyan, Red and Magenta (OSD_PaletteColor),
+/* The OSD palette's Yellow, Cyan, Magenta and Green (OSD_PaletteColor),
  * premultiplied at THREAT_LINE_ALPHA as GFX_AddVtx expects. */
 #define THREAT_LINE_ALPHA 230
 #define THREAT_COLOR(rgb) {(u8)(((rgb) >> 16 & 255) * THREAT_LINE_ALPHA / 255),     (u8)(((rgb) >> 8 & 255) * THREAT_LINE_ALPHA / 255), (u8)(((rgb) & 255) * THREAT_LINE_ALPHA / 255), THREAT_LINE_ALPHA}
 static const GXColor ThreatColors[THREAT_LINE_COUNT] = {
-    THREAT_COLOR(0xFFF000), THREAT_COLOR(0x4691FF), THREAT_COLOR(0x00FFFF), THREAT_COLOR(0xFF4646), THREAT_COLOR(0xFF50FF),
+    THREAT_COLOR(0xFFF000), THREAT_COLOR(0x00FFFF), THREAT_COLOR(0xFF50FF), THREAT_COLOR(0x8DFF6E),
 };
-/* The ray for the floor under a fighter in the air starts this far above its
- * feet, so a platform it's level with counts. */
-#define THREAT_RAY_LIFT 1.f
+
+/* The flights: each hop's farthest (drifting forward, no fast fall) and
+ * shortest (holding back, fast falling the first frame it can), and the drop's
+ * farthest (drifting forward). */
+enum ThreatFlight { THREAT_SH_FAR, THREAT_SH_NEAR, THREAT_FH_FAR, THREAT_FH_NEAR, THREAT_DROP_FAR, THREAT_FLIGHT_COUNT };
+#define THREAT_ECB_LOCK 10    /* The airborne frame the ECB's bottom leaves the feet (ftCommon_8007D5D4). */
+#define THREAT_FLY_FRAMES 300 /* The longest flight followed. */
+#define THREAT_NONE 1e30f     /* A flight that never comes down onto a floor's height. */
+
+/* ftCommon_CalcGroundAccel_DashRun's step, as ftCommon_CalcSelfAccel_Drift
+ * uses it in the air, with the stick held (target isn't 0). */
+static inline float ThreatLines_Accel(float v, float accel, float target, float friction, float max) {
+    if (!(v * accel < 0)) {
+        if (accel > 0) {
+            if (v + accel > target) {
+                accel = -friction;
+                if (v + accel < target) accel = target - v;
+                if (v + accel > max) accel = max - v;
+            }
+        } else if (v + accel < target) {
+            accel = friction;
+            if (v + accel > target) accel = target - v;
+            if (v + accel < -max) accel = -max - v;
+        }
+    }
+    return accel;
+}
+/* ftCommon_CalcSelfAccel_Drift with the stick all the way forward (1) or back
+ * (-1). */
+static inline float ThreatLines_Drift(const FighterData *ft, float vx, float stick) {
+    float base = stick > 0 ? ft->attr.aerial_drift_base : -ft->attr.aerial_drift_base;
+    return ThreatLines_Accel(vx, stick * ft->attr.aerial_drift_stick_mult + base, stick * ft->attr.aerial_drift_max,
+                             ft->attr.aerial_friction, ft->attr.horizontal_air_mobility_constant);
+}
+/* One flight, frame by frame, as threat_ranges.py's fly(): into land, where it
+ * comes down onto each of count heights (above where it left the ground), or
+ * THREAT_NONE; returns the highest its ECB's bottom gets. A hop leaves the
+ * ground from the table's takeoff and skips its first airborne frame's physics
+ * (ftCo_Jump_Phys). The drop (ftCo_8009A228, Pass) starts from standing, falling
+ * at PlCo 0x46C, with physics from its first frame. Each frame takes the fast
+ * fall (once it's falling: ftCommon_CheckFallFast) or gravity to terminal
+ * velocity, then the drift (ft_80084DB0); Fall starting (JumpF over) holds the
+ * speed to aerial_drift_max. It lands on a height when its ECB's bottom
+ * crosses it going down, from above. */
+static inline float ThreatLines_Fly(const FighterData *ft, const ThreatChar *c, int flight, const float *heights,
+                                    int count, float *land) {
+    bool drop = flight == THREAT_DROP_FAR, near = flight == THREAT_SH_NEAR || flight == THREAT_FH_NEAR;
+    bool full = flight == THREAT_FH_FAR || flight == THREAT_FH_NEAR, fast = false;
+    float stick = near ? -1 : 1, max = ft->attr.aerial_drift_max;
+    float x = drop ? 0 : c->takeoff_x, vx = drop ? 0 : c->takeoff_vx, y = 0, prev = 0, apex = 0, lowest = 0;
+    float vy = drop ? (**stc_ftcommon).x46c : full ? ft->attr.jump_v_initial_velocity : ft->attr.hop_v_initial_velocity;
+    for (int i = 0; i < count; ++i) {
+        land[i] = THREAT_NONE;
+        if (heights[i] < lowest) lowest = heights[i];
+    }
+    for (int k = 1; k < THREAT_FLY_FRAMES; ++k) {
+        if (k >= 2 || drop) {
+            if (!drop && k - 1 == c->jump_frames && (vx > max || vx < -max)) vx = vx > 0 ? max : -max;
+            if (near && !fast && vy < 0) fast = true;
+            if (fast) vy = -ft->attr.fastfall_velocity;
+            else {
+                vy = vy - ft->attr.gravity;
+                if (vy < -ft->attr.terminal_velocity) vy = -ft->attr.terminal_velocity;
+            }
+            vx = vx + ThreatLines_Drift(ft, vx, stick);
+        }
+        x = x + vx;
+        y = y + vy;
+        float bottom = y;
+        if (k >= THREAT_ECB_LOCK && vy < 0) bottom = y + (!drop && k - 1 < c->jump_frames ? c->ecb_jump : c->ecb_fall);
+        if (bottom > apex) apex = bottom;
+        if (vy < 0)
+            for (int i = 0; i < count; ++i)
+                if (land[i] == THREAT_NONE && prev > heights[i] && bottom <= heights[i]) land[i] = x;
+        prev = bottom;
+        if (vy < 0 && bottom < lowest) break;
+    }
+    return apex;
+}
+
+/* An enabled floor line's ends, left first, from the live collision (so
+ * moving platforms and Pokemon Stadium's layouts count), or 0. */
+static inline const CollLineDesc *ThreatLines_Line(int i, Vec2 *a, Vec2 *b) {
+    CollDataStage *stage = *stc_colldata;
+    CollLine *lines = *stc_collline;
+    CollVert *verts = *stc_collvert;
+    if (!stage || !lines || !verts || i < 0 || i >= stage->line_num) return 0;
+    const CollLineDesc *line = lines[i].desc;
+    if (!line || !line->is_floor || line->disabled || line->vert_prev < 0 || line->vert_next < 0 ||
+        line->vert_prev >= stage->vert_num || line->vert_next >= stage->vert_num || !GrColl_CheckIfLineEnabled(i))
+        return 0;
+    *a = verts[line->vert_prev].pos_curr;
+    *b = verts[line->vert_next].pos_curr;
+    if (a->X > b->X) {
+        Vec2 swap = *a;
+        *a = *b;
+        *b = swap;
+    }
+    return b->X - a->X >= 0.01f ? line : 0;
+}
+/* A platform: native MapLine.lo_flags LINE_FLAG_PLATFORM, 0x0100. */
+static inline bool ThreatLines_Platform(const CollLineDesc *line) { return ((const u8 *)line)[0xE] & 1; }
+/* The lowest index among the floor lines connected to floor line i, through
+ * each line's line_prev and line_next: one floor's lines share it. */
+static inline int ThreatLines_Chain(int i) {
+    int chain = i;
+    for (int way = 0; way < 2; ++way) {
+        int at = i;
+        Vec2 a, b;
+        for (int steps = 0; steps < 64; ++steps) {
+            const CollLineDesc *line = ThreatLines_Line(at, &a, &b);
+            if (!line) break;
+            if (at < chain) chain = at;
+            at = way ? line->line_next : line->line_prev;
+            if (at == i) break;
+        }
+    }
+    return chain;
+}
 
 /* Where one fighter's lines go. */
 typedef struct ThreatAnchor {
     GOBJ *fighter;   /* Whose: another fighter in the slot starts over. */
     unsigned serial; /* The savestate restore serial it was placed under. */
-    float x, y;      /* The lines' middle. */
-    float eaten;     /* With dir: how far past x the dash has gone, the front half's part that's gone. */
+    float x, y;      /* Where the bursts start: the fighter's feet when placed. */
+    float eaten;     /* With dir: how far past x the dash has gone, the front halves' part that's gone. */
+    int line;        /* The floor line it stood on (coll_data.ground_index). */
     signed char dir; /* The way the dash x is held for went, 1 right, -1 left; 0: whole lines. */
-    bool back;       /* With dir: the back half shows (not in a run). */
+    bool back;       /* With dir: the back halves show (not in a run). */
     bool dashing;    /* Still on the ground in that dash, so a dash now is a new one only going the other way. */
-    bool live;       /* x and y are placed. */
+    bool live;       /* Placed. */
 } ThreatAnchor;
 
 static inline bool ThreatLines_Cast(int kind) { return kind >= 0 && kind <= FTKIND_ROY; }
@@ -93,17 +225,11 @@ static inline bool ThreatLines_Cast(int kind) { return kind >= 0 && kind <= FTKI
 static inline bool ThreatLines_Hidden(const FighterData *ft) {
     return ft->flags.dead || ft->state_id <= ASID_REBIRTHWAIT;
 }
-/* The floor under (x, y): the nearest one a ray from just above it straight
- * down to the bottom blast zone crosses. GrColl_RaycastGround (mpCheckFloor,
- * 0x8004F008) keeps the floor line crossed nearest the ray's start, platforms
- * and moving floors included. */
-static inline bool ThreatLines_FloorUnder(float x, float y, float bottom, float *floor) {
-    Vec3 pos, normal;
-    int line, kind;
-    if (!GrColl_RaycastGround(&pos, &line, &kind, &normal, -1, -1, -1, 0, x, y + THREAT_RAY_LIFT, x, bottom, 0))
-        return false;
-    *floor = pos.Y;
-    return true;
+/* In knockback (hitstun, tumble, the screw attack's spin) or teching. */
+static inline bool ThreatLines_Stunned(const FighterData *ft) {
+    int state = ft->state_id;
+    return state == ASID_DAMAGEFALL || (state >= ASID_DAMAGEHI1 && state <= ASID_DAMAGEFLYROLL) ||
+        state == ASID_DAMAGESCREW || state == ASID_DAMAGESCREWAIR || (state >= ASID_PASSIVE && state <= ASID_PASSIVECEIL);
 }
 /* Landing lag: on the ground but not actionable yet. Landing (a jump's) and
  * LandingFallSpecial (a wavedash's or waveland's air dodge, or a special
@@ -118,133 +244,221 @@ static inline bool ThreatLines_LandingLag(const FighterData *ft) {
     return (state >= ASID_LANDINGAIRN && state <= ASID_LANDINGAIRLW) ||
         (ft->kind == FTKIND_GAW && state >= 350 && state <= 352);
 }
-/* Whole lines centered on (x, y). */
-static inline void ThreatLines_Place(ThreatAnchor *a, float x, float y) {
-    a->x = x;
-    a->y = y;
+/* The lines where the fighter stands: whole (dir 0), or a dash's from here. */
+static inline void ThreatLines_Place(ThreatAnchor *a, const FighterData *ft, int dir) {
+    a->x = ft->phys.pos.X;
+    a->y = ft->phys.pos.Y;
+    a->line = ft->coll_data.ground_index;
     a->eaten = 0;
-    a->dir = 0;
+    a->dir = dir;
     a->back = true;
-    a->dashing = false;
+    a->dashing = dir != 0;
     a->live = true;
 }
 /* Each frame: place a fighter's lines, and say whether they show.
- * - On the ground they're at its feet.
- * - In the air they keep their x and move to the floor under it, or stay
- *   where they were with none.
- * - Landing lag (ThreatLines_LandingLag) keeps their x, on the fighter's floor,
- *   until it's actionable: a wavedash slides across them.
+ * - On the ground they're where it stands.
+ * - In the air nothing moves.
+ * - Landing lag (ThreatLines_LandingLag) keeps them where they were until it's
+ *   actionable: a wavedash slides across them.
  * - A dash (Dash) holds them where it started, facing (dir) the way it goes,
- *   and eats the front half up to the fighter. A dash back is a new dash.
- * - A run (Run, RunDirect) keeps the dash's x and hides the back half. One
- *   the other way (after TurnRun) starts over where it turned.
+ *   and eats the front halves up to the fighter. A dash back is a new dash.
+ * - A run (Run, RunDirect) keeps the dash's start and hides the back halves.
+ *   One the other way (after TurnRun) starts over where it turned.
  * - Jumpsquat (KneeBend), RunBrake and TurnRun out of a dash or run keep
- *   holding it (RunBrake and TurnRun with no back half), and a jump out of it
- *   keeps the dash's x.
- * - Anything else on the ground is whole lines at its feet again.
+ *   holding it (RunBrake and TurnRun with no back halves), and a jump out of
+ *   it keeps the dash's start.
+ * - Anything else on the ground is whole lines where it stands again.
+ * - Knockback and teching (ThreatLines_Stunned) hide them, and so does the air
+ *   after it, until the fighter's on the ground again.
  * Starting in the air (after a revival, a savestate load, or turning the lines
- * on), they're placed where it is once there's a floor under it, and starting
- * in landing lag, at its feet. It only reads the fighter as it is, so running
+ * on), they wait for the ground. It only reads the fighter as it is, so running
  * it twice in a frame, or while paused, changes nothing. */
-static inline bool ThreatLines_Track(ThreatAnchor *a, GOBJ *fighter, unsigned serial, float bottom) {
+static inline bool ThreatLines_Track(ThreatAnchor *a, GOBJ *fighter, unsigned serial) {
     FighterData *ft = fighter->userdata;
     if (a->fighter != fighter || a->serial != serial) a->live = false;
     a->fighter = fighter;
     a->serial = serial;
-    if (!ThreatLines_Cast(ft->kind) || ThreatLines_Hidden(ft)) return a->live = false;
-    float x = ft->phys.pos.X, y = ft->phys.pos.Y, floor;
+    if (!ThreatLines_Cast(ft->kind) || ThreatLines_Hidden(ft) || ThreatLines_Stunned(ft)) return a->live = false;
     if (ft->phys.air_state) {
         a->dashing = false;
-        if (ThreatLines_FloorUnder(x, y, bottom, &floor)) {
-            if (!a->live) ThreatLines_Place(a, x, floor);
-            a->y = floor;
-        }
         return a->live;
     }
     int state = ft->state_id, dir = ft->facing_direction < 0 ? -1 : 1;
     bool run = state == ASID_RUN || state == ASID_RUNDIRECT;
     if (state == ASID_DASH || run) {
-        if (!a->live) ThreatLines_Place(a, x, y);
-        if (!a->dashing || a->dir != dir) {
-            a->x = x;
-            a->eaten = 0;
-            a->dir = dir;
-            a->back = true;
-            a->dashing = true;
-        }
+        if (!a->live || !a->dashing || a->dir != dir) ThreatLines_Place(a, ft, dir);
         if (run) a->back = false;
     } else if (a->live && a->dashing && (state == ASID_KNEEBEND || state == ASID_RUNBRAKE || state == ASID_TURNRUN)) {
         if (state != ASID_KNEEBEND) a->back = false;
     } else if (a->live && ThreatLines_LandingLag(ft)) {
         a->dashing = false;
     } else {
-        ThreatLines_Place(a, x, y);
+        ThreatLines_Place(a, ft, 0);
     }
-    if (a->dashing && a->dir * (x - a->x) > a->eaten) a->eaten = a->dir * (x - a->x);
-    a->y = y;
+    float gone = a->dir * (ft->phys.pos.X - a->x);
+    if (a->dashing && gone > a->eaten) a->eaten = gone;
     return a->live = true;
 }
 static inline void ThreatLines_Clear(ThreatAnchor *a) {
     a->fighter = 0;
     a->live = false;
 }
-static inline float ThreatLines_Size(float distance) { return distance < 0 ? -distance : distance; }
-/* The lines longest first, a tie in ThreatLine's order, so each shorter line
- * draws over the longer ones. */
-static inline void ThreatLines_Order(int kind, u8 order[THREAT_LINE_COUNT]) {
-    const float *ranges = ThreatRanges[kind];
-    for (int i = 0; i < THREAT_LINE_COUNT; ++i) {
-        int j = i;
-        for (; j > 0 && ThreatLines_Size(ranges[order[j - 1]]) < ThreatLines_Size(ranges[i]); --j)
-            order[j] = order[j - 1];
-        order[j] = i;
+
+/* One floor line's lines. */
+#define THREAT_FLOORS 32 /* The most floor lines a fighter's lines use; any past these are left out. */
+typedef struct ThreatFloor {
+    float x0, y0, x1, y1; /* Its ends, left first. */
+    float h;              /* How far above the anchor it is: 0 on the floor the fighter stood on. */
+    int chain;            /* ThreatLines_Chain: the floor lines it's connected to share it. */
+    float lo[THREAT_LINE_COUNT], hi[THREAT_LINE_COUNT]; /* Each line's reach out from the anchor; none unless hi > lo. */
+} ThreatFloor;
+typedef struct ThreatPlan {
+    float ceiling[THREAT_LINE_COUNT]; /* A floor below this height (above the anchor) can catch the line. */
+    int count;
+    ThreatFloor floors[THREAT_FLOORS];
+} ThreatPlan;
+/* A placed fighter's lines on every floor, from the stage as it is now: the
+ * flights to each floor line's height (its middle's), the dash and the hops
+ * back on the floor it stood on (height 0), the hops on the rest, and the drop
+ * on those below the platform it stood on. Each hop reaches from its shortest
+ * landing, no less than 0, to its farthest. */
+static inline void ThreatLines_Plan(const ThreatAnchor *a, const FighterData *ft, ThreatPlan *p) {
+    const ThreatChar *c = &ThreatChars[ft->kind];
+    CollDataStage *stage = *stc_colldata;
+    Vec2 l, r;
+    const CollLineDesc *stood = ThreatLines_Line(a->line, &l, &r);
+    int mine = stood ? ThreatLines_Chain(a->line) : -1;
+    float heights[THREAT_FLOORS], land[THREAT_FLIGHT_COUNT][THREAT_FLOORS], apex[THREAT_FLIGHT_COUNT];
+    p->count = 0;
+    for (int i = 0; stage && i < stage->line_num && p->count < THREAT_FLOORS; ++i) {
+        if (!ThreatLines_Line(i, &l, &r)) continue;
+        ThreatFloor *f = &p->floors[p->count];
+        f->x0 = l.X;
+        f->y0 = l.Y;
+        f->x1 = r.X;
+        f->y1 = r.Y;
+        f->chain = ThreatLines_Chain(i);
+        f->h = f->chain == mine ? 0 : (l.Y + r.Y) * 0.5f - a->y;
+        heights[p->count++] = f->h;
+    }
+    for (int flight = 0; flight < THREAT_FLIGHT_COUNT; ++flight)
+        apex[flight] = ThreatLines_Fly(ft, c, flight, heights, p->count, land[flight]);
+    p->ceiling[THREAT_DASH] = p->ceiling[THREAT_DROP] = 0;
+    p->ceiling[THREAT_SH] = apex[THREAT_SH_FAR];
+    p->ceiling[THREAT_FH] = apex[THREAT_FH_FAR];
+    for (int i = 0; i < p->count; ++i) {
+        ThreatFloor *f = &p->floors[i];
+        for (int line = 0; line < THREAT_LINE_COUNT; ++line) f->lo[line] = f->hi[line] = 0;
+        if (f->chain == mine) f->hi[THREAT_DASH] = c->dash;
+        for (int hop = 0; hop < 2; ++hop) {
+            float far = land[hop ? THREAT_FH_FAR : THREAT_SH_FAR][i], near = land[hop ? THREAT_FH_NEAR : THREAT_SH_NEAR][i];
+            if (far == THREAT_NONE) continue;
+            float lo = near == THREAT_NONE || near < 0 ? 0 : near;
+            if (far > lo) {
+                f->lo[hop ? THREAT_FH : THREAT_SH] = lo;
+                f->hi[hop ? THREAT_FH : THREAT_SH] = far;
+            }
+        }
+        if (stood && ThreatLines_Platform(stood) && f->chain != mine && f->h < 0 && land[THREAT_DROP_FAR][i] != THREAT_NONE &&
+            land[THREAT_DROP_FAR][i] > 0)
+            f->hi[THREAT_DROP] = land[THREAT_DROP_FAR][i];
     }
 }
-#define THREAT_LINE_WIDTH 18 /* 3 pixels, in sixths. */
-#define THREAT_TICK 3.f      /* How far each line's ends rise above it. */
-#define THREAT_VERTICES (THREAT_LINE_COUNT * 8) /* The most in one fighter's GX_LINES batch. */
+/* Whether floor g catches line m before it reaches floor f: g isn't f's floor,
+ * it's above f, and the line comes down from higher than g. A hop can't pass
+ * down through a platform, and the drop only skips the one it left. */
+static inline bool ThreatLines_Catches(const ThreatPlan *p, const ThreatFloor *g, const ThreatFloor *f, int m) {
+    return g->chain != f->chain && g->h > f->h && g->h < p->ceiling[m];
+}
+static inline float ThreatLines_FloorY(const ThreatFloor *f, float x) {
+    return f->y0 + (f->y1 - f->y0) * (x - f->x0) / (f->x1 - f->x0);
+}
+#define THREAT_LINE_WIDTH 18  /* 3 pixels, in sixths. */
+#define THREAT_TICK 3.f       /* How far each line's far end rises above it. */
+#define THREAT_START_TICK 1.5f /* How far a line's start drops below it. */
 static inline int ThreatLines_Vertex(void (*vertex)(float x, float y, GXColor color), float x, float y, GXColor color) {
     if (vertex) vertex(x, y, color);
     return 1;
 }
-/* A placed fighter's lines as GX_LINES vertices to vertex(x, y, color), and
+/* Line m from s to e on floor f, cut to the floor's ends and around the floors
+ * that catch it first, left to right; side is the way it goes out (1 right),
+ * so its far end is e going right and s going left. Without ticks, each piece's
+ * ends; with them, a far end that's left whole rises THREAT_TICK, and with
+ * start, a near end left whole drops THREAT_START_TICK. */
+static inline int ThreatLines_Stretch(const ThreatPlan *p, const ThreatFloor *f, int m, float s, float e, int side,
+                                      bool start, bool ticks, void (*vertex)(float x, float y, GXColor color)) {
+    GXColor color = ThreatColors[m];
+    float far = side > 0 ? e : s, near = side > 0 ? s : e;
+    int count = 0;
+    if (s < f->x0) s = f->x0;
+    if (e > f->x1) e = f->x1;
+    for (float at = s; at < e;) {
+        for (bool moved = true; moved;) {
+            moved = false;
+            for (int i = 0; i < p->count; ++i) {
+                const ThreatFloor *g = &p->floors[i];
+                if (ThreatLines_Catches(p, g, f, m) && g->x0 <= at && at < g->x1) {
+                    at = g->x1;
+                    moved = true;
+                }
+            }
+        }
+        if (at >= e) break;
+        float next = e;
+        for (int i = 0; i < p->count; ++i) {
+            const ThreatFloor *g = &p->floors[i];
+            if (ThreatLines_Catches(p, g, f, m) && g->x0 > at && g->x0 < next) next = g->x0;
+        }
+        if (!ticks) {
+            count += ThreatLines_Vertex(vertex, at, ThreatLines_FloorY(f, at), color);
+            count += ThreatLines_Vertex(vertex, next, ThreatLines_FloorY(f, next), color);
+        } else {
+            if (far == at || far == next) {
+                float y = ThreatLines_FloorY(f, far);
+                count += ThreatLines_Vertex(vertex, far, y, color);
+                count += ThreatLines_Vertex(vertex, far, y + THREAT_TICK, color);
+            }
+            if (start && (near == at || near == next)) {
+                float y = ThreatLines_FloorY(f, near);
+                count += ThreatLines_Vertex(vertex, near, y, color);
+                count += ThreatLines_Vertex(vertex, near, y - THREAT_START_TICK, color);
+            }
+        }
+        at = next;
+    }
+    return count;
+}
+/* A planned fighter's lines as GX_LINES vertices to vertex(x, y, color), and
  * how many; with no vertex, only how many, for GXBegin (0: nothing to draw).
- * The lines go from the longest, left to right, then each line's end ticks in
- * the same order, so a tick shows over every line. Whole lines go from x - d
- * to x + d. A held dash's (dir) are a back half, x - dir * d to x, unless a
- * run hid it, and what's left of the front half, x + dir * eaten to
- * x + dir * d, none once eaten reaches d; each half that shows has its tick. */
-static inline int ThreatLines_Emit(const ThreatAnchor *a, int kind, void (*vertex)(float x, float y, GXColor color)) {
-    const float *ranges = ThreatRanges[kind];
-    u8 order[THREAT_LINE_COUNT];
-    ThreatLines_Order(kind, order);
+ * Floor by floor, the lines from the farthest reaching, each side left then
+ * right, then all their ticks in the same order so a tick shows over every
+ * line. A held dash's front halves (dir) start at eaten, with no start tick
+ * once it's past the line's start, and a run drops the back halves. */
+static inline int ThreatLines_Emit(const ThreatAnchor *a, const ThreatPlan *p, void (*vertex)(float x, float y, GXColor color)) {
     int count = 0;
     for (int ticks = 0; ticks < 2; ++ticks)
-        for (int i = 0; i < THREAT_LINE_COUNT; ++i) {
-            GXColor color = ThreatColors[order[i]];
-            float d = ThreatLines_Size(ranges[order[i]]);
-            float eaten = !a->dir ? 0 : a->eaten < d ? a->eaten : d;
-            float inner[2] = {a->dir < 0 ? eaten : 0, a->dir > 0 ? eaten : 0}; /* Left, right. */
-            bool shown[2] = {a->dir >= 0 ? a->dir == 0 || a->back : eaten < d,
-                             a->dir <= 0 ? a->dir == 0 || a->back : eaten < d};
-            if (ticks) {
-                for (int side = 0; side < 2; ++side) {
-                    if (!shown[side]) continue;
-                    float end = side ? a->x + d : a->x - d;
-                    count += ThreatLines_Vertex(vertex, end, a->y, color);
-                    count += ThreatLines_Vertex(vertex, end, a->y + THREAT_TICK, color);
-                }
-            } else if (shown[0] && shown[1] && !eaten) {
-                count += ThreatLines_Vertex(vertex, a->x - d, a->y, color);
-                count += ThreatLines_Vertex(vertex, a->x + d, a->y, color);
-            } else {
-                if (shown[0]) {
-                    count += ThreatLines_Vertex(vertex, a->x - d, a->y, color);
-                    count += ThreatLines_Vertex(vertex, a->x - inner[0], a->y, color);
-                }
-                if (shown[1]) {
-                    count += ThreatLines_Vertex(vertex, a->x + inner[1], a->y, color);
-                    count += ThreatLines_Vertex(vertex, a->x + d, a->y, color);
+        for (int i = 0; i < p->count; ++i) {
+            const ThreatFloor *f = &p->floors[i];
+            u8 order[THREAT_LINE_COUNT];
+            for (int m = 0; m < THREAT_LINE_COUNT; ++m) {
+                int j = m;
+                for (; j > 0 && f->hi[order[j - 1]] < f->hi[m]; --j) order[j] = order[j - 1];
+                order[j] = m;
+            }
+            for (int k = 0; k < THREAT_LINE_COUNT; ++k) {
+                int m = order[k];
+                if (!(f->hi[m] > f->lo[m])) continue;
+                for (int side = -1; side <= 1; side += 2) {
+                    if (a->dir && side == -a->dir && !a->back) continue;
+                    float near = f->lo[m];
+                    bool start = near > 0;
+                    if (a->dir && side == a->dir && a->eaten > near) {
+                        near = a->eaten;
+                        start = false;
+                    }
+                    if (near >= f->hi[m]) continue;
+                    float s = side > 0 ? a->x + near : a->x - f->hi[m], e = side > 0 ? a->x + f->hi[m] : a->x - near;
+                    count += ThreatLines_Stretch(p, f, m, s, e, side, start, ticks, vertex);
                 }
             }
         }

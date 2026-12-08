@@ -133,8 +133,8 @@ Score slot 19, Slide-Off Training's until T11, which never wrote it. A `TYEX` re
 
 | Byte | Bit | Setting |
 | --- | --- | --- |
-| 0 | 0 | Global: Threat Lines (All) (`TM_FLAG_THREAT_LINES`, T11), Off as 0. Every fighter's dash and burst jump distances as lines at its feet ([docs/THREAT-RANGE-LINES.md](../docs/THREAT-RANGE-LINES.md)) |
-| 0 | 1 | Global: Threat Lines (You) (`TM_FLAG_THREAT_LINES_YOU`, T11, no version bump), Off as 0. The same lines for human players only |
+| 0 | 0 | Global: Threat Lines (Opponents) (`TM_FLAG_THREAT_LINES`, T11; named Threat Lines (All) until (You) came), Off as 0. Every fighter's but human players' dash, hops and platform drop as lines on the floors they reach ([docs/THREAT-RANGE-LINES.md](../docs/THREAT-RANGE-LINES.md)) |
+| 0 | 1 | Global: Threat Lines (You) (`TM_FLAG_THREAT_LINES_YOU`, T11, no version bump), Off as 0. The same lines for human players' fighters; both On draws everyone's |
 | 0 | 2-7 | Free |
 | 1..3 | all | Free |
 

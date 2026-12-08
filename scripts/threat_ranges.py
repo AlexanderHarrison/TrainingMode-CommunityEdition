@@ -1,8 +1,12 @@
 """Print how far each character's burst movement goes: a dash, and short and full hops out of
 a dash, drifting back or forward, as the Threat Range Lines draw them.
 
-src/threat_lines.h's ThreatRanges table comes from this, and tests/test_threat_lines.py checks
-it against it. Everything is in single precision, walked frame by frame from the ISO's
+src/threat_lines.h's ThreatChars table comes from this, and tests/test_threat_lines.py checks
+it against it. The table holds what the game can't give a running Training Mode: the dash's
+distance, where and how fast a hop out of it leaves the ground, and two ECB constants. The
+header flies every hop and platform drop at run time from those and the fighter's own
+attributes (fly() below is the same flight), to every floor's height. The full model below,
+jump(), checks that flight. Everything is in single precision, walked frame by frame from the ISO's
 attributes and animations with the game's own movement code (the Melee decomp's names):
 
 - The dash (ftCo_Dash_Enter / _Phys) starts from standing. Entering adds
@@ -33,6 +37,18 @@ attributes and animations with the game's own movement code (the Melee decomp's 
   first 9 airborne frames (ecb_lock 10, counted down in procMap before the collision), then
   it's max(0, lowest of the six ECB bones) in that frame's pose (mpColl_LoadECB_JObj, flags
   6). Airborne frame k shows the animation's frame k - 1.
+
+The run-time flight (fly()) is the same but for the ECB: from the 10th airborne frame its bottom
+is one constant above the feet while JumpF plays (the mean of JumpF's frames from 9 on) and
+another once Fall does (the mean of Fall's), not each frame's pose. That lands within a frame of
+jump() (1.5 units at most, most characters exactly). It also flies:
+
+- the shortest hop: a fast fall on the first frame it can (ft_80084DB0's ftCommon_CheckFallFast
+  needs the speed already downward, so the frame after the top), holding back throughout;
+- the platform drop (ftCo_8009A228, Pass): from standing, the speed held to drift_max, falling
+  from PlCo 0x46C (-0.5) with its physics and drift from the first frame, holding forward;
+
+to any floor height: it lands on a floor when its ECB's bottom crosses it going down, from above.
 
 Every distance is from where the character stood to where it lands, in Melee units, positive
 forward. A drift back can land behind where it started (Peach, Jigglypuff, Zelda and a few
@@ -176,7 +192,8 @@ def read_common(iso):
     body, roots = f.archive(f.read_file(iso, 'PlCo.dat'))
     c = f.u32(body, roots['ftLoadCommonData'])
     return dict(friction_mul=f.f32(body, c + 0x60), above_walk=f.f32(body, c + 0x6C),
-                fall_blend_thresh=f.f32(body, c + 0x444), fall_blend_rate=f.f32(body, c + 0x448))
+                fall_blend_thresh=f.f32(body, c + 0x444), fall_blend_rate=f.f32(body, c + 0x448),
+                pass_vy=f.f32(body, c + 0x46C))
 
 
 def deaccel(v, friction):
@@ -298,9 +315,82 @@ def jump(ft, c, x, vx, full, drift):
     raise RuntimeError('never landed')
 
 
+def ecb_constants(ft):
+    """fly()'s ECB bottoms: JumpF's mean from its 9th frame (airborne frame 10, when the lock
+    ends) to its end, and Fall's mean over its loop; and JumpF's length."""
+    end = ft.frames('JumpF')
+    jumpf = [ft.bottom('JumpF', k) for k in range(ECB_LOCK - 1, int(end))]
+    fall = [ft.bottom('Fall', k) for k in range(int(max(ft.frames('Fall'), 1)))]
+    return r(sum(jumpf) / len(jumpf)), r(sum(fall) / len(fall)), float(end)
+
+
+# fly()'s flights, in src/threat_lines.h's ThreatFlight order.
+SH_FAR, SH_NEAR, FH_FAR, FH_NEAR, DROP = range(5)
+FLIGHTS = 5
+MAX_FLY_FRAMES = 300
+
+
+def fly(a, row, flight, heights, pass_vy):
+    """ThreatLines_Fly: one flight to each floor height (above where it left the ground), as the
+    header flies it. The far hops drift forward with no fast fall, the near ones hold back and
+    fast fall the first frame they can, and the drop falls from standing, drifting forward.
+    row holds the table's values (takeoff_x, takeoff_vx, ecb_jump, ecb_fall, jump_frames).
+    Returns ([landing x or None for each height], the highest its ECB's bottom gets)."""
+    drop = flight == DROP
+    near = flight in (SH_NEAR, FH_NEAR)
+    full = flight in (FH_FAR, FH_NEAR)
+    stick = -1.0 if near else 1.0
+    x, vx = (0.0, 0.0) if drop else (row['takeoff_x'], row['takeoff_vx'])
+    vy = pass_vy if drop else a['jump_v_init'] if full else a['hop_v_init']
+    y = prev = apex = 0.0
+    lowest = min(heights + [0.0])
+    land = [None] * len(heights)
+    fast = False
+    for k in range(1, MAX_FLY_FRAMES):
+        if k >= 2 or drop:
+            if not drop and k - 1 == row['jump_frames'] and abs(vx) > a['drift_max']:
+                vx = a['drift_max'] if vx > 0 else -a['drift_max']
+            if near and not fast and vy < 0:
+                fast = True
+            vy = -a['fast_fall'] if fast else max(r(vy - a['gravity']), -a['terminal'])
+            vx = r(vx + air_accel(vx, stick, a))
+        x = r(x + vx)
+        y = r(y + vy)
+        b = 0.0
+        if k >= ECB_LOCK and vy < 0:
+            b = row['ecb_jump'] if not drop and k - 1 < row['jump_frames'] else row['ecb_fall']
+        bottom = r(y + b)
+        apex = max(apex, bottom)
+        if vy < 0:
+            for i, h in enumerate(heights):
+                if land[i] is None and prev > h and bottom <= h:
+                    land[i] = x
+        prev = bottom
+        if vy < 0 and bottom < lowest:
+            break
+    return land, apex
+
+
+def reach(a, row, line, h, pass_vy):
+    """A line's reach on a floor h above where it stood, as the header draws it: (shortest,
+    farthest) out from there, the shortest no less than 0, or None if it can't land there.
+    line is 'sh', 'fh' or 'drop'."""
+    if line == 'drop':
+        far = fly(a, row, DROP, [h], pass_vy)[0][0]
+        return None if far is None or h >= 0 else (0.0, far)
+    far_flight, near_flight = (SH_FAR, SH_NEAR) if line == 'sh' else (FH_FAR, FH_NEAR)
+    far = fly(a, row, far_flight, [h], pass_vy)[0][0]
+    near = fly(a, row, near_flight, [h], pass_vy)[0][0]
+    if far is None:
+        return None
+    lo = max(near if near is not None else 0.0, 0.0)
+    return (lo, far) if far > lo else None
+
+
 def burst(ft, c):
     """One character's lines: {'dash': (distance, frames), 'jump_frame': n, 'takeoff': vx,
-    (full, drift): (landing x, airborne frames)}."""
+    'takeoff_x', 'takeoff_vx', 'ecb_jump', 'ecb_fall', 'jump_frames' (the header's table),
+    (full, drift): (landing x, airborne frames) in the full model}."""
     frames = dash_frames(ft)
     xs, _ = dash(ft, c, frames)
     out = {'dash': (xs[-1], frames)}
@@ -310,14 +400,37 @@ def burst(ft, c):
     n = min(n for n, (_, vx) in takeoffs.items() if vx == best)
     x, vx = takeoffs[n]
     out['jump_frame'], out['takeoff'] = n, vx
+    out['takeoff_x'], out['takeoff_vx'] = x, vx
+    out['ecb_jump'], out['ecb_fall'], out['jump_frames'] = ecb_constants(ft)
+    out['attrs'] = ft.a
     for line in LINES[1:]:
         out[line] = jump(ft, c, x, vx, *line)
     return out
 
 
-def ranges(row):
-    """The table's five distances, in LINES's order."""
-    return [row['dash'][0]] + [row[line][0] for line in LINES[1:]]
+TABLE = ['dash', 'takeoff_x', 'takeoff_vx', 'ecb_jump', 'ecb_fall', 'jump_frames']
+
+
+def table_row(row):
+    """The header's row: ThreatChar's six values, in TABLE's order."""
+    return [row['dash'][0]] + [row[name] for name in TABLE[1:]]
+
+
+def c_float(v):
+    """The shortest decimal that reads back as the same single-precision float."""
+    for digits in range(6, 10):
+        text = f'{v:.{digits}g}'
+        if r(float(text)) == r(v):
+            break
+    return (text if any(ch in text for ch in '.e') else text + '.0') + 'f'
+
+
+# The doc's floors: Battlefield's side platforms, 27.2 above the main floor.
+DOC_HEIGHT = 27.2
+
+
+def span(pair):
+    return '—' if pair is None else f'{pair[0]:.1f}–{pair[1]:.1f}'
 
 
 def measure(iso):
@@ -337,21 +450,38 @@ def main():
     with open(args[0] if args else 'melee.iso', 'rb') as iso:
         rows = measure(iso)
     if '--markdown' in sys.argv:
-        print('| Character | Dash | Jump on dash frame | SH back | SH forward | FH back | FH forward |')
-        print('| --- | --- | --- | --- | --- | --- | --- |')
-        for kind, row in sorted(rows.items()):
-            if kind == NANA:
-                continue
-            name = 'Ice Climbers (Popo)' if kind == POPO else NAMES[kind]
-            dash_x, dash_n = row['dash']
-            cells = [f'{dash_x:.1f} ({dash_n} frames)', str(row['jump_frame'])]
-            cells += [f'{row[line][0]:.1f}' for line in LINES[1:]]
-            print(f'| {name} | ' + ' | '.join(cells) + ' |')
+        for line in markdown(rows, pass_vy(args)):
+            print(line)
         return
-    print('static const float ThreatRanges[FTKIND_ROY + 1][THREAT_LINE_COUNT] = {')
+    print('static const ThreatChar ThreatChars[FTKIND_ROY + 1] = {')
     for kind in range(len(jt.CAST)):
-        print('    {' + ', '.join(f'{v:.4f}f' for v in ranges(rows[kind])) + f'}}, // {NAMES[kind]}')
+        print('    {' + ', '.join(c_float(v) for v in table_row(rows[kind])) + f'}}, // {NAMES[kind]}')
     print('};')
+
+
+def pass_vy(args):
+    with open(args[0] if args else 'melee.iso', 'rb') as iso:
+        return read_common(iso)['pass_vy']
+
+
+def markdown(rows, drop_vy):
+    """The doc's table: each line's reach on the floor it stands on, and on a floor DOC_HEIGHT
+    above and below, as the header draws them (shortest–farthest)."""
+    out = ['| Character | Dash | Jump on dash frame | SH | FH | SH up 27.2 | FH up 27.2 | Drop down 27.2 '
+           '| SH down 27.2 | FH down 27.2 |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
+    h = r(DOC_HEIGHT)
+    for kind, row in sorted(rows.items()):
+        if kind == NANA:
+            continue
+        name = 'Ice Climbers (Popo)' if kind == POPO else NAMES[kind]
+        dash_x, dash_n = row['dash']
+        a = row['attrs']
+        cells = [f'{dash_x:.1f} ({dash_n} frames)', str(row['jump_frame'])]
+        cells += [span(reach(a, row, line, 0.0, drop_vy)) for line in ('sh', 'fh')]
+        cells += [span(reach(a, row, line, h, drop_vy)) for line in ('sh', 'fh')]
+        cells += [span(reach(a, row, line, -h, drop_vy)) for line in ('drop', 'sh', 'fh')]
+        out.append(f'| {name} | ' + ' | '.join(cells) + ' |')
+    return out
 
 
 if __name__ == '__main__':
