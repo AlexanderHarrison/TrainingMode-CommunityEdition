@@ -415,8 +415,10 @@ static void ThreatLines_Draw(bool all) {
             continue;
         }
         if (!ThreatLines_Track(a, fighter, serial, bottom)) continue;
-        begin(THREAT_VERTICES, GX_LINES, THREAT_LINE_WIDTH);
-        ThreatLines_Emit(a, ((FighterData *)fighter->userdata)->kind, threat_vertex);
+        int kind = ((FighterData *)fighter->userdata)->kind, count = ThreatLines_Emit(a, kind, 0);
+        if (!count) continue; /* A run past every line's front half. */
+        begin(count, GX_LINES, THREAT_LINE_WIDTH);
+        ThreatLines_Emit(a, kind, threat_vertex);
     }
 }
 static void RandallTimer_GX(GOBJ *gobj, int pass) {

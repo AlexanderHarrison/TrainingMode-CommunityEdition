@@ -10,7 +10,12 @@
  *
  * On the ground they're at the fighter's feet. In the air they stay where it
  * left the ground, and sit on the floor under the fighter (a platform it's
- * over, or the main floor once it's past one), until it lands.
+ * over, or the main floor once it's past one), until it lands and is
+ * actionable again: through a wavedash's slide and other landing lag too.
+ * A dash holds them where it started, the front half eaten up to the fighter
+ * as it goes; a run hides the back half too, since it can't dash back, until
+ * the fighter stops. A jump out of either keeps the dash's start, which the
+ * jumps' distances are measured from.
  *
  * The distances are scripts/threat_ranges.py's, from the ISO (see
  * docs/THREAT-RANGE-LINES.md): from standing, the dash up to the frame it
@@ -76,6 +81,10 @@ typedef struct ThreatAnchor {
     GOBJ *fighter;   /* Whose: another fighter in the slot starts over. */
     unsigned serial; /* The savestate restore serial it was placed under. */
     float x, y;      /* The lines' middle. */
+    float eaten;     /* With dir: how far past x the dash has gone, the front half's part that's gone. */
+    signed char dir; /* The way the dash x is held for went, 1 right, -1 left; 0: whole lines. */
+    bool back;       /* With dir: the back half shows (not in a run). */
+    bool dashing;    /* Still on the ground in that dash, so a dash now is a new one only going the other way. */
     bool live;       /* x and y are placed. */
 } ThreatAnchor;
 
@@ -96,13 +105,47 @@ static inline bool ThreatLines_FloorUnder(float x, float y, float bottom, float 
     *floor = pos.Y;
     return true;
 }
-/* Each frame: place a fighter's lines, and say whether they show. On the
- * ground they're at its feet. In the air they keep the x it left the ground
- * at and move to the floor under it, or stay where they were with none.
+/* Landing lag: on the ground but not actionable yet. Landing (a jump's) and
+ * LandingFallSpecial (a wavedash's or waveland's air dodge, or a special
+ * fall's) take actions once their frame reaches the normal landing lag, if
+ * they allow it at all (state_var1, ftCo_Landing_IASA); a wavedash's doesn't,
+ * and ends in Wait. LandingAir (an aerial's, L-canceled or not, and Mr. Game &
+ * Watch's own three, 350 to 352) takes none. */
+static inline bool ThreatLines_LandingLag(const FighterData *ft) {
+    int state = ft->state_id;
+    if (state == ASID_LANDING || state == ASID_LANDINGFALLSPECIAL)
+        return !(ft->state_var.state_var1 && ft->state.frame >= ft->attr.normal_landing_lag);
+    return (state >= ASID_LANDINGAIRN && state <= ASID_LANDINGAIRLW) ||
+        (ft->kind == FTKIND_GAW && state >= 350 && state <= 352);
+}
+/* Whole lines centered on (x, y). */
+static inline void ThreatLines_Place(ThreatAnchor *a, float x, float y) {
+    a->x = x;
+    a->y = y;
+    a->eaten = 0;
+    a->dir = 0;
+    a->back = true;
+    a->dashing = false;
+    a->live = true;
+}
+/* Each frame: place a fighter's lines, and say whether they show.
+ * - On the ground they're at its feet.
+ * - In the air they keep their x and move to the floor under it, or stay
+ *   where they were with none.
+ * - Landing lag (ThreatLines_LandingLag) keeps their x, on the fighter's floor,
+ *   until it's actionable: a wavedash slides across them.
+ * - A dash (Dash) holds them where it started, facing (dir) the way it goes,
+ *   and eats the front half up to the fighter. A dash back is a new dash.
+ * - A run (Run, RunDirect) keeps the dash's x and hides the back half. One
+ *   the other way (after TurnRun) starts over where it turned.
+ * - Jumpsquat (KneeBend), RunBrake and TurnRun out of a dash or run keep
+ *   holding it (RunBrake and TurnRun with no back half), and a jump out of it
+ *   keeps the dash's x.
+ * - Anything else on the ground is whole lines at its feet again.
  * Starting in the air (after a revival, a savestate load, or turning the lines
- * on), they're placed where it is once there's a floor under it. It only reads
- * the fighter as it is, so running it twice in a frame, or while paused,
- * changes nothing. */
+ * on), they're placed where it is once there's a floor under it, and starting
+ * in landing lag, at its feet. It only reads the fighter as it is, so running
+ * it twice in a frame, or while paused, changes nothing. */
 static inline bool ThreatLines_Track(ThreatAnchor *a, GOBJ *fighter, unsigned serial, float bottom) {
     FighterData *ft = fighter->userdata;
     if (a->fighter != fighter || a->serial != serial) a->live = false;
@@ -110,17 +153,36 @@ static inline bool ThreatLines_Track(ThreatAnchor *a, GOBJ *fighter, unsigned se
     a->serial = serial;
     if (!ThreatLines_Cast(ft->kind) || ThreatLines_Hidden(ft)) return a->live = false;
     float x = ft->phys.pos.X, y = ft->phys.pos.Y, floor;
-    if (!ft->phys.air_state) {
-        a->x = x;
-        a->y = y;
-        return a->live = true;
+    if (ft->phys.air_state) {
+        a->dashing = false;
+        if (ThreatLines_FloorUnder(x, y, bottom, &floor)) {
+            if (!a->live) ThreatLines_Place(a, x, floor);
+            a->y = floor;
+        }
+        return a->live;
     }
-    if (ThreatLines_FloorUnder(x, y, bottom, &floor)) {
-        if (!a->live) a->x = x;
-        a->y = floor;
-        a->live = true;
+    int state = ft->state_id, dir = ft->facing_direction < 0 ? -1 : 1;
+    bool run = state == ASID_RUN || state == ASID_RUNDIRECT;
+    if (state == ASID_DASH || run) {
+        if (!a->live) ThreatLines_Place(a, x, y);
+        if (!a->dashing || a->dir != dir) {
+            a->x = x;
+            a->eaten = 0;
+            a->dir = dir;
+            a->back = true;
+            a->dashing = true;
+        }
+        if (run) a->back = false;
+    } else if (a->live && a->dashing && (state == ASID_KNEEBEND || state == ASID_RUNBRAKE || state == ASID_TURNRUN)) {
+        if (state != ASID_KNEEBEND) a->back = false;
+    } else if (a->live && ThreatLines_LandingLag(ft)) {
+        a->dashing = false;
+    } else {
+        ThreatLines_Place(a, x, y);
     }
-    return a->live;
+    if (a->dashing && a->dir * (x - a->x) > a->eaten) a->eaten = a->dir * (x - a->x);
+    a->y = y;
+    return a->live = true;
 }
 static inline void ThreatLines_Clear(ThreatAnchor *a) {
     a->fighter = 0;
@@ -140,26 +202,53 @@ static inline void ThreatLines_Order(int kind, u8 order[THREAT_LINE_COUNT]) {
 }
 #define THREAT_LINE_WIDTH 18 /* 3 pixels, in sixths. */
 #define THREAT_TICK 3.f      /* How far each line's ends rise above it. */
-#define THREAT_VERTICES (THREAT_LINE_COUNT * 6) /* One GX_LINES batch per fighter. */
-/* A placed fighter's lines, as THREAT_VERTICES GX_LINES vertices to
- * vertex(x, y, color): the lines from the longest, then each line's two end
- * ticks in the same order, so a tick shows over every line. */
-static inline void ThreatLines_Emit(const ThreatAnchor *a, int kind, void (*vertex)(float x, float y, GXColor color)) {
+#define THREAT_VERTICES (THREAT_LINE_COUNT * 8) /* The most in one fighter's GX_LINES batch. */
+static inline int ThreatLines_Vertex(void (*vertex)(float x, float y, GXColor color), float x, float y, GXColor color) {
+    if (vertex) vertex(x, y, color);
+    return 1;
+}
+/* A placed fighter's lines as GX_LINES vertices to vertex(x, y, color), and
+ * how many; with no vertex, only how many, for GXBegin (0: nothing to draw).
+ * The lines go from the longest, left to right, then each line's end ticks in
+ * the same order, so a tick shows over every line. Whole lines go from x - d
+ * to x + d. A held dash's (dir) are a back half, x - dir * d to x, unless a
+ * run hid it, and what's left of the front half, x + dir * eaten to
+ * x + dir * d, none once eaten reaches d; each half that shows has its tick. */
+static inline int ThreatLines_Emit(const ThreatAnchor *a, int kind, void (*vertex)(float x, float y, GXColor color)) {
     const float *ranges = ThreatRanges[kind];
     u8 order[THREAT_LINE_COUNT];
     ThreatLines_Order(kind, order);
-    for (int i = 0; i < THREAT_LINE_COUNT; ++i) {
-        float d = ThreatLines_Size(ranges[order[i]]);
-        vertex(a->x - d, a->y, ThreatColors[order[i]]);
-        vertex(a->x + d, a->y, ThreatColors[order[i]]);
-    }
-    for (int i = 0; i < THREAT_LINE_COUNT; ++i) {
-        float d = ThreatLines_Size(ranges[order[i]]);
-        for (int side = -1; side <= 1; side += 2) {
-            vertex(a->x + side * d, a->y, ThreatColors[order[i]]);
-            vertex(a->x + side * d, a->y + THREAT_TICK, ThreatColors[order[i]]);
+    int count = 0;
+    for (int ticks = 0; ticks < 2; ++ticks)
+        for (int i = 0; i < THREAT_LINE_COUNT; ++i) {
+            GXColor color = ThreatColors[order[i]];
+            float d = ThreatLines_Size(ranges[order[i]]);
+            float eaten = !a->dir ? 0 : a->eaten < d ? a->eaten : d;
+            float inner[2] = {a->dir < 0 ? eaten : 0, a->dir > 0 ? eaten : 0}; /* Left, right. */
+            bool shown[2] = {a->dir >= 0 ? a->dir == 0 || a->back : eaten < d,
+                             a->dir <= 0 ? a->dir == 0 || a->back : eaten < d};
+            if (ticks) {
+                for (int side = 0; side < 2; ++side) {
+                    if (!shown[side]) continue;
+                    float end = side ? a->x + d : a->x - d;
+                    count += ThreatLines_Vertex(vertex, end, a->y, color);
+                    count += ThreatLines_Vertex(vertex, end, a->y + THREAT_TICK, color);
+                }
+            } else if (shown[0] && shown[1] && !eaten) {
+                count += ThreatLines_Vertex(vertex, a->x - d, a->y, color);
+                count += ThreatLines_Vertex(vertex, a->x + d, a->y, color);
+            } else {
+                if (shown[0]) {
+                    count += ThreatLines_Vertex(vertex, a->x - d, a->y, color);
+                    count += ThreatLines_Vertex(vertex, a->x - inner[0], a->y, color);
+                }
+                if (shown[1]) {
+                    count += ThreatLines_Vertex(vertex, a->x + inner[1], a->y, color);
+                    count += ThreatLines_Vertex(vertex, a->x + d, a->y, color);
+                }
+            }
         }
-    }
+    return count;
 }
 
 #endif

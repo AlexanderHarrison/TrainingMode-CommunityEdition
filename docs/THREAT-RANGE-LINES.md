@@ -27,9 +27,16 @@ With Threat Lines (All), every port's fighter gets them (not Nana: the Ice Climb
 
 - **On the ground** they're at the fighter's feet and move with it.
 - **In the air** they stay at the X where it left the ground, and sit on the floor under the fighter: a platform it's above, or the main floor once it's past one or below one. With no floor under it (off the stage) they stay where they were.
-- **Landing** puts them at the fighter's feet again, on whatever it landed on.
+- **Landing** keeps that X, on whatever the fighter landed on, through the landing lag, and puts them at its feet once it can act again. That shows how far across them a wavedash or waveland slides. A wavedash usually lands on the frame it leaves the ground, so the lines never see it in the air, only jumpsquat and then the landing. Landing lag is:
+  - **Landing** (a jump's) until its frame reaches the character's normal landing lag (`normal_landing_lag`), when `ftCo_Landing_IASA` takes actions.
+  - **LandingFallSpecial** (a wavedash's, a waveland's or a special fall's) the same way if it allows actions (`state_var1`). A wavedash's doesn't, so it holds them to its end, when it becomes Wait.
+  - **LandingAir** (an aerial's, L-canceled or not, and Mr. Game & Watch's own three, states 350 to 352) all the way through, since it takes no actions.
+- **A dash** holds them at the X it started from, and eats the front half of each line up to the fighter as it goes: what's left of the front starts at the fighter, and a line it's passed has no front half left, tick and all. The back half stays whole, since the fighter can still dash back. A dash back is a new dash, held where it turned.
+- **A run** (Run and RunDirect) keeps the dash's X and goes on eating, and hides the back half, since a run can't dash back or turn around quickly. RunBrake and TurnRun keep it that way, and a run the other way after TurnRun starts over where it turned. A run past every line's front draws nothing until the fighter stops.
+- **Jumpsquat out of a dash or run** keeps holding it, and a jump out of it keeps the dash's X: the jumps' distances are measured from where the dash started. In the air nothing more is eaten.
+- **Anything else on the ground** (Wait, a turn, a crouch, a shield, a dash attack, or a landing that can act) puts whole lines at its feet again.
 
-A fighter starting in the air (off the revival platform, after a savestate load, or with the setting just turned on) gets them where it is once there's a floor under it. A savestate load places them again from where the fighter is. The ledge counts as the air: the lines stay where the fighter last stood.
+A fighter starting in the air (off the revival platform, after a savestate load, or with the setting just turned on) gets them where it is once there's a floor under it, and one starting in landing lag or a dash, at its feet. A savestate load places them again from where the fighter is. The ledge counts as the air: the lines stay where the fighter last stood.
 
 ## The distances
 
@@ -80,9 +87,9 @@ What isn't modeled: the slide after landing (about 4 more units for Fox), an aer
 
 `StageOverlay_GX` (the stage camera's GX link 5 callback, render pass 2) draws them after Blast Zone Overlay and Randall Overlay, from [src/threat_lines.h](../src/threat_lines.h):
 
-- **One `GX_LINES` batch per fighter**, 3 pixels wide, with no depth test: the five lines from the longest, then each line's two ticks (3 units up from its ends) in the same order. The colors are the OSD palette's Yellow, Blue, Cyan, Red and Magenta, premultiplied at alpha 230.
-- **`ThreatLines_Emit`** sends a placed fighter's vertices, and `ThreatLines_Draw(all)` asks `Fighter_GetSlotType` for each port with a fighter only without All, forgetting the lines of a port it doesn't draw. The [Gecko codes](../slippi-gecko-codes/threat-range-lines/README.md) include the same header, so the table, the placement and the vertices are the same code.
-- **`ThreatLines_Track`** places each port's lines every frame (`threat_anchors`, by port, with `Fighter_GetSubcharGObj(ply, 0)`). In the air it casts a ray from 1 unit above the fighter's feet straight down to the bottom blast zone with `GrColl_RaycastGround` (0x8004F008, the decomp's `mpCheckFloor`), which keeps the floor crossed nearest the ray's start, platforms and moving floors included. It only reads the fighter as it is, so drawing twice in a frame, or while paused, changes nothing.
+- **One `GX_LINES` batch per fighter**, 3 pixels wide, with no depth test: the five lines from the longest, then each line's ticks (3 units up from its ends) in the same order. Whole lines go from x − d to x + d. A held dash's are two halves, left first: the back one, x − dir·d to x, unless a run hid it, and what's left of the front one, x + dir·eaten to x + dir·d. Each half that shows has its tick, so a batch has up to 40 vertices (`THREAT_VERTICES`), and none at all skips it. The colors are the OSD palette's Yellow, Blue, Cyan, Red and Magenta, premultiplied at alpha 230.
+- **`ThreatLines_Emit`** sends a placed fighter's vertices and returns how many (with no callback, it only counts them for `GXBegin`), and `ThreatLines_Draw(all)` asks `Fighter_GetSlotType` for each port with a fighter only without All, forgetting the lines of a port it doesn't draw. The [Gecko codes](../slippi-gecko-codes/threat-range-lines/README.md) include the same header, so the table, the placement and the vertices are the same code.
+- **`ThreatLines_Track`** places each port's lines every frame (`threat_anchors`, by port, with `Fighter_GetSubcharGObj(ply, 0)`), from the fighter's state: `ThreatLines_LandingLag` for the landings, and the anchor's `dir` (the way the held dash went), `eaten` (how far past the anchor it's gone, never less), `back` and `dashing` (still on the ground in that dash, so a later dash the same way, after a jump, starts over). In the air it casts a ray from 1 unit above the fighter's feet straight down to the bottom blast zone with `GrColl_RaycastGround` (0x8004F008, the decomp's `mpCheckFloor`), which keeps the floor crossed nearest the ray's start, platforms and moving floors included. It only reads the fighter as it is, so drawing twice in a frame, or while paused, changes nothing.
 - **Starting over:** another fighter in the slot (`GOBJ` changed), a different savestate restore serial (`event_vars->get_restore_serial`), a dead or reviving fighter, both settings Off, a port that isn't drawn (a CPU with only You On) and a scene change all forget where the lines were.
 
 ## Saved setting
@@ -94,6 +101,8 @@ Threat Lines (All) is `TM_FLAG_THREAT_LINES` (field 11, index 18), logical row 4
 `tests/test_threat_lines.py` builds `tests/threat_lines_probe.c`, which includes the production `src/stage_overlay_game.c`, and runs it in Unicorn with the fighters, floors, settings and restore serial as fixtures, recording the GX FIFO:
 
 - the lines at a grounded fighter's feet, longest first with their ticks, for all 27 kinds, in the palette's colors, 3 pixels wide with no depth test, and a negative distance drawn by its size;
+- a wavedash and a waveland sliding across the lines until Wait; Landing until its normal landing lag when it allows actions, LandingFallSpecial to its end when it doesn't, LandingAir whatever its frame, Mr. Game & Watch's own landings (and not another character's states 350 to 352), and starting in landing lag;
+- a dash right and left eating its front halves, the dash line's front gone past its end, a dash back and a dash out of a turn starting over, a run hiding the back halves and eating on through RunDirect and RunBrake to no batch at all, TurnRun and the run back starting over, starting in a run, a jump out of a dash keeping its start (eaten no further in the air) and a dash out of its landing starting over, a wavedash out of a run, other ground states and a standing jumpsquat at the feet, and a savestate load mid-dash;
 - in the air, the takeoff X kept and the floor under the fighter followed over Battlefield-like floors (each platform, the main floor under and past them, nothing off the stage), with the ray straight down from 1 unit above its feet to the live bottom blast zone, and landing on a platform;
 - starting in the air with and without a floor, dead, asleep and reviving fighters, a savestate load, another fighter in the slot, kinds outside the table, several ports and never Nana, render passes other than 2, drawing twice, turning the setting off and on in the air, and a scene change;
 - All drawing CPUs without asking who's human, You drawing only human players (asking only about ports with a fighter), both On drawing everyone, and switching from All to You keeping a human's lines where they were and dropping a CPU's.
@@ -105,7 +114,9 @@ With `melee.iso` it checks the header's table, and this page's, against the scri
 ## Checking in Dolphin
 
 - That Fox's lines match a real dash (the yellow end) and a short hop out of a dash's second frame drifting forward (the cyan end), and the same for a character whose jumps come later (Captain Falcon, dash frame 4).
-- That the lines stay put through a jump, move up onto a platform you're above and back down past it, and come with you when you land.
+- That the lines stay put through a jump, move up onto a platform you're above and back down past it, and come with you once you can act after landing.
+- That a wavedash and a waveland slide across the lines, which come to your feet when you're actionable, and an aerial's landing lag too.
+- That a dash holds them and eats the front half up to you, a dash dance starts them over each way, a run drops the back half, and the lines come back at your feet when you stop. That a short hop out of a dash's second frame lands at the cyan end measured from where the dash started.
 - Peach's or Jigglypuff's drift back lines (those land behind).
 - The Ice Climbers (only Popo's), Zelda turning into Sheik, a KO and the revival platform, and a Training Lab savestate.
 - That turning each on in the Lab and on the Global Overlays & Gameplay page changes the same setting, and that they're saved.

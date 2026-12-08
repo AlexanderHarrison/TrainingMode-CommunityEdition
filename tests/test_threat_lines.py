@@ -28,12 +28,14 @@ HEADER = ROOT / "src/threat_lines.h"
 DOC = ROOT / "docs/THREAT-RANGE-LINES.md"
 FIFO = 0xCC008000
 GX_LINES = 0xA8
-FLAG, COUNT, WIDTH, REBIRTHWAIT, ROY, ALPHA, BLAST_ZONES, LIVE, FLAG_YOU = range(9)
+FLAG, COUNT, WIDTH, REBIRTHWAIT, ROY, ALPHA, BLAST_ZONES, LIVE, FLAG_YOU, VERTICES = range(10)
 DASH, SH_BACK, SH_FORWARD, FH_BACK, FH_FORWARD = range(5)
 # The OSD palette (OSD_PaletteColor): Yellow, Blue, Cyan, Red, Magenta.
 PALETTE = [0xFFF000, 0x4691FF, 0x00FFFF, 0xFF4646, 0xFF50FF]
-FOX, FALCON, PEACH, POPO, NANA, GANONDORF = 1, 2, 9, 10, 11, 25
-WAIT, JUMPF = 14, 25  # ASID_WAIT, ASID_JUMPF
+FOX, FALCON, PEACH, POPO, NANA, GANONDORF, GAW = 1, 2, 9, 10, 11, 25, 24
+# ASID_*: TestInfo 10 to 20 gives the build's, which test_the_build_s_constants checks against these.
+WAIT, TURN, TURNRUN, DASH_STATE, RUN, RUNDIRECT, RUNBRAKE, KNEEBEND, JUMPF = 14, 18, 19, 20, 21, 22, 23, 24, 25
+FALL, LANDING, LANDINGFALLSPECIAL, ATTACKDASH, LANDINGAIRN, LANDINGAIRLW = 29, 42, 43, 50, 70, 74
 # Battlefield-like floors: the main floor, the side platforms and the top one.
 FLOORS = [(-68.4, 68.4, 0.0), (-57.6, -20.0, 27.2), (20.0, 57.6, 27.2), (-18.8, 18.8, 54.4)]
 
@@ -104,12 +106,19 @@ class Machine(NativeMachine):
             self.fn("TestFloor", i, bits(x0), bits(x1), bits(y))
         self.fn("TestSet", 3, len(floors))
 
-    def fighter(self, ply, kind, x, y, air=False, state=WAIT, dead=False, present=True, which=0, cpu=False):
+    def fighter(self, ply, kind, x, y, air=False, state=WAIT, dead=False, present=True, which=0, cpu=False,
+                facing=1, frame=0, interruptible=False, landing_lag=4):
         self.fn("TestFighter", ply, kind, bits(x), bits(y), state,
                 int(present) | which << 1 | int(air) << 2 | int(dead) << 3 | int(cpu) << 4)
+        self.fn("TestFighterMore", ply, bits(facing), bits(frame), int(interruptible), bits(landing_lag))
 
     def anchor(self, ply):
         return (f32(self.fn("TestAnchor", ply, 0)), f32(self.fn("TestAnchor", ply, 1)), self.fn("TestAnchor", ply, 2))
+
+    def held(self, ply):
+        """The anchor's dash hold: (eaten, dir, back, dashing)."""
+        a = [self.fn("TestAnchor", ply, what) for what in range(3, 7)]
+        return (f32(a[0]), a[1] - (1 << 32) if a[1] >> 31 else a[1], a[2], a[3])
 
     def ray(self):
         return tuple(f32(self.fn("TestRay", i)) for i in range(4))
@@ -148,27 +157,38 @@ class ThreatLineTests(unittest.TestCase):
     def setUp(self):
         self.m = Machine()
 
-    def expected(self, kind, x, y):
-        """The lines and ticks for a fighter's lines centered on (x, y)."""
+    def expected(self, kind, x, y, held=None, eaten=0.0, back=True):
+        """The lines and ticks for a fighter's lines centered on (x, y). held: the way a held dash
+        went (1 right, -1 left), with how far it's gone (eaten) and whether the back half shows."""
         m = self.m
         sizes = [abs(m.range(kind, line)) for line in range(5)]
         order = sorted(range(5), key=lambda line: -sizes[line])  # Stable: a tie keeps the table's order.
         tick = f32(m.fn("TestConstant", 0))
-        lines = []
+        lines, ticks = [], []
         for line in order:
-            lines += [(single(x - sizes[line]), y, m.color(line)), (single(x + sizes[line]), y, m.color(line))]
-        ticks = []
-        for line in order:
-            for side in (-1, 1):
-                end = single(x + side * sizes[line])
-                ticks += [(end, y, m.color(line)), (end, single(y + tick), m.color(line))]
+            d, c = sizes[line], m.color(line)
+            e = min(eaten, d) if held else 0
+            # Each side, left then right: (shown, how far in from x it starts).
+            sides = [(not held or back, 0) if (held or 0) >= 0 else (e < d, e),
+                     (not held or back, 0) if (held or 0) <= 0 else (e < d, e)]
+            if sides[0][0] and sides[1][0] and not e:
+                lines += [(single(x - d), y, c), (single(x + d), y, c)]
+            else:
+                if sides[0][0]:
+                    lines += [(single(x - d), y, c), (single(x - sides[0][1]), y, c)]
+                if sides[1][0]:
+                    lines += [(single(x + sides[1][1]), y, c), (single(x + d), y, c)]
+            for (shown, _), side in zip(sides, (-1, 1)):
+                if shown:
+                    end = single(x + side * d)
+                    ticks += [(end, y, c), (end, single(y + tick), c)]
         return lines + ticks
 
-    def assertLines(self, draw, kind, x, y):
+    def assertLines(self, draw, kind, x, y, held=None, eaten=0.0, back=True):
         shape, width, compare, update, vertices = draw
         self.assertEqual((shape, width, compare, update), (GX_LINES, self.m.info(WIDTH), 0, 0))
         got = [(vx, vy, rgba) for vx, vy, vz, rgba in vertices]
-        want = self.expected(kind, x, y)
+        want = self.expected(kind, x, y, held, eaten, back)
         self.assertEqual(len(got), len(want))
         for (gx, gy, gc), (wx, wy, wc) in zip(got, want):
             self.assertAlmostEqual(gx, wx, places=4)
@@ -180,6 +200,10 @@ class ThreatLineTests(unittest.TestCase):
         m = self.m
         self.assertEqual((m.info(COUNT), m.info(WIDTH), m.info(ALPHA), m.info(ROY)), (5, 18, 230, 26))
         self.assertEqual((m.info(FLAG), m.info(FLAG_YOU)), (18, 19))
+        self.assertEqual(m.info(VERTICES), 40)  # Five lines, each two halves with a tick at both ends.
+        states = (TURN, TURNRUN, DASH_STATE, RUN, RUNDIRECT, RUNBRAKE, KNEEBEND, LANDING, LANDINGFALLSPECIAL,
+                  LANDINGAIRN, LANDINGAIRLW, GAW)
+        self.assertEqual(tuple(m.info(what) for what in range(10, 22)), states)
         self.assertEqual(f32(m.fn("TestConstant", 0)), 3.0)
         self.assertEqual(f32(m.fn("TestConstant", 1)), 1.0)
 
@@ -402,6 +426,211 @@ class ThreatLineTests(unittest.TestCase):
         self.assertEqual(m.anchor(0)[2], 0)
         self.assertEqual(m.info(LIVE), 0)
         self.assertEqual(m.draws(), [])
+
+
+    def test_a_wavedash_slides_across_the_lines_until_it_s_actionable(self):
+        m = self.m
+        m.fighter(0, FOX, 0, 0)
+        m.draws()
+        m.fighter(0, FOX, 0, 0, state=KNEEBEND)  # Jumpsquat from standing: at its feet.
+        self.assertLines(m.draws()[0], FOX, 0, 0)
+        # The air dodge lands the frame it leaves the ground, so the overlay never sees it in the air.
+        for x, frame in ((4, 1), (9, 4), (12.5, 9)):
+            with self.subTest(x=x):
+                m.fighter(0, FOX, x, 0, state=LANDINGFALLSPECIAL, frame=frame)
+                self.assertLines(m.draws()[0], FOX, 0, 0)  # Whole, not eaten.
+        m.fighter(0, FOX, 13, 0)  # Wait: actionable.
+        self.assertLines(m.draws()[0], FOX, 13, 0)
+
+    def test_landing_lag_holds_them_until_the_landing_can_act(self):
+        m = self.m
+        m.fighter(0, FOX, 0, 0)
+        m.draws()
+        m.fighter(0, FOX, 10, 20, air=True, state=JUMPF)
+        m.draws()
+        # A jump's landing takes actions once its frame reaches the normal landing lag.
+        m.fighter(0, FOX, 20, 0, state=LANDING, frame=3, interruptible=True)
+        self.assertLines(m.draws()[0], FOX, 0, 0)
+        m.fighter(0, FOX, 21, 0, state=LANDING, frame=4, interruptible=True)
+        self.assertLines(m.draws()[0], FOX, 21, 0)
+        # A special fall's or wavedash's landing that doesn't allow it holds them to its end.
+        m.fighter(0, FOX, 21, 20, air=True, state=FALL)
+        m.draws()
+        m.fighter(0, FOX, 25, 0, state=LANDINGFALLSPECIAL, frame=20)
+        self.assertLines(m.draws()[0], FOX, 21, 0)
+        # An aerial's landing takes no actions, whatever its frame.
+        for state in (LANDINGAIRN, LANDINGAIRLW):
+            with self.subTest(state=state):
+                m.fighter(0, FOX, 30, 0, state=state, frame=50, interruptible=True)
+                self.assertLines(m.draws()[0], FOX, 21, 0)
+
+    def test_landing_lag_keeps_the_x_on_the_floor_it_landed_on(self):
+        m = self.m
+        m.fighter(0, FOX, 10, 0)
+        m.draws()
+        m.fighter(0, FOX, 25, 30, air=True, state=JUMPF)  # Over the right platform.
+        self.assertLines(m.draws()[0], FOX, 10, single(27.2))
+        m.fighter(0, FOX, 30, single(27.2), state=LANDINGFALLSPECIAL)  # A waveland.
+        self.assertLines(m.draws()[0], FOX, 10, single(27.2))
+        m.fighter(0, FOX, 33, single(27.2))
+        self.assertLines(m.draws()[0], FOX, 33, single(27.2))
+
+    def test_mr_game_and_watch_s_own_aerial_landings_are_landing_lag(self):
+        m = self.m
+        for kind, holds in ((GAW, True), (FOX, False)):
+            for state in (350, 351, 352):
+                with self.subTest(kind=kind, state=state):
+                    m.fighter(0, kind, 0, 0)
+                    m.draws()
+                    m.fighter(0, kind, 8, 0, state=state)
+                    self.assertLines(m.draws()[0], kind, 0 if holds else 8, 0)
+
+    def test_starting_in_landing_lag_places_them_at_its_feet(self):
+        m = self.m
+        m.fighter(0, FOX, 15, 0, state=LANDINGFALLSPECIAL)
+        self.assertLines(m.draws()[0], FOX, 15, 0)
+        m.fighter(0, FOX, 18, 0, state=LANDINGFALLSPECIAL, frame=3)
+        self.assertLines(m.draws()[0], FOX, 15, 0)
+
+    def test_a_dash_holds_them_where_it_started_and_eats_the_front_half(self):
+        m = self.m
+        dash = m.range(FOX, DASH)
+        m.fighter(0, FOX, 0, 0)
+        m.draws()
+        m.fighter(0, FOX, 0, 0, state=DASH_STATE)  # Its first frame doesn't move: whole lines.
+        draws = m.draws()
+        self.assertLines(draws[0], FOX, 0, 0)
+        self.assertEqual(m.held(0), (0, 1, 1, 1))
+        m.fighter(0, FOX, 8, 0, state=DASH_STATE)
+        draws = m.draws()
+        self.assertLines(draws[0], FOX, 0, 0, held=1, eaten=8)
+        self.assertEqual(m.held(0), (8, 1, 1, 1))
+        # The dash line: its back half whole, its front from Fox to its end, a tick at each end.
+        yellow = [v[0] for v in draws[0][4] if v[3] == m.color(DASH)]
+        self.assertEqual(yellow[:4], [single(-dash), 0, 8, single(dash)])
+        self.assertEqual(yellow[4:], [single(-dash)] * 2 + [single(dash)] * 2)
+        # Past its end the dash line's front is gone, tick and all; the jumps' go on.
+        m.fighter(0, FOX, 22, 0, state=DASH_STATE)
+        draws = m.draws()
+        self.assertLines(draws[0], FOX, 0, 0, held=1, eaten=22)
+        self.assertEqual([v[0] for v in draws[0][4] if v[3] == m.color(DASH)],
+                         [single(-dash), 0] + [single(-dash)] * 2)
+        # The full hop back (16.2) is shorter than 22 too: two halves and two ticks gone.
+        self.assertLess(abs(m.range(FOX, FH_BACK)), 22)
+        self.assertEqual(len(draws[0][4]), m.info(VERTICES) - 2 * 4)
+
+    def test_a_dash_left_eats_the_left_half(self):
+        m = self.m
+        m.fighter(0, FOX, 10, 0, state=DASH_STATE, facing=-1)
+        m.draws()
+        m.fighter(0, FOX, 4, 0, state=DASH_STATE, facing=-1)
+        self.assertLines(m.draws()[0], FOX, 10, 0, held=-1, eaten=6)
+        self.assertEqual(m.held(0), (6, -1, 1, 1))
+
+    def test_a_dash_back_is_a_new_dash(self):
+        m = self.m
+        m.fighter(0, FOX, 0, 0, state=DASH_STATE)
+        m.draws()
+        m.fighter(0, FOX, 10, 0, state=DASH_STATE)
+        m.draws()
+        m.fighter(0, FOX, 10, 0, state=DASH_STATE, facing=-1)
+        self.assertLines(m.draws()[0], FOX, 10, 0)
+        m.fighter(0, FOX, 6, 0, state=DASH_STATE, facing=-1)
+        self.assertLines(m.draws()[0], FOX, 10, 0, held=-1, eaten=4)
+        # Through a turn too: the turn is whole lines at its feet, and the dash out of it starts over.
+        m.fighter(0, FOX, 5, 0, state=TURN)
+        self.assertLines(m.draws()[0], FOX, 5, 0)
+        m.fighter(0, FOX, 5, 0, state=DASH_STATE)
+        self.assertLines(m.draws()[0], FOX, 5, 0)
+
+    def test_a_run_hides_the_back_half_and_keeps_eating_until_it_stops(self):
+        m = self.m
+        m.fighter(0, FOX, 0, 0, state=DASH_STATE)
+        m.draws()
+        m.fighter(0, FOX, 21, 0, state=DASH_STATE)
+        m.draws()
+        for state, x in ((RUN, 30), (RUNDIRECT, 35), (RUNBRAKE, 40)):
+            with self.subTest(state=state):
+                m.fighter(0, FOX, x, 0, state=state)
+                self.assertLines(m.draws()[0], FOX, 0, 0, held=1, eaten=x, back=False)
+                self.assertEqual(m.held(0), (x, 1, 0, 1))
+        # Past every line's front half there's nothing to draw, and no batch.
+        m.fighter(0, FOX, 60, 0, state=RUNBRAKE)
+        self.assertEqual(m.draws(), [])
+        self.assertEqual(m.anchor(0), (0, 0, 1))
+        m.fighter(0, FOX, 61, 0)  # Stopped: whole lines at its feet.
+        self.assertLines(m.draws()[0], FOX, 61, 0)
+        self.assertEqual(m.held(0), (0, 0, 1, 0))
+
+    def test_turning_a_run_around_starts_over_where_it_turned(self):
+        m = self.m
+        m.fighter(0, FOX, 0, 0, state=DASH_STATE)
+        m.draws()
+        m.fighter(0, FOX, 25, 0, state=RUN)
+        m.draws()
+        m.fighter(0, FOX, 30, 0, state=TURNRUN, facing=-1)  # It flips partway through.
+        self.assertLines(m.draws()[0], FOX, 0, 0, held=1, eaten=30, back=False)
+        m.fighter(0, FOX, 31, 0, state=RUN, facing=-1)
+        self.assertLines(m.draws()[0], FOX, 31, 0, held=-1, eaten=0, back=False)
+        m.fighter(0, FOX, 21, 0, state=RUN, facing=-1)
+        self.assertLines(m.draws()[0], FOX, 31, 0, held=-1, eaten=10, back=False)
+
+    def test_starting_in_a_run_holds_them_there(self):
+        m = self.m
+        m.fighter(0, FOX, 10, 0, state=RUN)
+        self.assertLines(m.draws()[0], FOX, 10, 0, held=1, eaten=0, back=False)
+
+    def test_a_jump_out_of_a_dash_keeps_the_dash_s_start(self):
+        m = self.m
+        m.fighter(0, FOX, 0, 0, state=DASH_STATE)
+        m.draws()
+        m.fighter(0, FOX, 2, 0, state=DASH_STATE)
+        m.draws()
+        m.fighter(0, FOX, 5, 0, state=KNEEBEND)  # Jumpsquat slides on, eating.
+        self.assertLines(m.draws()[0], FOX, 0, 0, held=1, eaten=5)
+        # In the air they stay put on the floor under it, eaten no further.
+        m.fighter(0, FOX, 25, 30, air=True, state=JUMPF)
+        self.assertLines(m.draws()[0], FOX, 0, single(27.2), held=1, eaten=5)
+        self.assertEqual(m.held(0), (5, 1, 1, 0))
+        m.fighter(0, FOX, 35, 0, state=LANDING, interruptible=True)
+        self.assertLines(m.draws()[0], FOX, 0, 0, held=1, eaten=5)
+        # A dash the same way out of the landing is a new dash.
+        m.fighter(0, FOX, 36, 0, state=DASH_STATE)
+        self.assertLines(m.draws()[0], FOX, 36, 0)
+
+    def test_a_wavedash_out_of_a_run_keeps_the_back_half_hidden_until_it_s_actionable(self):
+        m = self.m
+        m.fighter(0, FOX, 0, 0, state=DASH_STATE)
+        m.draws()
+        m.fighter(0, FOX, 25, 0, state=RUN)
+        m.draws()
+        m.fighter(0, FOX, 26, 0, state=KNEEBEND)
+        m.draws()
+        m.fighter(0, FOX, 35, 0, state=LANDINGFALLSPECIAL)
+        self.assertLines(m.draws()[0], FOX, 0, 0, held=1, eaten=26, back=False)
+        m.fighter(0, FOX, 38, 0)
+        self.assertLines(m.draws()[0], FOX, 38, 0)
+
+    def test_other_ground_states_out_of_a_dash_are_whole_lines_at_its_feet(self):
+        m = self.m
+        for state in (ATTACKDASH, WAIT, 39):  # A dash attack, stopping, a crouch.
+            with self.subTest(state=state):
+                m.fighter(0, FOX, 0, 0, state=DASH_STATE)
+                m.draws()
+                m.fighter(0, FOX, 6, 0, state=state)
+                self.assertLines(m.draws()[0], FOX, 6, 0)
+        # Jumpsquat from standing isn't a dash's: at its feet.
+        m.fighter(0, FOX, 7, 0, state=KNEEBEND)
+        self.assertLines(m.draws()[0], FOX, 7, 0)
+
+    def test_a_savestate_load_mid_dash_starts_the_dash_over(self):
+        m = self.m
+        m.fighter(0, FOX, 0, 0, state=DASH_STATE)
+        m.draws()
+        m.fighter(0, FOX, 10, 0, state=DASH_STATE)
+        m.draws()
+        m.fn("TestSet", 1, 3)
+        self.assertLines(m.draws()[0], FOX, 10, 0)
 
 
 @unittest.skipUnless(ISO.exists(), "needs melee.iso at the repository root")

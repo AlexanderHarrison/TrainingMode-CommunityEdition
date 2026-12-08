@@ -155,6 +155,16 @@ void TestFighter(int ply, int kind, uint32_t x, uint32_t y, int state, int how) 
     ft->flags.dead = how >> 3 & 1;
     test_slot_type[ply] = how >> 4 & 1;
 }
+/* The rest of a port's current fighter: the way it faces, its state's frame,
+ * state_var1 (Landing's and LandingFallSpecial's allow_interrupt) and its
+ * normal landing lag. */
+void TestFighterMore(int ply, uint32_t facing, uint32_t frame, int var1, uint32_t landing_lag) {
+    FighterData *ft = &test_data[ply][test_which[ply]];
+    ft->facing_direction = test_float(facing);
+    ft->state.frame = test_float(frame);
+    ft->state_var.state_var1 = var1;
+    ft->attr.normal_landing_lag = test_float(landing_lag);
+}
 void TestNoUserdata(int ply) { test_fighters[ply][test_which[ply]].userdata = 0; }
 void TestStageGX(int pass) {
     test_begins = 0;
@@ -169,7 +179,16 @@ int TestSubRequests(void) { return test_sub_requests; }
 int TestSlotRequests(void) { return test_slot_requests; }
 uint32_t TestAnchor(int ply, int what) {
     ThreatAnchor *a = &threat_anchors[ply];
-    return what == 0 ? test_bits(a->x) : what == 1 ? test_bits(a->y) : a->live;
+    switch (what) {
+    case 0: return test_bits(a->x);
+    case 1: return test_bits(a->y);
+    case 2: return a->live;
+    case 3: return test_bits(a->eaten);
+    case 4: return (uint32_t)(int)a->dir;
+    case 5: return a->back;
+    case 6: return a->dashing;
+    }
+    return 0;
 }
 uint32_t TestRange(int kind, int line) { return test_bits(ThreatRanges[kind][line]); }
 uint32_t TestColor(int line) {
@@ -187,6 +206,19 @@ int TestInfo(int what) {
     case 6: return TM_FLAG_BLAST_ZONES;
     case 7: return live;
     case 8: return TM_FLAG_THREAT_LINES_YOU;
+    case 9: return THREAT_VERTICES;
+    case 10: return ASID_TURN;
+    case 11: return ASID_TURNRUN;
+    case 12: return ASID_DASH;
+    case 13: return ASID_RUN;
+    case 14: return ASID_RUNDIRECT;
+    case 15: return ASID_RUNBRAKE;
+    case 16: return ASID_KNEEBEND;
+    case 17: return ASID_LANDING;
+    case 18: return ASID_LANDINGFALLSPECIAL;
+    case 19: return ASID_LANDINGAIRN;
+    case 20: return ASID_LANDINGAIRLW;
+    case 21: return FTKIND_GAW;
     }
     return -1;
 }
