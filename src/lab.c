@@ -10,7 +10,7 @@ typedef char settings_overlay_capacity[(OVERLAY_COUNT <= TM_SETTINGS_OVERLAYS) ?
 typedef char settings_overlay_effects[(countof(LabValues_OverlayColours) == TM_SETTINGS_OVERLAY_CHOICES) ? 1 : -1];
 typedef char settings_osd_capacity[(countof(LabOSD_ID) == TM_SETTINGS_OSDS) ? 1 : -1];
 /* Rows appended after OSD Display, in order: Act OoAttack, Invincibility
- * Stoplight, Translucent Hitbox Trails, Threat Lines (Opponents) and (You). */
+ * Stoplight, Hitbox Trails See-Thru, Threat Lines (Opps) and (You). */
 typedef char lab_appended_osd_rows[(LABOSD_INVINCIBILITY_ENDING == LABOSD_ACT_OO_ATTACK + 1 &&
     LABOSD_TRAILS_TRANSLUCENT == LABOSD_INVINCIBILITY_ENDING + 1 &&
     LABOSD_THREAT_LINES == LABOSD_TRAILS_TRANSLUCENT + 1 &&

@@ -21,8 +21,8 @@ IDS = [0, 1, 3, 5, 8, 9, 10, 12, 13, 14, 16, 18, 19, 20, 21, 22, 24, 26, 28]
 EDITOR = [
     [0,1,20,19,5,8,30,255,3,16,27,18,28,255,255, 9,10,24,12,255,21,22,255,26,13,14,255,29,6],
     # The left column has the character overlays: Hitbox Trails Very Fast (2)
-    # and Instant (4), Translucent Hitbox Trails (39), the flashes, Invincibility
-    # Overlay (25) and Stoplight (36), and Threat Lines (Opponents) (41) and (You)
+    # and Instant (4), Hitbox Trails See-Thru (39), the flashes, Invincibility
+    # Overlay (25) and Stoplight (36), and Threat Lines (Opps) (41) and (You)
     # (42), then after a gap Infinite Shields (23). The right column, after the
     # column break, has the stage overlays (Blast Zones 35, Randall Overlay 31
     # and Randall Timer Minimap 38), then after gaps Don't Reset Timers (34) and
@@ -2176,7 +2176,7 @@ class TrailTests(unittest.TestCase):
 
 class GlobalTrailTests(unittest.TestCase):
     """The three global trail rows: Very Fast's and Instant's core bits, and
-    Translucent Hitbox Trails, TYEX word 80 bit 3, which draws whichever trail
+    Hitbox Trails See-Thru, TYEX word 80 bit 3, which draws whichever trail
     is on translucent."""
     extension = CARD + 0x1AE0
 
@@ -3234,7 +3234,7 @@ class OSDEditorTests(unittest.TestCase):
         m = self.m; open_editor(m, 1)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
         for row in (10, 12, 13, 14, 18, 20): self.assertEqual(m.call("TestEditorHidden", row), 1)
-        for row, label in ((2, "Translucent Hitbox Trails"), (7, "Invincibility Stoplight"), (9, "Threat Lines (You)"),
+        for row, label in ((2, "Hitbox Trails See-Thru"), (7, "Invincibility Stoplight"), (9, "Threat Lines (You)"),
                            (11, "Infinite Shields"), (15, "Blast Zone Overlay"), (16, "Randall Overlay"),
                            (17, "Randall Timer Minimap"), (19, "Don't Reset Timers")):
             self.assertEqual(self.label(m, row, len(label)), label)
@@ -3305,7 +3305,7 @@ class OSDEditorTests(unittest.TestCase):
         extension = 0x8045A6C0 + 0x1AE0
         flags = extension - 32 - 4  # Score slot 19, below the event name colors.
         # TM_FLAG_THREAT_LINES and _YOU: byte 0 bits 0 and 1, the rows under Invincibility Stoplight.
-        rows = ((41, 18, 0x01, "Threat Lines (Opponents)"), (42, 19, 0x02, "Threat Lines (You)"))
+        rows = ((41, 18, 0x01, "Threat Lines (Opps)"), (42, 19, 0x02, "Threat Lines (You)"))
         self.assertEqual([editor_row(id) for id, *_ in rows], [(1, editor_row(36)[1] + 1), (1, editor_row(36)[1] + 2)])
         for id, flag, bit, label in rows:
             with self.subTest(label=label):
@@ -3341,7 +3341,7 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual([editor_row(id) for id in TRAIL_ROWS], [(1, 0), (1, 1), (1, 2)])
         m = self.m
         open_editor(m, 1)
-        label = "Translucent Hitbox Trails"
+        label = "Hitbox Trails See-Thru"
         self.assertEqual(self.label(m, 2, len(label) + 1), label + "\0")
         self.assertEqual(self.choice(m, 2), "Off")
         self.assertEqual([m.call("TestEditorScale100", 2, axis) for axis in (0, 1)], [78, 100])
@@ -3356,7 +3356,7 @@ class OSDEditorTests(unittest.TestCase):
         m.call("Settings_Set", 11, VF, 1); m.call("Settings_Set", 11, INSTANT, 1)
         open_editor(m, 1)
         self.assertEqual(cached(), [1, 1, 0])
-        m.call("TestEditorInput", MENU_A, rows[2])  # Translucent Hitbox Trails.
+        m.call("TestEditorInput", MENU_A, rows[2])  # Hitbox Trails See-Thru.
         self.assertEqual(shown(), ["On", "On", "On"])
         # The trail rows keep their Booleans and checkboxes.
         self.assertEqual(cached()[:2], [1, 1])

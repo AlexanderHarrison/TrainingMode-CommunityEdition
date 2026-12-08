@@ -1139,13 +1139,13 @@ static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_TRAIL_VERY_FAST_NAME,
-        .desc = {"Enable Very Fast trails in every gameplay match.", "Translucent Hitbox Trails makes them see-through."},
+        .desc = {"Enable Very Fast trails in every gameplay match.", "Hitbox Trails See-Thru makes them translucent."},
         .OnChange = Lab_ChangeGlobalVeryFast,
     },
     {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_TRAIL_INSTANT_NAME,
-        .desc = {"Show only current-frame hitboxes in every match.", "Very Fast takes precedence when both are On.", "Translucent Hitbox Trails makes them see-through."},
+        .desc = {"Show only current-frame hitboxes in every match.", "Very Fast takes precedence when both are On.", "Hitbox Trails See-Thru makes them translucent."},
         .OnChange = Lab_ChangeGlobalInstant,
     },
     {
@@ -1212,7 +1212,7 @@ static EventOption LabOptions_OSDs[] = {
         .name = TM_GLOBAL_THREAT_LINES_YOU_NAME,
         .desc = {"Threat Range Lines for human players: you, not the CPUs.",
                  "Yellow dash, cyan short hop, magenta full hop, green drop.",
-                 "Threat Lines (Opponents) adds everyone else's while it's On."},
+                 "Threat Lines (Opps) adds everyone else's while it's On."},
         .OnChange = Lab_ChangeGlobalCue,
     },
 };

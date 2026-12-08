@@ -59,7 +59,7 @@ The original Training Mode settings bytes, repacked by Tyro (format 3). Code: [s
 | 7 | 0-3 / 4-7 | Lab frame advance button / frame decrement button |
 | 8 | 0-3 / 4-7 | Lab D-Pad Up / D-Pad Down |
 | 9 | 0-3 / 4-7 | Lab D-Pad Left / D-Pad Right |
-| 10 | 0-5 | Flags: Override All OSDs Off, Hitbox Trails Very Fast, Hitbox Trails Instant, Missed L-Cancel, Actionable Yellow>Green, Infinite Shields. `TYEX` word 80 bit 3 (Translucent Hitbox Trails, T11) draws Very Fast or Instant translucent |
+| 10 | 0-5 | Flags: Override All OSDs Off, Hitbox Trails Very Fast, Hitbox Trails Instant, Missed L-Cancel, Actionable Yellow>Green, Infinite Shields. `TYEX` word 80 bit 3 (Hitbox Trails See-Thru, T11) draws Very Fast or Instant translucent |
 | 10 | 6-7 | Format version (3) |
 | 11 | 8 | Lab CPU input display |
 | 12..29 | 18 × 8 | 18 character overlays: Player choice in the low nibble, CPU choice in the high nibble |
@@ -133,7 +133,7 @@ Score slot 19, Slide-Off Training's until T11, which never wrote it. A `TYEX` re
 
 | Byte | Bit | Setting |
 | --- | --- | --- |
-| 0 | 0 | Global: Threat Lines (Opponents) (`TM_FLAG_THREAT_LINES`, T11; named Threat Lines (All) until (You) came), Off as 0. Every fighter's but human players' dash, hops and platform drop as lines on the floors they reach ([docs/THREAT-RANGE-LINES.md](../docs/THREAT-RANGE-LINES.md)) |
+| 0 | 0 | Global: Threat Lines (Opps) (`TM_FLAG_THREAT_LINES`, T11; named Threat Lines (All) until (You) came), Off as 0. Every fighter's but human players' dash, hops and platform drop as lines on the floors they reach ([docs/THREAT-RANGE-LINES.md](../docs/THREAT-RANGE-LINES.md)) |
 | 0 | 1 | Global: Threat Lines (You) (`TM_FLAG_THREAT_LINES_YOU`, T11, no version bump), Off as 0. The same lines for human players' fighters; both On draws everyone's |
 | 0 | 2-7 | Free |
 | 1..3 | all | Free |
@@ -386,7 +386,7 @@ Every migration to version 23 zeroes this word, and rows are stored as their dis
 | Bits | Setting |
 | --- | --- |
 | 0-2 | Powershield Training: Falco Position (`TM_PS_POSITION`, T11, no version bump, appended to `TMPowershieldPreference`): 0 Right (default), 1 Far Right, 2 Center Right, 3 Center, 4 Center Left, 5 Right Plat, 6 Top Plat, 7 Left Plat, named as Direction Right places them, stored as itself; the menu lists the ground ones from Far Right. The platform ones are Falco Location's Platforms, which has no bits of its own. Every value is a choice. Grabs-ercise's CPU Percent until version 26, which every migration to 26 zeroes, so only a version 26 record owns them; older records read Right |
-| 3 | Translucent Hitbox Trails (`TM_FLAG_TRAILS_TRANSLUCENT`, T11, no version bump), 0 Off (default): draws whichever global trail is on, core byte 10 bit 1 (Very Fast) or 2 (Instant), translucent. Its own row, independent of those two, and kept while both are off. Earlier T11 builds wrote the same bit for their Translucent Very Fast and Instant rows, which kept their on/off in those core bits, so their saves read the same. CPU Percent's top bit until version 26, which every migration to 26 zeroes, so only a version 26 record owns it; older records read Off, and an older build reads the trails as opaque |
+| 3 | Hitbox Trails See-Thru (`TM_FLAG_TRAILS_TRANSLUCENT`, T11, no version bump), 0 Off (default): draws whichever global trail is on, core byte 10 bit 1 (Very Fast) or 2 (Instant), translucent. Its own row, independent of those two, and kept while both are off. Earlier T11 builds wrote the same bit for their Translucent Very Fast and Instant rows, which kept their on/off in those core bits, so their saves read the same. CPU Percent's top bit until version 26, which every migration to 26 zeroes, so only a version 26 record owns it; older records read Off, and an older build reads the trails as opaque |
 | 4-5 | Techchase: CPU Followup Action's high bits (T10, no version bump), above word 9 bit 14: 0 None (default), 1 Spotdodge, 2 Roll Away, 3 Roll In, 4 Shine, 5 Random. A stored 6 or 7 repairs to None. Older records read word 9's bit alone |
 | 6 | Global: Invincibility Stoplight (`TM_FLAG_INVINCIBILITY_ENDING`, T10, no version bump; Off is 0). Older records read Off |
 | 7-8 | Grabs-ercise: CPU Movement (T10, no version bump): 0 Random (default), 1 Still Only, 2 Moving Only. A stored 3 isn't a choice and reads as Random. Older records read Random |
@@ -457,11 +457,11 @@ These live in RAM only and reset when the game closes:
 - Passing Practice CPU Partner's Session Best and Previous counts for each Percent Mode, and what it has measured of the teammate's aerial and jumps. The event's `.dat` reloads with every match, which clears them.
 - Passing Practice Co-op's Session Best for each Percent Mode, its team kills and each player's passes and kills. Its `.dat` reloads with every match too.
 - Escape Samus Up-B's escape and SDI totals, and Escape ICs Grab's fastest escape at each percent (its Session Bests). Both events' `.dat`s reload with every match, which clears them.
-- Up-B Sweetspot's **Start**, **Knockback** and **Knockback Angle** (T11). They'd need 7 bits, more than the record's 3 spare ones (none since T11's Mash Out Release and translucent hitbox trails). Change Stage keeps them with the event's carry store, along with its success rate.
+- Up-B Sweetspot's **Start**, **Knockback** and **Knockback Angle** (T11). They'd need 7 bits, more than the record's 3 spare ones (none since T11's Mash Out Release and Hitbox Trails See-Thru). Change Stage keeps them with the event's carry store, along with its success rate.
 - All Training Lab menu options. Saving them was estimated at about 100 bytes, more than the 48 bytes of [free score slots](#free-score-slots) left (84 before the event name colors took 32 and the global flags word 4).
 
 ## Adding something new
 
-1. **A few bits:** use one of the free bits above, if the setting is small and fits next to related settings. Old records must already have 0 there, or the migration must clear it. None are left in the record since T11's translucent hitbox trails took word 80's bit 3, but a global On/Off setting can take one of the [global flags word's](#global-flags-word-0x1abc0x1abf) 31 free bits, with no version bump.
+1. **A few bits:** use one of the free bits above, if the setting is small and fits next to related settings. Old records must already have 0 there, or the migration must clear it. None are left in the record since T11's Hitbox Trails See-Thru took word 80's bit 3, but a global On/Off setting can take one of the [global flags word's](#global-flags-word-0x1abc0x1abf) 31 free bits, with no version bump.
 2. **Whole bytes:** the record fills the 92-byte region (`0x1AE0..0x1B3B`) since version 26, and the static assert in [src/settings_extension.h](../src/settings_extension.h) stops the build if it outgrows it; past `0x1B3B` is the game's own completion word. Versions 25 and 26 show how an append goes: bump `TM_EXTENSION_VERSION` and `TM_EXTENSION_SIZE`, add a `versionN()` check for the previous version (and to every "this version or later" list in `settings_extension.c`), and zero the new bytes in `TMExtension_Prepare` when migrating. Version 26 also moved a setting (CPU Percent) out of its old bits, which its migration converts and then zeroes. Version 27 claimed bytes outside the record without changing its layout: `full()` reads a version 26 record as the current one, and `TMExtension_Prepare` only changes its version byte and zeroes the claimed bytes. Version 28 did the same for slot 19, so `full()` reads versions 26 and 27 as the current one, and `owns_colors()` says which own the colors.
 3. **More bytes:** the 12 [free score slots](#free-score-slots) (48 bytes). Slots 16..18 are 12 bytes in a row just below the global flags word. Claiming one takes the four steps listed there, as versions 27 and 28 did. Past that, Tyro would need a separate save file, which hasn't been designed.

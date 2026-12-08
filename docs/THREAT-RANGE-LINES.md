@@ -2,7 +2,7 @@
 
 **Threat Range Lines** are two global settings on the Global Overlays & Gameplay page, the last character overlays in the left column, under Invincibility Stoplight:
 
-- **Threat Lines (Opponents)** draws them for every fighter that isn't a human player's: the CPUs you're practicing against. Seeing their ranges is for footsies.
+- **Threat Lines (Opps)** draws them for every fighter that isn't a human player's: the CPUs you're practicing against. Seeing their ranges is for footsies.
 - **Threat Lines (You)** draws them only for human players' fighters. Seeing only your own range shows how you want to approach.
 
 With both On, every fighter gets them. Lines for more than one fighter are hard to tell apart where they cross, which is why the settings split yours from everyone else's. Both are also in the Training Lab's Global Settings, at the end. They're Off by default and saved, and the Lab and the page change the same settings.
@@ -156,7 +156,7 @@ Searching every frame of both hops for the double jump is the costly part: in th
 
 ## Saved setting
 
-Threat Lines (Opponents) is `TM_FLAG_THREAT_LINES` (field 11, index 18), logical row 41 (`TM_GLOBAL_THREAT_LINES_ROW`), and Threat Lines (You) `TM_FLAG_THREAT_LINES_YOU` (index 19), logical row 42 (`TM_GLOBAL_THREAT_LINES_YOU_ROW`). Opponents was Threat Lines (All) until it was split from You, with the same bit. They're bits 0 and 1 of the **global flags word**, score slot 19 (`0x1ABC`), which `TYEX` version 28 claims the way version 27 claimed the event name colors: every migration to 28 and every new record zeroes it, and only a version 28 record owns it, so older records read Off. (You) took bit 1 with no version bump, since every record that owns the word has it zeroed. The other 30 bits are free. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#global-flags-word-0x1abc0x1abf).
+Threat Lines (Opps) is `TM_FLAG_THREAT_LINES` (field 11, index 18), logical row 41 (`TM_GLOBAL_THREAT_LINES_ROW`), and Threat Lines (You) `TM_FLAG_THREAT_LINES_YOU` (index 19), logical row 42 (`TM_GLOBAL_THREAT_LINES_YOU_ROW`). Opponents was Threat Lines (All) until it was split from You, with the same bit. They're bits 0 and 1 of the **global flags word**, score slot 19 (`0x1ABC`), which `TYEX` version 28 claims the way version 27 claimed the event name colors: every migration to 28 and every new record zeroes it, and only a version 28 record owns it, so older records read Off. (You) took bit 1 with no version bump, since every record that owns the word has it zeroed. The other 30 bits are free. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#global-flags-word-0x1abc0x1abf).
 
 ## Tests
 
@@ -183,5 +183,5 @@ Threat Lines (Opponents) is `TM_FLAG_THREAT_LINES` (field 11, index 18), logical
 - Peach's or Jigglypuff's ranges that start at the fighter (those can land behind).
 - The Ice Climbers (only Popo's), Zelda turning into Sheik, a KO and the revival platform, and a Training Lab savestate.
 - That turning each on in the Lab and on the Global Overlays & Gameplay page changes the same setting, and that they're saved.
-- Threat Lines (You) and (Opponents) in the Training Lab: yours alone, the CPU's alone, and both.
+- Threat Lines (You) and (Opps) in the Training Lab: yours alone, the CPU's alone, and both.
 - The Gecko codes in a Slippi match: You online only for you, Opponents only for the other player, All for both.

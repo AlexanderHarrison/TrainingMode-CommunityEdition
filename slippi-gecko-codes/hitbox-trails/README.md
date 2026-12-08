@@ -1,6 +1,6 @@
 # Hitbox Trails (Slippi Gecko codes)
 
-Standalone versions of Tyro Edition's **Hitbox Trails** for vanilla NTSC 1.02 Melee, including Slippi netplay and replays. There are four, one for each combination of Training Mode's global trail settings: Very Fast or Instant, with Translucent Hitbox Trails off or on. Each file name starts with the trail's speed, and ends in `-translucent` for the translucent one.
+Standalone versions of Tyro Edition's **Hitbox Trails** for vanilla NTSC 1.02 Melee, including Slippi netplay and replays. There are four, one for each combination of Training Mode's global trail settings: Very Fast or Instant, with Hitbox Trails See-Thru off or on. Each file name starts with the trail's speed, and ends in `-translucent` for the translucent one.
 
 - **Very Fast** ([hitbox-trails-very-fast.txt](hitbox-trails-very-fast.txt)): every hitbox is drawn while it's out, and each frame it leaves a faint copy behind that fades within a third of a second. You can see where a move swept and where it hit, not just the frame you happened to catch.
 - **Instant** ([hitbox-trails-instant.txt](hitbox-trails-instant.txt)): every hitbox is drawn while it's out, with no trail. Use it to see the hitboxes without the clutter.

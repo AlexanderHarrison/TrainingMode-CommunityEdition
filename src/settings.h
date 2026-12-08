@@ -69,7 +69,7 @@
 #define TM_GLOBAL_RANDALL_TIMER_NAME "Randall Timer Minimap"
 #define TM_GLOBAL_TRAIL_TRANSLUCENT_ROW 39 /* Editor-only logical row, under the two trail rows. 40 is free. */
 #define TM_GLOBAL_THREAT_LINES_ROW 41 /* Editor-only logical rows: every fighter's but human players', */
-#define TM_GLOBAL_THREAT_LINES_NAME "Threat Lines (Opponents)"
+#define TM_GLOBAL_THREAT_LINES_NAME "Threat Lines (Opps)"
 #define TM_GLOBAL_THREAT_LINES_YOU_ROW 42 /* and only human players'. */
 #define TM_GLOBAL_THREAT_LINES_YOU_NAME "Threat Lines (You)"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
@@ -85,7 +85,7 @@
 #define TM_GLOBAL_INFINITE_SHIELDS_NAME "Infinite Shields"
 #define TM_GLOBAL_TRAIL_VERY_FAST_NAME "Hitbox Trails Very Fast"
 #define TM_GLOBAL_TRAIL_INSTANT_NAME "Hitbox Trails Instant"
-#define TM_GLOBAL_TRAIL_TRANSLUCENT_NAME "Translucent Hitbox Trails"
+#define TM_GLOBAL_TRAIL_TRANSLUCENT_NAME "Hitbox Trails See-Thru"
 #define TM_GLOBAL_TRAIL_STATE_NAMES "Global: Off", "Global: Very Fast", "Global: Instant", "Global: Both On", \
     "Global: Translucent Very Fast", "Global: Translucent Instant", "Global: Translucent Both On"
 /* The TM_GLOBAL_TRAIL_STATE_NAMES entry for the three global trail flags.
@@ -124,12 +124,12 @@ enum TMSettingsFlag {
     TM_FLAG_INVINCIBILITY_ENDING, /* TYEX word 80 bit 6 (T10): Invincibility Stoplight, red then yellow. */
     TM_FLAG_DEBUG_CONSOLE_OFF, /* TYEX word 80 bit 9 (T10): L/R + Z never opens the development console. */
     TM_FLAG_RANDALL_TIMER, /* TYEX word 80 bit 20 (T10): Yoshi's Story's match timer maps Randall's loop. */
-    /* Translucent Hitbox Trails (T11), TYEX word 80 bit 3: draws whichever
+    /* Hitbox Trails See-Thru (T11), TYEX word 80 bit 3: draws whichever
      * global trail is on, Very Fast or Instant, translucent. Its own row, on
      * or off whatever the trail rows are. */
     TM_FLAG_TRAILS_TRANSLUCENT,
     /* Retired (T11): the Translucent Very Fast and Instant rows, which
-     * Translucent Hitbox Trails replaced. They read 0 and take no writes. */
+     * Hitbox Trails See-Thru replaced. They read 0 and take no writes. */
     TM_FLAG_RETIRED_TRANSLUCENT_VERY_FAST,
     TM_FLAG_RETIRED_TRANSLUCENT_INSTANT,
     /* Global flags word bit 0 (T11, TYEX version 28, score slot 19): each

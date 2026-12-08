@@ -36,7 +36,7 @@ HEADER = b'TYEX\x1C\x54\xA5\x5A'
 EVENT_COLOR, EVENT_COLOR_SLOT, EVENT_NAME_COLOR = 57, 58, 59
 COLORS, COLOR_SLOTS = 32, 64
 # The global flags word (T11, version 28): the 4 bytes below the colors, score
-# slot 19. Threat Lines (Opponents) (TM_FLAG_THREAT_LINES, a flag) is its byte 0 bit 0,
+# slot 19. Threat Lines (Opps) (TM_FLAG_THREAT_LINES, a flag) is its byte 0 bit 0,
 # and Threat Lines (You) (TM_FLAG_THREAT_LINES_YOU, T11, no version bump) bit 1.
 GLOBALS, THREAT_LINES, THREAT_LINES_YOU = 4, 18, 19
 # Bytes 52..63 appended by version 18: Edgeguard's three words at their defaults
@@ -260,7 +260,7 @@ STOPLIGHT = 12  # TM_FLAG_INVINCIBILITY_ENDING, a flag (field 11): word 80 bit 6
 DEBUG_OFF = 13  # TM_FLAG_DEBUG_CONSOLE_OFF, a flag (field 11): word 80 bit 9 (byte 81 bit 1), no version bump.
 RANDALL_TIMER = 14  # TM_FLAG_RANDALL_TIMER, a flag (field 11): word 80 bit 20 (byte 82 bit 4), no version bump.
 # TM_FLAG_TRAILS_TRANSLUCENT (T11), a flag: word 80 bit 3 (byte 80 bit 3), no version bump. Its
-# row, Translucent Hitbox Trails, is native row 39. The rows it replaced, Translucent Very Fast
+# row, Hitbox Trails See-Thru, is native row 39. The rows it replaced, Translucent Very Fast
 # and Instant, left retired flags that read 0 and take no writes.
 TRAILS_TRANSLUCENT, RETIRED_TRANSLUCENT = 15, (16, 17)
 
