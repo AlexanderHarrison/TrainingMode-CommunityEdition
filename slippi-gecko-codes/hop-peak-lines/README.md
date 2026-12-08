@@ -6,6 +6,8 @@ Over the main floor and each platform, a code draws two lines: **orange** where 
 
 They only draw: they read the stage's collision lines and which characters are playing, and never change game state, so they can't cause a desync. Your opponent doesn't need them.
 
+For every other character, the [Whole Cast Hop Peak Lines](../whole-cast-hop-peak-lines/README.md) code draws the same kind of lines at the top of your character at each hop's peak, as Grabs-ercise does. It draws Fox's and Falco's laser lines too, but only for your character, so you don't need these with it.
+
 ## Reading the lines
 
 | | Short hop: B on, from | Full hop: B on, from | Laser over the feet | **Orange (short hop)** | **Teal (full hop)** |
@@ -28,7 +30,7 @@ The heights are above the floor you jump from. "B on" is the airborne frame you 
 3. Keep Slippi's standard required codes enabled and restart the game.
 4. When a code changes, the version after its name goes up, like **v2**, so the same name and version is the same code. To update, add the new one and remove the old one: they hook the same place, so only one of them would run.
 
-On other stages they do nothing. The Fox code hooks `8016E740` and the Falco code `8016E930`, so both can be on at once, alongside every other code in this folder's parent: the [Up-B Overlays](../up-b-overlay/README.md), the [Double-Jump Height Indicators](../dj-height-indicator/README.md) (`8016E8E0` and `8016E8E8`), the [Randall Overlay](../randall-overlay/README.md) (`8016E8C8`), the [Randall Timer Minimap](../randall-timer-minimap/README.md) (`8016E750`), the [Blast Zone Overlay](../blast-zone-overlay/README.md) (`8016E8C0`), the [Double Jump Height](../double-jump-height/README.md) line (`80171AD8`), [Actionable Yellow-Green](../actionable/README.md), the invincibility codes, the [Air Dodge Ledge Lines](../airdodge-ledge-lines/README.md) (`80021A18`) and the [Threat Range Lines](../threat-range-lines/README.md) (`802F390C`).
+On other stages they do nothing. The Fox code hooks `8016E740` and the Falco code `8016E930`, so both can be on at once, alongside every other code in this folder's parent: the [Up-B Overlays](../up-b-overlay/README.md), the [Double-Jump Height Indicators](../dj-height-indicator/README.md) (`8016E8E0` and `8016E8E8`), the [Randall Overlay](../randall-overlay/README.md) (`8016E8C8`), the [Randall Timer Minimap](../randall-timer-minimap/README.md) (`8016E750`), the [Blast Zone Overlay](../blast-zone-overlay/README.md) (`8016E8C0`), the [Double Jump Height](../double-jump-height/README.md) line (`80171AD8`), [Actionable Yellow-Green](../actionable/README.md), the invincibility codes, the [Air Dodge Ledge Lines](../airdodge-ledge-lines/README.md) (`80021A18`), the [Threat Range Lines](../threat-range-lines/README.md) (`802F390C`) and the [Whole Cast Hop Peak Lines](../whole-cast-hop-peak-lines/README.md) (`80321900`).
 
 ## How it works
 

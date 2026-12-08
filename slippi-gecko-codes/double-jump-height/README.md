@@ -6,7 +6,7 @@ While you're in the air and can still jump, a **red line** runs from blast zone 
 
 It only draws: it reads the fighters and the blast zones, and never changes game state, so it can't cause a desync. Your opponent doesn't need it.
 
-This isn't the [Sweetspot Side-B Double-Jump Height Indicator](../dj-height-indicator/README.md), which marks where Fox and Falco should double jump from under each ledge to side-B onto it.
+This isn't the [Sweetspot Side-B Double-Jump Height Indicator](../dj-height-indicator/README.md), which marks where Fox and Falco should double jump from under each ledge to side-B onto it. For the submenu's other lines, how high a short hop and a full hop take you, see the [Whole Cast Hop Peak Lines](../whole-cast-hop-peak-lines/README.md).
 
 ## Reading the line
 

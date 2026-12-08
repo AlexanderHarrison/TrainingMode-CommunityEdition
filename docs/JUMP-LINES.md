@@ -74,9 +74,12 @@ The pose matters as much as the jump: a character's top over its feet changes th
 
 `JumpLines_Track` runs each frame after the fighters move (Target Practice's think, at priority 15; Grabs-ercise's own process at priority 15, since its think runs before the fighters). When a jump in the air comes, the frame after it was last ready, the line stays at the height it showed the frame before, the jump's own peak, through the rest of the jump, the fall, aerials and even helpless, until you land, grab the ledge or die. A jump in the air is JumpAerialF or B, or Kirby's and Jigglypuff's JumpAerialF1 to F5 (their states 341 to 345; Kirby's 346 to 350 are the same jumps, the decomp's JumpAerialF1Met to F5Met). Kirby and Jigglypuff still have a jump left after each but the last, so the line goes live again at the next jump's height, and only the last one holds. The jump coming back while held (the ledge gives it back) shows the line live again. Up-B spends the jump without being one, so the line just goes. Nothing is tracked while paused.
 
-## Slippi Gecko code
+## Slippi Gecko codes
 
-The [Double Jump Height Gecko code](../slippi-gecko-codes/double-jump-height/README.md) draws the double jump line in any match on vanilla Melee or Slippi, netplay included, for the whole cast, with the same heights, rules and red as the events. It draws for each human player, or online only for you, on any stage. It has no hop lines and no settings. A change to the double jump's rules or heights here needs the same change in the code (see its README); its test runs `src/jump_lines.h` beside it to check they agree.
+Two codes draw these lines in any match on vanilla Melee or Slippi, netplay included, for the whole cast. Each draws for each human player's character, or online only for yours, and neither has settings.
+
+- The [Whole Cast Hop Peak Lines Gecko code](../slippi-gecko-codes/whole-cast-hop-peak-lines/README.md) draws Hop Peak Lines with the same heights (`JumpTops`, and Fox's and Falco's lasers), floors and shades as the events, in the default Orange and Teal, on the six legal stages. Its platforms are fixed collision line IDs from the ISO rather than a search like `FindPlatform`'s, the same as the Fox and Falco Hop Peak Lines codes'. A change to the hop heights or the floor shades here needs the same change in the code: its test checks its table against `JumpTops` and its colors against `ShadedColor`.
+- The [Double Jump Height Gecko code](../slippi-gecko-codes/double-jump-height/README.md) draws the double jump line with the same heights, rules and red as the events, on any stage. A change to the double jump's rules or heights here needs the same change in the code (see its README); its test runs `src/jump_lines.h` beside it to check they agree.
 
 ## Tests
 
