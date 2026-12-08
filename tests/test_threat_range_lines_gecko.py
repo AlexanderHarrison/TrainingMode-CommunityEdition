@@ -372,9 +372,9 @@ class HookTests(unittest.TestCase):
 
 @unittest.skipUnless(ISO.exists(), "needs melee.iso at the repo root for the fighters' attributes")
 class DrawTests(unittest.TestCase):
-    def assertDrawn(self, batch, m, kind, x, y, line=None, held=0, eaten=0.0, speed=None):
+    def assertDrawn(self, batch, m, kind, x, y, line=None, held=0, eaten=0.0, speed=None, dash=None):
         """batch is a fighter's lines as tests/test_threat_lines.py's expected() has them."""
-        want = tl.expected(m.stage, kind, x, y, line, held, eaten, speed)
+        want = tl.expected(m.stage, kind, x, y, line, held, eaten, speed, dash)
         self.assertEqual(len(batch), len(want))
         for got, (wx, wy, line_kind) in zip(batch, want):
             self.assertEqual(got[2], rgba(line_kind))
@@ -588,12 +588,16 @@ class DrawTests(unittest.TestCase):
         m.fighter(0, FOX, -7.0, 0.0)
         self.assertDrawn(m.draw()[0], m, FOX, -7.0, 0.0)
 
-    def test_a_dash_eats_the_front_halves_and_a_run_follows_with_its_lines(self):
+    def test_a_dash_holds_its_line_and_its_hops_follow_and_a_run_follows_with_its_lines(self):
         m = started('all')
-        m.fighter(0, FOX, -60.0, 0.0, state=DASH)
+        m.fighter(0, FOX, -60.0, 0.0, state=DASH, speed=2.0)
         m.draw()
-        m.fighter(0, FOX, -52.0, 0.0, state=DASH)
-        self.assertDrawn(m.draw()[0], m, FOX, -60.0, 0.0, held=1, eaten=8.0)
+        m.fighter(0, FOX, -52.0, 0.0, state=DASH, speed=2.1)
+        batch = m.draw()[0]
+        self.assertDrawn(batch, m, FOX, -52.0, 0.0, held=1, eaten=8.0, speed=2.1, dash=-60.0)
+        self.assertEqual({v[2] for v in batch}, {rgba(tl.DASH), rgba(tl.SH), rgba(tl.FH), rgba(tl.WD)})
+        m.fighter(0, FOX, -40.0, 0.0, state=DASH, facing=-1.0, speed=-1.8)  # Back: a new dash.
+        self.assertDrawn(m.draw()[0], m, FOX, -40.0, 0.0, held=-1, speed=1.8, dash=-40.0)
         for x, speed in ((-30.0, 2.2), (-8.0, 2.2), (10.0, 1.5)):
             with self.subTest(x=x):
                 m.fighter(0, FOX, x, 0.0, state=RUN, speed=speed)
@@ -645,14 +649,16 @@ class SameAsTrainingModeTests(unittest.TestCase):
             ((0, FOX, -10.0, 30.0, True, DAMAGEHI1), (1, PEACH, 10.0, 30.0, True, DAMAGEHI1)),
             ((0, FOX, -10.0, 10.0, True, FALL), (1, PEACH, 10.0, 10.0, True, FALL)),
             ((0, FOX, -30.0, 0.0, False, WAIT), (1, PEACH, 30.0, 0.0, False, WAIT)),
-            ((0, FOX, -30.0, 0.0, False, DASH), (1, PEACH, 30.0, 0.0, False, DASH, left)),
-            ((0, FOX, -20.0, 0.0, False, DASH), (1, PEACH, 20.0, 0.0, False, DASH, left)),
+            ((0, FOX, -30.0, 0.0, False, DASH, {'speed': 2.0}),
+             (1, PEACH, 30.0, 0.0, False, DASH, {'facing': -1.0, 'speed': -1.3})),
+            ((0, FOX, -20.0, 0.0, False, DASH, {'speed': 2.2}),
+             (1, PEACH, 20.0, 0.0, False, DASH, {'facing': -1.0, 'speed': -1.5})),
             ((0, FOX, 0.0, 0.0, False, RUN, {'speed': 2.2}),
              (1, PEACH, 0.0, 0.0, False, RUN, {'facing': -1.0, 'speed': -1.3})),
             ((0, FOX, 30.0, 0.0, False, RUNBRAKE, {'speed': 1.1}),
              (1, PEACH, -50.0, 0.0, False, RUNBRAKE, {'facing': -1.0, 'speed': -0.6})),
             ((0, FOX, 31.0, 0.0, False, WAIT), (1, PEACH, -51.0, 0.0, False, WAIT, left)),
-            ((0, FOX, 31.0, 0.0, False, DASH), (1, PEACH, -51.0, 0.0, False, DASH)),
+            ((0, FOX, 31.0, 0.0, False, DASH, {'speed': -0.4}), (1, PEACH, -51.0, 0.0, False, DASH, {'speed': 1.2})),
             ((0, FOX, 33.0, 0.0, False, KNEEBEND), (1, PEACH, -48.0, 0.0, False, KNEEBEND)),
             ((0, FOX, 40.0, 0.0, False, LANDINGFALLSPECIAL), (1, PEACH, -40.0, 0.0, False, LANDINGFALLSPECIAL)),
             ((0, FOX, 44.0, 0.0, False, WAIT), (1, PEACH, -36.0, 0.0, False, WAIT)),

@@ -1,5 +1,6 @@
 """Threat Range Lines: each fighter's dash, hops and platform drop, on every floor they reach,
-and in a run its short hop, double jump and wavedash.
+in a run its short hop, double jump and wavedash, and in a dash its short hop, full hop and
+wavedash following it and its dash line held where the dash started.
 
 python tests/test_threat_lines.py -v
 Builds tests/threat_lines_probe.c, which includes the production
@@ -50,6 +51,7 @@ SPECIAL_DOUBLE_JUMPS = (KIRBY, NESS, PEACH, YOSHI, JIGGLYPUFF, MEWTWO)
 # wavedash forward and back; and the short hop's takeoff (where, how fast forward and back).
 RUN_SH, RUN_SH_FAST, RUN_SH_FLOAT, RUN_SH_APEX, RUN_DJ, RUN_DJ_BACK, RUN_DJ_TOP, RUN_WD, RUN_WD_BACK, \
     RUN_TAKEOFF_X, RUN_TAKEOFF_VX, RUN_TAKEOFF_BACK_VX = range(12)
+RUN_FULL = 12  # Added to any of them: the full hop's instead of the short hop's.
 # ASID_*: TestInfo gives the build's, which test_the_build_s_constants checks against these.
 WAIT, TURN, TURNRUN, DASH_STATE, RUN, RUNDIRECT, RUNBRAKE, KNEEBEND, JUMPF = 14, 18, 19, 20, 21, 22, 23, 24, 25
 FALL, LANDING, LANDINGFALLSPECIAL, ATTACKDASH, LANDINGAIRN, LANDINGAIRLW = 29, 42, 43, 50, 70, 74
@@ -181,7 +183,7 @@ class Mirror:
             floors.append(dict(x0=x0, y0=y0, x1=x1, y1=y1, h=h, chain=chain, lo=[0.0] * LINES,
                                hi=[0.0] * LINES))
         heights = [f["h"] for f in floors]
-        if anchor.get("run"):
+        if anchor.get("run") or anchor.get("dash"):
             return self.plan_run(row, attrs, anchor, floors, heights, mine)
         lands, apexes = zip(*(self.tr.fly(attrs, row, flight, heights, self.pass_vy) for flight in range(5)))
         ceiling = [0.0] * LINES
@@ -203,16 +205,22 @@ class Mirror:
         return dict(floors=floors, ceiling=ceiling)
 
     def plan_run(self, row, attrs, anchor, floors, heights, mine):
-        """ThreatLines_PlanRun."""
-        got = self.tr.run_reach(attrs, row, self.common or iso_data()[1], anchor["speed"], heights)
+        """ThreatLines_PlanRun: a run's lines, or a dash's."""
+        dash = anchor.get("dash", False)
+        got = self.tr.run_reach(attrs, row, self.common or iso_data()[1], anchor["speed"], heights, dash)
         ceiling = [0.0] * LINES
-        ceiling[SH], ceiling[DJ] = got["ceiling"]["sh"], got["ceiling"]["dj"]
+        ceiling[SH] = got["ceiling"]["sh"]
+        second = FH if dash else DJ
+        ceiling[second] = got["ceiling"]["fh" if dash else "dj"]
         for i, f in enumerate(floors):
-            for line, reach in ((SH, got["sh"][i]), (DJ, got["dj"][i])):
+            for line, reach in ((SH, got["sh"][i]), (second, got["fh" if dash else "dj"][i])):
                 if reach is not None:
                     f["lo"][line], f["hi"][line] = reach
-            if f["chain"] == mine and got["wd"] is not None:
-                f["lo"][WD], f["hi"][WD] = got["wd"]
+            if f["chain"] == mine:
+                if got["wd"] is not None:
+                    f["lo"][WD], f["hi"][WD] = got["wd"]
+                if dash:
+                    f["hi"][DASH] = row["dash"]
         return dict(floors=floors, ceiling=ceiling)
 
     @staticmethod
@@ -254,27 +262,31 @@ class Mirror:
         return out
 
     def emit(self, p, anchor):
-        """[(x, y, line)]: the lines, then their ticks."""
+        """[(x, y, line)]: the lines, the dash's over them, then their ticks."""
         out = []
-        x, held, eaten, run = anchor["x"], anchor["dir"], anchor["eaten"], anchor.get("run", False)
+        held, eaten, dash = anchor["dir"], anchor["eaten"], anchor.get("dash", False)
+        follow = anchor.get("run", False) or dash
         for ticks in (False, True):
-            for f in p["floors"]:
-                for m in sorted(range(LINES), key=lambda m: -f["hi"][m]):
-                    if not f["hi"][m] > f["lo"][m]:
-                        continue
-                    for side in (-1, 1):
-                        near, start = f["lo"][m], f["lo"][m] > 0
-                        if run:
-                            if side != held:
-                                continue
-                            start = True
-                        elif held and side == held and eaten > near:
-                            near, start = eaten, False
-                        if near >= f["hi"][m]:
+            for dash_pass in (False, True):
+                for f in p["floors"]:
+                    for m in sorted(range(LINES), key=lambda m: -f["hi"][m]):
+                        if (m == DASH) != dash_pass or not f["hi"][m] > f["lo"][m]:
                             continue
-                        hi = f["hi"][m]
-                        s, e = (single(x + near), single(x + hi)) if side > 0 else (single(x - hi), single(x - near))
-                        out += self.stretch(p, f, m, s, e, side, start, ticks)
+                        for side in (-1, 1):
+                            near, start = f["lo"][m], f["lo"][m] > 0
+                            x = anchor.get("dash_x", anchor["x"]) if dash_pass else anchor["x"]
+                            if dash_pass:
+                                if dash and side == held and eaten > near:
+                                    near, start = eaten, False
+                            elif follow:
+                                if side != held:
+                                    continue
+                                start = True
+                            if near >= f["hi"][m]:
+                                continue
+                            hi = f["hi"][m]
+                            s, e = (single(x + near), single(x + hi)) if side > 0 else (single(x - hi), single(x - near))
+                            out += self.stretch(p, f, m, s, e, side, start, ticks)
         return out
 
 
@@ -290,16 +302,18 @@ def ground_line(stage, x, y):
     return -1
 
 
-def expected(stage, kind, x, y, line=None, held=0, eaten=0.0, speed=None):
+def expected(stage, kind, x, y, line=None, held=0, eaten=0.0, speed=None, dash=None):
     """[(x, y, line)]: a fighter's lines from (x, y), stood on floor line line (the one under it by
-    default), held by a dash the way held went (1 right, -1 left) eaten that far, or with speed a
-    run's lines going the way held says that fast, as Mirror draws them."""
+    default), as Mirror draws them: whole, or with speed a run's lines going the way held says (1
+    right, -1 left) that fast, or with dash (where it started) a dash's going the way held says at
+    speed (0 by default; negative going back), its dash line eaten that far."""
     rows, common = iso_data()
     mirror = Mirror(stage, common["pass_vy"], common)
     if line is None:
         line = ground_line(stage, x, y)
-    anchor = dict(x=single(x), y=single(y), line=line, dir=held, eaten=single(eaten), run=speed is not None,
-                  speed=single(speed or 0.0))
+    anchor = dict(x=single(x), y=single(y), line=line, dir=held, eaten=single(eaten),
+                  run=speed is not None and dash is None, dash=dash is not None,
+                  dash_x=single(x if dash is None else dash), speed=single(speed or 0.0))
     return mirror.emit(mirror.plan(kind, rows[kind]["attrs"], anchor), anchor)
 
 
@@ -378,6 +392,10 @@ class Machine(NativeMachine):
     def speed(self, ply):
         return f32(self.fn("TestAnchor", ply, 8))
 
+    def dash(self, ply):
+        """(whether its lines are a dash's, where its dash line starts)."""
+        return self.fn("TestAnchor", ply, 9), f32(self.fn("TestAnchor", ply, 10))
+
     def line(self, ply):
         return signed(self.fn("TestAnchor", ply, 7))
 
@@ -439,11 +457,11 @@ class ThreatLineTests(unittest.TestCase):
     def setUp(self):
         self.m = Machine()
 
-    def assertDrawn(self, draw, kind, x, y, line=None, held=0, eaten=0.0, speed=None):
+    def assertDrawn(self, draw, kind, x, y, line=None, held=0, eaten=0.0, speed=None, dash=None):
         """draw is a fighter's lines as expected() has them."""
         shape, width, compare, update, vertices = draw
         self.assertEqual((shape, width, compare, update), (GX_LINES, 18, 0, 0))
-        want = expected(self.m.stage, kind, x, y, line, held, eaten, speed)
+        want = expected(self.m.stage, kind, x, y, line, held, eaten, speed, dash)
         self.assertEqual(len(vertices), len(want))
         for (gx, gy, gz, gc), (wx, wy, wm) in zip(vertices, want):
             self.assertAlmostEqual(gx, wx, places=3)
@@ -954,53 +972,155 @@ class ThreatLineTests(unittest.TestCase):
         m.fighter(0, FOX, 18, 0, state=LANDINGFALLSPECIAL, frame=3, cpu=True)
         self.assertDrawn(m.draws()[0], FOX, 15, 0)
 
-    def test_a_dash_holds_them_where_it_started_and_eats_the_front_halves(self):
+    def test_a_dash_holds_its_line_where_it_started_and_its_hops_and_wavedash_follow(self):
         m = self.m
+        m.lines(FLAT)
         dash = single(header_table()[FOX][1][0])
-        sh = self.reach(FOX, "sh", 0)
+        initial = m.rows[FOX]["attrs"]["dash_initial_velocity"]
         m.fighter(0, FOX, 0, 0, cpu=True)
         m.draws()
-        m.fighter(0, FOX, 0, 0, state=DASH_STATE, cpu=True)
-        self.assertDrawn(m.draws()[0], FOX, 0, 0)
-        self.assertEqual(m.held(0), (0, 1, 0, 1))
-        m.fighter(0, FOX, 8, 0, state=DASH_STATE, cpu=True)
-        draw = m.draws()[0]
-        self.assertDrawn(draw, FOX, 0, 0, line=0, held=1, eaten=8)
-        self.assertEqual(m.held(0), (8, 1, 0, 1))
-        # The dash line: its back half whole, its front from Fox to its end; ticks at the far ends.
-        self.assertEqual(sorted(segments(draw, DASH)), [((single(-dash), 0), (0, 0)), ((8, 0), (dash, 0))])
-        # Past a hop's shortest landing its front half starts at Fox, with no start tick.
-        m.fighter(0, FOX, 30, 0, state=DASH_STATE, cpu=True)
-        draw = m.draws()[0]
-        self.assertDrawn(draw, FOX, 0, 0, line=0, held=1, eaten=30)
-        self.assertGreater(30, sh[0])
-        self.assertIn(((30, 0), (single(sh[1]), 0)), segments(draw, SH))
-        self.assertNotIn(((single(sh[0]), 0), (single(sh[0]), -1.5)), segments(draw, SH, ticks=True))
-        self.assertIn(((single(-sh[0]), 0), (single(-sh[0]), -1.5)), segments(draw, SH, ticks=True))
-        self.assertEqual([s for s in segments(draw, DASH) if s[0][0] >= 0], [])  # The dash's front is gone.
+        m.fighter(0, FOX, 0, 0, state=DASH_STATE, speed=initial, cpu=True)
+        self.assertDrawn(m.draws()[0], FOX, 0, 0, held=1, speed=initial, dash=0)
+        self.assertEqual((m.held(0), m.dash(0)), ((0, 1, 0, 1), (1, 0)))
+        for x, v in ((8, 2.1), (30, 2.2)):
+            with self.subTest(x=x):
+                m.fighter(0, FOX, x, 0, state=DASH_STATE, speed=v, cpu=True)
+                draw = m.draws()[0]
+                self.assertDrawn(draw, FOX, x, 0, held=1, eaten=x, speed=v, dash=0)
+                self.assertEqual((m.anchor(0), m.held(0), m.dash(0), m.speed(0)),
+                                 ((x, 0, 1), (x, 1, 0, 1), (1, 0), single(v)))
+                # The dash line: its back half whole from where the dash started, its front from
+                # Fox to its end, and gone once Fox is past it.
+                front = [((x, 0), (dash, 0))] if x < dash else []
+                self.assertEqual(sorted(segments(draw, DASH)), [((single(-dash), 0), (0, 0))] + front)
+                # The hops and the wavedash out of the dash now, ahead of Fox: each one piece from
+                # its back end to its front, with both ticks, wherever the dash has got to.
+                floors, ceiling = m.plan()
+                lo, hi = floors[0][2], floors[0][3]
+                for line in (SH, FH, WD):
+                    s, e = single(x + lo[line]), single(x + hi[line])
+                    self.assertEqual(segments(draw, line), [((s, 0), (e, 0))])
+                    self.assertEqual(sorted(segments(draw, line, ticks=True)), [((s, 0), (s, -1.5)), ((e, 0), (e, 3))])
+                self.assertEqual((hi[DJ], hi[DROP], ceiling[DJ]), (0, 0, 0))  # (Its magenta is the full hop.)
+                self.assertGreater(ceiling[FH], ceiling[SH])
+                self.assertGreater(hi[FH], hi[SH])
+                self.assertGreater(hi[SH], hi[WD])
 
-    def test_a_dash_left_eats_the_left_halves(self):
+    def test_a_dash_s_line_is_drawn_over_its_other_lines(self):
         m = self.m
-        m.fighter(0, FOX, 10, 0, state=DASH_STATE, facing=-1, cpu=True)
+        m.lines(FLAT)
+        m.fighter(0, FOX, 0, 0, state=DASH_STATE, cpu=True)
         m.draws()
-        m.fighter(0, FOX, 4, 0, state=DASH_STATE, facing=-1, cpu=True)
-        self.assertDrawn(m.draws()[0], FOX, 10, 0, held=-1, eaten=6)
-        self.assertEqual(m.held(0), (6, -1, 0, 1))
+        m.fighter(0, FOX, 6, 0, state=DASH_STATE, speed=2.1, cpu=True)
+        vertices = m.draws()[0][4]
+        pairs = [(vertices[i], vertices[i + 1]) for i in range(0, len(vertices), 2)]
+        lines = [a[3] for a, b in pairs if a[1] == b[1]]  # On the flat floor: the lines, not the ticks.
+        first = lines.index(color(DASH))
+        self.assertGreater(first, 0)
+        self.assertEqual(set(lines[first:]), {color(DASH)})
+        # Then every tick.
+        self.assertEqual(len(lines), pairs.index(next(p for p in pairs if p[0][1] != p[1][1])))
+
+    def test_a_dash_left_draws_to_the_left_and_eats_its_left_half(self):
+        m = self.m
+        m.lines(FLAT)
+        dash = single(header_table()[FOX][1][0])
+        m.fighter(0, FOX, 10, 0, state=DASH_STATE, facing=-1, speed=-2.0, cpu=True)
+        m.draws()
+        m.fighter(0, FOX, 4, 0, state=DASH_STATE, facing=-1, speed=-2.2, cpu=True)
+        draw = m.draws()[0]
+        self.assertDrawn(draw, FOX, 4, 0, held=-1, eaten=6, speed=2.2, dash=10)
+        self.assertEqual((m.held(0), m.speed(0)), ((6, -1, 0, 1), single(2.2)))
+        floors, _ = m.plan()
+        for line in (SH, FH, WD):
+            lo, hi = floors[0][2][line], floors[0][3][line]
+            self.assertEqual(segments(draw, line), [((single(4 - hi), 0), (single(4 - lo), 0))])
+        self.assertEqual(sorted(segments(draw, DASH)), [((single(10 - dash), 0), (4, 0)),
+                                                        ((10, 0), (single(10 + dash), 0))])
 
     def test_a_dash_back_is_a_new_dash(self):
         m = self.m
         m.fighter(0, FOX, 0, 0, state=DASH_STATE, cpu=True)
         m.draws()
-        m.fighter(0, FOX, 10, 0, state=DASH_STATE, cpu=True)
+        m.fighter(0, FOX, 10, 0, state=DASH_STATE, speed=2.0, cpu=True)
         m.draws()
-        m.fighter(0, FOX, 10, 0, state=DASH_STATE, facing=-1, cpu=True)
-        self.assertDrawn(m.draws()[0], FOX, 10, 0)
-        m.fighter(0, FOX, 6, 0, state=DASH_STATE, facing=-1, cpu=True)
-        self.assertDrawn(m.draws()[0], FOX, 10, 0, held=-1, eaten=4)
+        m.fighter(0, FOX, 10, 0, state=DASH_STATE, facing=-1, speed=1.0, cpu=True)
+        self.assertDrawn(m.draws()[0], FOX, 10, 0, held=-1, speed=-1.0, dash=10)
+        self.assertEqual(m.speed(0), -1.0)  # Still sliding the old way.
+        m.fighter(0, FOX, 6, 0, state=DASH_STATE, facing=-1, speed=-2.0, cpu=True)
+        self.assertDrawn(m.draws()[0], FOX, 6, 0, held=-1, eaten=4, speed=2.0, dash=10)
         m.fighter(0, FOX, 5, 0, state=TURN, cpu=True)
         self.assertDrawn(m.draws()[0], FOX, 5, 0)
         m.fighter(0, FOX, 5, 0, state=DASH_STATE, cpu=True)
-        self.assertDrawn(m.draws()[0], FOX, 5, 0)
+        self.assertDrawn(m.draws()[0], FOX, 5, 0, held=1, dash=5)
+
+    def test_a_jump_out_of_a_dash_keeps_its_lines_where_it_pressed_jump(self):
+        m = self.m
+        m.fighter(0, FOX, 0, 0, state=DASH_STATE, speed=2.0, cpu=True)
+        m.draws()
+        m.fighter(0, FOX, 2, 0, state=DASH_STATE, speed=2.1, cpu=True)
+        m.draws()
+        m.fighter(0, FOX, 5, 0, state=KNEEBEND, speed=1.9, cpu=True)
+        self.assertDrawn(m.draws()[0], FOX, 2, 0, held=1, eaten=5, speed=2.1, dash=0)
+        m.fighter(0, FOX, 25, 30, air=True, state=JUMPF, cpu=True)
+        self.assertDrawn(m.draws()[0], FOX, 2, 0, held=1, eaten=5, speed=2.1, dash=0)
+        self.assertEqual(m.held(0), (5, 1, 0, 0))
+        m.fighter(0, FOX, 35, 27.2, state=LANDING, interruptible=True, cpu=True)
+        self.assertDrawn(m.draws()[0], FOX, 2, 0, held=1, eaten=5, speed=2.1, dash=0)
+        m.fighter(0, FOX, 36, 27.2, state=DASH_STATE, cpu=True)  # A new dash, on the platform.
+        self.assertDrawn(m.draws()[0], FOX, 36, 27.2, held=1, dash=36)
+        m.fighter(0, FOX, 40, 27.2, cpu=True)  # Stopped: whole standing lines again.
+        self.assertDrawn(m.draws()[0], FOX, 40, 27.2)
+        self.assertEqual((m.held(0), m.dash(0)), ((0, 0, 0, 0), (0, 40)))
+
+    def test_the_dash_plan_is_the_mirror_s_for_every_character(self):
+        m = self.m
+        mirror = Mirror(STAGE, m.pass_vy, m.common)
+        serial = 0
+        for kind in range(27):
+            top = m.rows[kind]["attrs"]["dash_max_velocity"]
+            # Forward at the dash's top speed, left, and still sliding back at its start.
+            for x, y, v, facing in ((-10, 0, top, 1), (-40, 27.2, -0.8 * top, -1), (5, TOP, -0.4, 1)):
+                with self.subTest(kind=kind, x=x, y=y):
+                    serial += 1
+                    m.fn("TestSet", 1, serial)  # A new dash each time.
+                    m.fighter(0, kind, x, y, state=DASH_STATE, speed=v, facing=facing)
+                    draws = m.draws()
+                    speed = single(facing * single(v))
+                    anchor = dict(x=single(x), y=single(y), line=m.ground(x, y), dir=facing, eaten=0.0, dash=True,
+                                  dash_x=single(x), speed=speed)
+                    want = mirror.plan(kind, m.rows[kind]["attrs"], anchor)
+                    floors, ceiling = m.plan()
+                    self.assertEqual(ceiling, want["ceiling"])
+                    self.assertEqual(len(floors), len(want["floors"]))
+                    for got, f in zip(floors, want["floors"]):
+                        self.assertEqual(got[:4], (f["h"], f["chain"], f["lo"], f["hi"]))
+                    self.assertEqual(len(draws), 1)
+                    self.assertDrawn(draws[0], kind, x, y, held=facing, speed=speed, dash=x)
+
+    def test_a_dash_s_hops_land_within_a_frame_of_the_full_model_on_every_dash_frame(self):
+        """The lines on each dash frame are a jump pressed on the next: the script's full
+        per-frame model of that jump (the dash, jumpsquat and the hop with the ECB posed every
+        frame, holding forward) lands within one frame's drift of each hop line's front end."""
+        import threat_ranges as tr
+        m = self.m
+        table = Mirror(STAGE, m.pass_vy).table
+        with open(ISO, "rb") as iso:
+            import fighter_move_data as fmd
+            co = fmd.archive(fmd.read_file(iso, "PlCo.dat"))
+            for kind, prefix in enumerate(tr.jt.CAST):
+                if prefix is None:
+                    continue
+                ft = tr.Fighter(iso, prefix, kind, co)
+                frames = tr.dash_frames(ft)
+                xs, vs = tr.dash(ft, m.common, frames)
+                for n in range(2, frames + 2):
+                    for full in (False, True):
+                        with self.subTest(kind=kind, frame=n, full=full):
+                            (reach,), _ = tr.hop_reach(ft.a, table[kind], m.common, vs[n - 1], [0.0], full)
+                            x, vx = tr.takeoff(ft, m.common, n)
+                            land = tr.jump(ft, m.common, x, vx, full, 1)[0]
+                            self.assertLessEqual(abs(xs[n - 1] + reach[1] - land), 1.5)
 
     # A run's lines.
 
@@ -1147,21 +1267,25 @@ class ThreatLineTests(unittest.TestCase):
         for kind in range(27):
             m.fighter(0, kind, 0, 0)
             a, row, c = m.rows[kind]["attrs"], table[kind], m.common
-            for v in (a["dash_max_velocity"], a["walk_max_vel"], 0.3, 0.0):
+            # A dash's speed can be negative: still sliding back as it starts.
+            for v in (a["dash_max_velocity"], a["walk_max_vel"], 0.3, 0.0, -0.6):
                 v = single(v)
                 with self.subTest(kind=kind, v=v):
-                    for stick, fast, what in ((1.0, False, RUN_SH), (-1.0, True, RUN_SH_FAST),
-                                              (-1.0, False, RUN_SH_FLOAT)):
-                        l = tr.run_launch(a, row, c, v, stick, False, fast)
+                    for full, stick, fast, what in ((full, *flight) for full in (False, True) for flight in
+                                                    ((1.0, False, RUN_SH), (-1.0, True, RUN_SH_FAST),
+                                                     (-1.0, False, RUN_SH_FLOAT))):
+                        l = tr.run_launch(a, row, c, v, stick, full, fast)
+                        hop = RUN_FULL if full else 0
                         if what == RUN_SH:
-                            self.assertEqual((m.run(0, RUN_TAKEOFF_X, v), m.run(0, RUN_TAKEOFF_VX, v)), (l["x"], l["vx"]))
+                            self.assertEqual((m.run(0, hop + RUN_TAKEOFF_X, v), m.run(0, hop + RUN_TAKEOFF_VX, v)),
+                                             (l["x"], l["vx"]))
                         if what == RUN_SH_FAST:
-                            self.assertEqual(m.run(0, RUN_TAKEOFF_BACK_VX, v), l["vx"])
+                            self.assertEqual(m.run(0, hop + RUN_TAKEOFF_BACK_VX, v), l["vx"])
                         for h in (0.0, 27.2, -27.2, -TOP, 3.5):
                             land, apex = tr.fly_launch(a, row, l, [single(h)])
-                            self.assertEqual(m.run(0, what, v, h), land[0])
+                            self.assertEqual(m.run(0, hop + what, v, h), land[0])
                             if what == RUN_SH:
-                                self.assertEqual(m.run(0, RUN_SH_APEX, v, h), apex)
+                                self.assertEqual(m.run(0, hop + RUN_SH_APEX, v, h), apex)
                     self.assertEqual((m.run(0, RUN_WD, v), m.run(0, RUN_WD_BACK, v)),
                                      (tr.wavedash(a, c, v, 1.0), tr.wavedash(a, c, v, -1.0)))
                     if row["dj_frames"] == 0:
@@ -1203,22 +1327,6 @@ class ThreatLineTests(unittest.TestCase):
         m.fifo = []
         m.call(m.symbols["TestStageGX"], 2, count=1500000)
         self.assertEqual(m.fn("TestBegins"), 6)
-
-    def test_a_jump_out_of_a_dash_keeps_the_dash_s_start(self):
-        m = self.m
-        m.fighter(0, FOX, 0, 0, state=DASH_STATE, cpu=True)
-        m.draws()
-        m.fighter(0, FOX, 2, 0, state=DASH_STATE, cpu=True)
-        m.draws()
-        m.fighter(0, FOX, 5, 0, state=KNEEBEND, cpu=True)
-        self.assertDrawn(m.draws()[0], FOX, 0, 0, line=0, held=1, eaten=5)
-        m.fighter(0, FOX, 25, 30, air=True, state=JUMPF, cpu=True)
-        self.assertDrawn(m.draws()[0], FOX, 0, 0, line=0, held=1, eaten=5)
-        self.assertEqual(m.held(0), (5, 1, 0, 0))
-        m.fighter(0, FOX, 35, 27.2, state=LANDING, interruptible=True, cpu=True)
-        self.assertDrawn(m.draws()[0], FOX, 0, 0, line=0, held=1, eaten=5)
-        m.fighter(0, FOX, 36, 27.2, state=DASH_STATE, cpu=True)  # A new dash, on the platform.
-        self.assertDrawn(m.draws()[0], FOX, 36, 27.2)
 
 
 if __name__ == "__main__":

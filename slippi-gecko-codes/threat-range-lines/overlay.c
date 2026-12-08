@@ -102,7 +102,7 @@ static void draw(GOBJ *gobj, int pass) {
         if (!ThreatLines_Track(a, fighter, 0)) continue;
         ThreatLines_Plan(a, fighter->userdata, &plan);
         int count = ThreatLines_Emit(a, &plan, 0);
-        if (!count) continue; /* Nothing on any floor, like a run past every line's front half. */
+        if (!count) continue; /* Nothing on any floor, like on a stage with none in reach. */
         begin(count);
         ThreatLines_Emit(a, &plan, vertex);
     }

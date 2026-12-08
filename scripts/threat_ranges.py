@@ -527,22 +527,33 @@ def wavedash(a, c, v, stick):
     return r(x + dx)
 
 
-def run_reach(a, row, c, v, heights):
-    """The run lines' ranges out of a run at speed v, as the header plans them: {'sh': [(lo, hi)
-    or None per height], 'dj': [...] (None with no double jump line: the table's dj_frames is 0
-    for a special double jump), 'wd': (lo, hi) on the
-    floor it's on, 'ceiling': {'sh': apex, 'dj': apex}}. The short hop's back end is the farther
-    back of fast falling the first frame it can and never: a run's momentum can carry it forward
-    a while, so floating isn't always farther back."""
-    far, sh_apex = fly_launch(a, row, run_launch(a, row, c, v, 1.0, False, False), heights)
-    near_fast, _ = fly_launch(a, row, run_launch(a, row, c, v, -1.0, False, True), heights)
-    near_float, _ = fly_launch(a, row, run_launch(a, row, c, v, -1.0, False, False), heights)
-    out = {'sh': [], 'dj': [None] * len(heights), 'ceiling': {'sh': sh_apex, 'dj': 0.0}}
+def hop_reach(a, row, c, v, heights, full):
+    """ThreatLines_PlanHop: a short or full hop's range out of a run or dash at speed v on each
+    height, [(lo, hi) or None per height], and its apex. The back end is the farther back of
+    fast falling the first frame it can and never: the momentum can carry it forward a while, so
+    floating isn't always farther back."""
+    far, apex = fly_launch(a, row, run_launch(a, row, c, v, 1.0, full, False), heights)
+    near_fast, _ = fly_launch(a, row, run_launch(a, row, c, v, -1.0, full, True), heights)
+    near_float, _ = fly_launch(a, row, run_launch(a, row, c, v, -1.0, full, False), heights)
+    out = []
     for hi, lo_fast, lo_float in zip(far, near_fast, near_float):
         lows = [lo for lo in (lo_fast, lo_float) if lo is not None]
         lo = min(lows) if lows else hi
-        out['sh'].append((lo, hi) if hi is not None and hi > lo else None)
-    if row['dj_frames'] > 0:
+        out.append((lo, hi) if hi is not None and hi > lo else None)
+    return out, apex
+
+
+def run_reach(a, row, c, v, heights, dash=False):
+    """The run lines' ranges out of a run at speed v, as the header plans them: {'sh': [(lo, hi)
+    or None per height], 'dj': [...] (None with no double jump line: the table's dj_frames is 0
+    for a special double jump), 'wd': (lo, hi) on the floor it's on, 'ceiling': {'sh': apex,
+    'dj': apex}}. With dash, a dash's at speed v: the full hop ('fh', and its ceiling) in the
+    double jump's place."""
+    sh, sh_apex = hop_reach(a, row, c, v, heights, False)
+    out = {'sh': sh, 'dj': [None] * len(heights), 'ceiling': {'sh': sh_apex, 'dj': 0.0}}
+    if dash:
+        out['fh'], out['ceiling']['fh'] = hop_reach(a, row, c, v, heights, True)
+    elif row['dj_frames'] > 0:
         dj_far, dj_apex = double_jump(a, row, c, v, False, heights)
         dj_near, _ = double_jump(a, row, c, v, True, heights)
         out['ceiling']['dj'] = dj_apex

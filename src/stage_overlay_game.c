@@ -418,7 +418,7 @@ static void ThreatLines_Draw(bool you, bool opponents) {
         if (!ThreatLines_Track(a, fighter, serial)) continue;
         ThreatLines_Plan(a, fighter->userdata, &threat_plan);
         int count = ThreatLines_Emit(a, &threat_plan, 0);
-        if (!count) continue; /* Nothing on any floor, like a run past every line's front half. */
+        if (!count) continue; /* Nothing on any floor, like on a stage with none in reach. */
         begin(count, GX_LINES, THREAT_LINE_WIDTH);
         ThreatLines_Emit(a, &threat_plan, threat_vertex);
     }

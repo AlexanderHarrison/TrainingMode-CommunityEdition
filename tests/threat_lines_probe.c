@@ -234,6 +234,8 @@ uint32_t TestAnchor(int ply, int what) {
     case 6: return a->dashing;
     case 7: return (uint32_t)a->line;
     case 8: return test_bits(a->speed);
+    case 9: return a->dash;
+    case 10: return test_bits(a->dash_x);
     }
     return 0;
 }
@@ -252,25 +254,28 @@ uint32_t TestPlan(int i, int what, int n) {
     }
     return test_bits(threat_plan.ceiling[n]);
 }
-/* A port's current fighter's run flights out of a run at speed, to one height
- * h: 0, the short hop forward's landing; 1, back fast falling; 2, back
+/* A port's current fighter's run flights out of a run or dash at speed, to one
+ * height h: 0, the short hop forward's landing; 1, back fast falling; 2, back
  * floating; 3, its apex; 4, the double jump forward's landing; 5, back's; 6,
  * its highest; 7, the wavedash forward; 8, back; 9, where the short hop forward
- * leaves the ground; 10, how fast; 11, back's speed. */
+ * leaves the ground; 10, how fast; 11, back's speed; 12 to 15, the full hop's
+ * as 0 to 3. */
 uint32_t TestRun(int ply, int what, uint32_t speed, uint32_t h) {
     const FighterData *ft = &test_data[ply][test_which[ply]];
     const ThreatChar *c = &ThreatChars[ft->kind];
     float v = test_float(speed), height = test_float(h), land = THREAT_NONE, apex = 0;
+    bool full = what >= 12;
+    if (full) what -= 12;
     ThreatLaunch l;
     switch (what) {
     case 0: case 3: case 9: case 10:
-        ThreatLines_RunLaunch(&l, ft, c, v, 1, false, false);
+        ThreatLines_RunLaunch(&l, ft, c, v, 1, full, false);
         if (what == 9) return test_bits(l.x);
         if (what == 10) return test_bits(l.vx);
         apex = ThreatLines_FlyLaunch(ft, c, &l, &height, 1, &land);
         return test_bits(what == 3 ? apex : land);
     case 1: case 2: case 11:
-        ThreatLines_RunLaunch(&l, ft, c, v, -1, false, what == 1);
+        ThreatLines_RunLaunch(&l, ft, c, v, -1, full, what == 1);
         if (what == 11) return test_bits(l.vx);
         ThreatLines_FlyLaunch(ft, c, &l, &height, 1, &land);
         return test_bits(land);
