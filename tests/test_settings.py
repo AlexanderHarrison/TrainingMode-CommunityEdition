@@ -3959,6 +3959,25 @@ class EscapeICSaveTests(EventMenuSaveTests, unittest.TestCase):
         m.call('DAT_EventInit', 0)
         self.assertEqual(struct.unpack('>2h', m.cpu.mem_read(flash+6, 4)), (0, 0))
 
+    def test_escape_di_saves_in_the_global_flags_word(self):
+        m = self.m
+        ESCAPE_IC_DI = 20  # TM_FLAG_ESCAPE_IC_DI, field 11's index: the global flags word's byte 0 bit 2.
+        flags = self.extension - 32 - 4  # Below the event name colors.
+        m.call('DAT_EventInit', 0)
+        di = self.rows[0] + 132  # Row 3, after Actionable Flash.
+        self.assertEqual(self.text(self.word(di+12)), 'Escape DI')
+        self.assertEqual(struct.unpack('>2h', m.cpu.mem_read(di+6, 4)), (0, 0))  # Off by default.
+        m.call('Settings_Set', 11, 12, 0)  # Makes the extension record.
+        core, record = m.record(), bytes(m.cpu.mem_read(self.extension, 92))
+        m.cpu.mem_write(di+6, struct.pack('>2h', 1, 0))
+        m.symbols['DAT_Change'] = self.word(di+36)
+        m.call('DAT_Change', 0, 1)
+        self.assertEqual((m.call('Settings_Get', 11, ESCAPE_IC_DI), m.cpu.mem_read(flags, 1)[0]), (1, 0x04))
+        self.assertEqual((m.record(), bytes(m.cpu.mem_read(self.extension, 92))), (core, record))  # Neither record.
+        m.cpu.mem_write(di+6, struct.pack('>2h', 0, 0))
+        m.call('DAT_EventInit', 0)
+        self.assertEqual(struct.unpack('>2h', m.cpu.mem_read(di+6, 4)), (1, 1))
+
 
 class UpBSweetspotSaveTests(EventMenuSaveTests, unittest.TestCase):
     dat_path = ROOT / 'build/upbsweetspot-test.dat'

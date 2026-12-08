@@ -5,7 +5,9 @@
  * handoffs: CatchWait's IASA (A pummels, a fresh stick push throws), the
  * throws (ThrowLw and ThrowB at 100 / your weight frames a frame, released on
  * script frames 36 and 17), a pummel's hit, hitlag and flinch, and a regrab
- * that connects when a grab is out within a few frames of your release. */
+ * that connects when a grab is out within a few frames of your release. Nana's
+ * copy flag starts set, as her AI leaves it when the match begins, and the
+ * savestate load leaves the CPU block alone, as the game's does. */
 #include "../src/escapeic.c"
 #include "../src/action_cues.c"
 #include <stdarg.h>
@@ -16,7 +18,9 @@ static GOBJ event, fighters[BODIES];
 static FighterData ft[BODIES];
 static JOBJ joints[BODIES];
 static ftCommonData common;
-static unsigned preferences[TM_ESC_IC_PREF_COUNT], flash_preference = 1;
+static unsigned preferences[TM_ESC_IC_PREF_COUNT], flash_preference = 1, di_preference, di_saves;
+// The Escape DI arrow's batch: GFX_Start's count, shape, width and depth test.
+static int gfx_count, gfx_shape, gfx_size, gfx_no_depth;
 static int loads, saves, flash_saves, sfx, hud_percent[2], panel_rows, randi, placing, handicap = 9;
 static int rand_queue[16], rand_count, rand_next;
 static char panel_label[4][24], panel_info[4][24], big_text_shown[16];
@@ -36,7 +40,19 @@ static int hitlag[BODIES], flinch, popo_input_held, thrower = -1, ignore_throws;
 #define PUMMEL_HITLAG 4 // 3%: 3 / 3 + 3.
 #define FLINCH_FRAMES 20 // CaptureDamage's animation.
 #define FLY_FRAMES 40   // After a throw, you can act this long after the release.
+#define LOGGED_X -60.f  // Where Popo stood as the match began, in Nana's stale leader log,
+#define LOGGED_FACING -1 // and his facing then: away from you, on your left.
 
+/* The game's sin and cos, as series: the Escape DI arrow's angles are 45 to
+ * 88 degrees, well within a quarter turn. */
+float sin(float a) {
+    float a2 = a * a;
+    return a * (1.f - a2 / 6.f * (1.f - a2 / 20.f * (1.f - a2 / 42.f * (1.f - a2 / 72.f))));
+}
+float cos(float a) {
+    float a2 = a * a;
+    return 1.f - a2 / 2.f * (1.f - a2 / 12.f * (1.f - a2 / 30.f * (1.f - a2 / 56.f)));
+}
 void memset(void *dest, int value, int size) { u8 *p = dest; while (size--) *p++ = value; }
 void memcpy(void *dest, const void *src, int size) { u8 *d = dest; const u8 *s = src; while (size--) *d++ = *s++; }
 static void Copy(char *out, const char *in) { while ((*out++ = *in++)) { } }
@@ -72,11 +88,16 @@ int sprintf(char *out, const char *fmt, ...) {
 }
 static u32 Read(unsigned field, unsigned index) {
     if (field == TM_SETTING_ESCAPE_IC_FLASH) return index == 0 ? flash_preference : 0;
+    if (field == TM_SETTING_FLAG) return index == TM_FLAG_ESCAPE_IC_DI ? di_preference : 0;
     return field == TM_SETTING_ESCAPE_IC && index < TM_ESC_IC_PREF_COUNT ? preferences[index] : 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {
     if (field == TM_SETTING_ESCAPE_IC && index < TM_ESC_IC_PREF_COUNT) { preferences[index] = value; saves++; }
     if (field == TM_SETTING_ESCAPE_IC_FLASH && index == 0) { flash_preference = value; flash_saves++; }
+    if (field == TM_SETTING_FLAG && index == TM_FLAG_ESCAPE_IC_DI) { di_preference = value; di_saves++; }
+}
+static void GFXStart(u16 count, GFX_Params params) {
+    gfx_count = count; gfx_shape = params.shape; gfx_size = params.size; gfx_no_depth = params.no_depth;
 }
 static const TMSettingsAPI api = {Read, Write, 0};
 static int Save(void *state, int flags) { return 1; }
@@ -223,6 +244,7 @@ int TestICInit(void) {
     vars.HUD_DrawTextEx = DrawTextEx;
     vars.set_timing_overlay = TimingOverlay;
     vars.cue_remaining = Remaining;
+    vars.GFX_Start = GFXStart;
     // PlCo.dat's grab numbers (scripts read them from the ISO; see the notes).
     common.grab_mash_min = 30;
     common.grab_mash_per_handicap = 8;
@@ -243,6 +265,8 @@ int TestICInit(void) {
     }
     ft[POPO].flags.has_follower = 1;
     ft[NANA].flags.ms = 1;
+    ft[NANA].cpu.xf8 = CPU_COPIES_LEADER | 0x01000080; // Copying Popo, with bits of its own.
+    ft[NANA].cpu.ai = 5; // Her own AI's kind, CpuKind_Nana, until the event's first think.
     Event_Init(&event);
     return 0;
 }
@@ -342,6 +366,13 @@ void TestICThink(int frames) {
         }
         ClimberAnim(POPO);
         ClimberAnim(NANA);
+        // Nana's CPU logic (s_link 2, 800B3900). With her copy flag set it ends
+        // in 800B0AF4, which in Wait pulls her 5% toward Popo's logged spot and
+        // turns her to his logged facing, whatever cpu.ai is.
+        if ((ft[NANA].cpu.xf8 & CPU_COPIES_LEADER) && ft[NANA].state_id == ASID_WAIT) {
+            ft[NANA].phys.pos.X = .95f * ft[NANA].phys.pos.X + .05f * LOGGED_X;
+            ft[NANA].facing_direction = LOGGED_FACING;
+        }
         // The climbers' CPU input, as last frame's think left it (Z is A and
         // the shield bit too): what this frame's IASA would read before a Press.
         for (int i = POPO; i < BODIES; ++i) {
@@ -405,6 +436,13 @@ void TestICHandoffPreference(int value) { preferences[TM_ESC_IC_HANDOFF] = value
 void TestICLoadSettings(void) { LoadSettings(); }
 void TestICReWait(void) { Fighter_EnterWait(&fighters[YOU]); }
 void TestICKill(int who) { ft[who].flags.dead = 1; }
+void TestICKind(int kind) { ft[YOU].kind = kind; }
+// Your control stick as the game has it, in hundredths.
+void TestICStick(int x, int y) { ft[YOU].input.lstick = (Vec2){x / 100.f, y / 100.f}; }
+void TestICFacing(int who, int facing) { ft[who].facing_direction = facing; }
+void TestICDIPreference(int value) { di_preference = value; }
+// The Escape DI arrow's GX link, on its pass; returns the vertex count.
+int TestICDrawDI(void) { gfx_count = 0; DrawEscapeDI(&event, 2); return gfx_count; }
 static int Tenths(float x) { return (int)(x * 10 + (x < 0 ? -.5f : .5f)); }
 int TestICInfo(int key) {
     switch (key) {
@@ -465,6 +503,22 @@ int TestICInfo(int key) {
     case 53: return ft[POPO].cpu.lstickX * 1000 + ft[POPO].cpu.lstickY;
     case 54: return nana_ai.pummels;
     case 55: return attempt.handoff;
+    // Nana's copy flag and Escape DI.
+    case 56: return ft[NANA].cpu.xf8;
+    case 57: return ft[NANA].cpu.ai;
+    case 58: return Options_Main[OPT_DI].val;
+    case 59: return di_preference;
+    case 60: return di_saves;
+    case 61: return escape_di.shown * 100 + escape_di.thrown * 10 + escape_di.held;
+    case 62: return (int)(escape_di.stick.X * 1000 + (escape_di.stick.X < 0 ? -.5f : .5f));
+    case 63: return (int)(escape_di.stick.Y * 1000 + (escape_di.stick.Y < 0 ? -.5f : .5f));
+    case 64: return chain.launch;
+    case 65: return Options_Main[OPT_DI].kind == OPTKIND_TOGGLE;
+    case 66: return gfx_shape;
+    case 67: return gfx_size;
+    case 68: return gfx_no_depth;
+    case 69: return Tenths(ft[NANA].facing_direction);
+    case 70: return Tenths(ft[POPO].state.frame);
     }
     return -1;
 }

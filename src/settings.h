@@ -138,12 +138,16 @@ enum TMSettingsFlag {
     /* Global flags word bit 1 (T11, no version bump): the same lines for human
      * players only. TM_FLAG_THREAT_LINES covers them when both are On. */
     TM_FLAG_THREAT_LINES_YOU,
+    /* Global flags word bit 2 (T11, no version bump): Escape ICs Grab's Escape
+     * DI row, the arrow showing which way to DI a throw. An event's On/Off, not
+     * a global one: the TYEX record has no bit left for it. */
+    TM_FLAG_ESCAPE_IC_DI,
 };
 /* Flags whose bit lives in the extension, not the full core record. */
 #define TM_EXTENSION_FLAG(index) ((index) == TM_FLAG_RANDALL || (index) == TM_FLAG_DONT_RESET_TIMERS || \
     (index) == TM_FLAG_BLAST_ZONES || (index) == TM_FLAG_INVINCIBILITY_ENDING || (index) == TM_FLAG_DEBUG_CONSOLE_OFF || \
     (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT || (index) == TM_FLAG_THREAT_LINES || \
-    (index) == TM_FLAG_THREAT_LINES_YOU)
+    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {

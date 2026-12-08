@@ -1,9 +1,12 @@
 """Execute the production Escape ICs Grab event, frame by frame."""
 from pathlib import Path
+import math
+import struct
 import subprocess
 import unittest
 import test_settings as fixtures
 from test_lowlaser import load_probe
+from unicorn import UC_HOOK_MEM_WRITE
 
 ROOT = Path(__file__).resolve().parents[1]
 WAIT, CATCH, CAPTURE_PULLED, CAPTURE_WAIT, CAPTURE_CUT, CAPTURE_JUMP = 14, 0xD4, 0xDF, 0xE0, 0xE5, 0xE6
@@ -15,7 +18,7 @@ GREEN_BIG = 0x50FF5A  # The big count after mashing out of a handoff.
 JUMP_AERIAL_F, FALL, KNEE_BEND, ESCAPE_AIR = 27, 29, 24, 236
 Z = 0x10
 SETUP, GRAB, THROWN, RESULT = range(4)
-PERCENT_ROW, HANDOFF_ROW, FLASH_ROW = 0, 1, 2
+PERCENT_ROW, HANDOFF_ROW, FLASH_ROW, DI_ROW = 0, 1, 2, 3
 NONE, DOWN_THROW = 0, 1  # Handoff choices.
 SETUP_FRAMES, RESULT_FRAMES = 40, 60
 GRAB_FRAME = 7  # The probe's grab connects on Popo's seventh frame,
@@ -28,6 +31,15 @@ YELLOW, GREEN = 0xFFF000, 0x50FF5A  # The global cue's (TM_CUE_YELLOW_COLOR, TM_
 # The flash after a release, frame by frame from the frame you get out: two
 # yellow frames before you can act, then two green.
 FLASH = [0] * (RELEASE_FRAMES - 2) + [YELLOW, YELLOW, GREEN, GREEN, 0]
+# Nana's copy flag (the CPU block's 0xF8 word & 0x100), and the probe's other bits there.
+COPIES_LEADER, NANA_OWN_BITS = 0x100, 0x01000080
+# The Escape DI arrow: GX_LINES, 4 pixels wide (in sixths), over everything,
+# shaft then head; yellow until you hold it, green when you do, red after a
+# release you didn't DI. It stays 45 frames after the release.
+FIFO, GX_LINES, DI_WIDTH, DI_LENGTH, DI_HEAD, DI_RESULT_FRAMES = 0xCC008000, 0xA8, 24, 16, 5, 45
+ARROW_YELLOW, ARROW_GREEN, ARROW_RED = bytes([255, 240, 0, 255]), bytes([80, 255, 90, 255]), bytes([255, 70, 70, 255])
+FOX, BOWSER, MARTH = 1, 5, 18  # FTKIND_*.
+THROW_ANGLES = {THROW_F: 45, THROW_B: 60, THROW_HI: 88, THROW_LW: 80}  # PlPp.dat.
 
 
 def build():
@@ -231,7 +243,8 @@ class EscapeICTests(unittest.TestCase):
 
     def test_help_is_its_own_menu(self):
         names = [self.string(self.m.call('TestICMainName', i)) for i in range(self.info(33))]
-        self.assertEqual(names, ['Your Percent', 'Handoff', 'Actionable Flash', 'Session Bests', 'Help', 'Exit'])
+        self.assertEqual(names, ['Your Percent', 'Handoff', 'Actionable Flash', 'Escape DI', 'Session Bests', 'Help',
+                                 'Exit'])
         self.assertEqual(self.info(32), 1)
 
     def test_help_covers_what_counts_and_what_doesnt(self):
@@ -242,7 +255,7 @@ class EscapeICTests(unittest.TestCase):
             'Start Right Away', "What Doesn't Count", 'Ground or Air Release', 'What Pops You Up',
             'Choosing Your Release', 'Waggling Up and Down', 'Which Release Is Better', 'Fox and Falco',
             'Actionable Flash', 'Pummels', 'Reading the HUD',
-            'Handoffs', 'DI on a Handoff', "Nana's Grab", "Mash in Nana's Grab", 'Back to Popo', 'At the Ledge',
+            'Handoffs', 'DI on a Handoff', 'Escape DI', 'Which Way It Points', 'The C-Stick', "Nana's Grab", "Mash in Nana's Grab", 'Back to Popo', 'At the Ledge',
             'Down Air Regrab', 'Forward Air Regrab', 'Back Throw Regrab', 'Popo Alone', 'Wobbling'])
         for name, lines in rows.items():
             self.assertEqual(len(lines), 4, name)
@@ -264,6 +277,13 @@ class EscapeICTests(unittest.TestCase):
         for point in ('land before then', '4 frames after landing', 'Fox about 10', 'Falco a few', 'ground release'):
             self.assertIn(point, fast)
         self.assertNotIn('pulled in counts', ' '.join(rows['Start Right Away']))
+        # A throw's DI (8008E5A4) reads only the control stick, and it has no hitlag for ASDI.
+        c_stick = ' '.join(rows['The C-Stick'])
+        for point in ('does nothing on a throw', 'only the control stick', 'ASDI'):
+            self.assertIn(point, c_stick)
+        points = ' '.join(rows['Which Way It Points'])
+        for point in ('away from the climbers', 'Marth, Luigi, Mewtwo, Falcon,', 'Ganon and Bowser'):
+            self.assertIn(point, points)
 
     def test_the_flash_row_is_a_toggle_described_in_four_lines(self):
         self.assertEqual(self.info(39), 1)
@@ -564,6 +584,206 @@ class EscapeICTests(unittest.TestCase):
     def test_your_percent_row_saves(self):
         self.choose(PERCENT_ROW, 13)
         self.assertEqual((self.info(20), self.info(42), self.info(21)), (13, NONE, 2))  # Both saved rows.
+
+    # Holding Nana still.
+    def test_holding_still_clears_nanas_copy_flag_and_keeps_her_other_bits(self):
+        # The probe's match began with her AI copying Popo; the first reset holds her still.
+        self.assertEqual((self.info(56), self.info(57)), (NANA_OWN_BITS, 15))
+        self.handoff()  # A savestate load leaves the CPU block alone,
+        self.assertEqual(self.info(56), NANA_OWN_BITS)  # so it stays clear.
+
+    def test_nana_stays_on_top_of_popo_facing_you_until_her_regrab(self):
+        # The probe's Nana drifts toward Popo's stale logged spot (-60, facing
+        # left) while her copy flag is set, as 800B0AF4 does.
+        self.handoff()
+        self.down_throw()
+        self.until(lambda: self.info(47) >= 0)  # Her Z.
+        self.assertEqual((self.info(3), self.info(4), self.info(6), self.info(7)), (-80, -80, 1, 1))
+        self.regrabbed()
+
+    # Escape DI.
+    def capture(self):
+        self.m.cpu.mem_map(FIFO, 0x1000)
+        self.fifo = []
+        def write(cpu, access, address, size, value, user):
+            self.fifo.append(value & 0xFFFFFFFF)
+        self.m.cpu.hook_add(UC_HOOK_MEM_WRITE, write, begin=FIFO, end=FIFO + 3)
+
+    def arrow(self):
+        """What the arrow's GX link draws: its color and the six vertices' (x, y)."""
+        self.fifo.clear()
+        count = self.m.call('TestICDrawDI')
+        if not count:
+            self.assertEqual(self.fifo, [])
+            return None
+        self.assertEqual((count, self.info(66), self.info(67), self.info(68)), (6, GX_LINES, DI_WIDTH, 1))
+        self.assertEqual(len(self.fifo), 6 * 7)  # x, y, z, then the color's four bytes, each vertex.
+        points = [struct.unpack('>2f', struct.pack('>2I', *self.fifo[at:at + 2])) for at in range(0, 42, 7)]
+        colors = {bytes(self.fifo[at + 3:at + 7]) for at in range(0, 42, 7)}
+        self.assertEqual(len(colors), 1)
+        return colors.pop(), points
+
+    def aim(self):
+        """The arrow's stick, in thousandths."""
+        return self.info(62), self.info(63)
+
+    def expected(self, throw, launch, way=1):
+        """The stick straight across the throw's launch: away (way 1) or in (-1)."""
+        angle = math.radians(THROW_ANGLES[throw])
+        return round(way * launch * math.sin(angle) * 1000), round(-way * math.cos(angle) * 1000)
+
+    def thrown_frame(self):
+        """Run to the end of your last Thrown frame: the release comes next frame."""
+        while True:
+            self.assertEqual(self.info(8), THROWN_LW)
+            if (self.info(70) + 10) >= 360: return  # Popo's ThrowLw reaches its frame 36 next frame.
+            self.step()
+
+    def test_the_escape_di_row_is_a_toggle_off_by_default_that_saves(self):
+        self.assertEqual((self.info(65), self.info(58), self.info(59)), (1, 0, 0))
+        lines = self.row_desc(DI_ROW)
+        self.assertEqual(len(lines), 4)
+        for line in lines:
+            self.assertTrue(0 < len(line) <= 47, line)
+        for point in ('arrow', 'control stick', 'Green', 'Handoff', 'Defaults Off', 'saved'):
+            self.assertIn(point, ' '.join(lines))
+        self.choose(DI_ROW, 1)
+        self.assertEqual((self.info(59), self.info(60), self.info(21)), (1, 1, 0))  # Its flag, not the rows.
+        self.choose(DI_ROW, 0)
+        self.assertEqual((self.info(59), self.info(60)), (0, 2))
+
+    def test_a_saved_escape_di_loads(self):
+        self.m.call('TestICDIPreference', 1)
+        self.m.call('TestICLoadSettings')
+        self.assertEqual(self.info(58), 1)
+        self.m.call('TestICDIPreference', 0)
+        self.m.call('TestICLoadSettings')
+        self.assertEqual(self.info(58), 0)
+
+    def test_off_there_is_no_arrow(self):
+        self.capture()
+        self.handoff()
+        self.down_throw()
+        self.assertEqual((self.info(61), self.arrow()), (0, None))
+
+    def test_with_no_handoff_there_is_no_arrow(self):
+        self.capture()
+        self.choose(DI_ROW, 1)
+        self.grab()
+        self.step(PULL_FRAMES + 30)
+        self.assertEqual((self.info(61), self.arrow()), (0, None))
+
+    def test_on_popos_down_throw_the_arrow_points_away_across_it_from_your_middle(self):
+        self.capture()
+        self.choose(DI_ROW, 1)
+        self.handoff()
+        self.down_throw()
+        # Popo, on your left, faces right: you're launched at 80 degrees to the right,
+        # and away is straight across it, down to the right.
+        self.assertEqual((self.info(64), self.info(61)), (1, 110))
+        self.assertEqual(self.aim(), self.expected(THROW_LW, 1))
+        color, points = self.arrow()
+        self.assertEqual(color, ARROW_YELLOW)  # You're not holding it yet.
+        x, y = self.info(2) / 10, 0  # The probe's ECB is all 0, so your middle is your feet.
+        sx, sy = math.sin(math.radians(80)), -math.cos(math.radians(80))
+        tip = (x + sx * DI_LENGTH, y + sy * DI_LENGTH)
+        for got, want in zip(points[:3] + points[4:5], [(x, y), tip, tip, tip]):
+            self.assertAlmostEqual(got[0], want[0], places=2)
+            self.assertAlmostEqual(got[1], want[1], places=2)
+        for head in (points[3], points[5]):  # Each stroke 5 long, 30 degrees off the way back.
+            back = (head[0] - tip[0], head[1] - tip[1])
+            self.assertAlmostEqual(math.hypot(*back), DI_HEAD, places=3)
+            self.assertAlmostEqual(-(back[0] * sx + back[1] * sy) / DI_HEAD, math.cos(math.radians(30)), places=3)
+        self.assertNotAlmostEqual(points[3][1], points[5][1], places=1)  # One each side.
+
+    def test_the_arrow_turns_green_while_your_stick_gives_most_of_its_di(self):
+        self.capture()
+        self.choose(DI_ROW, 1)
+        self.handoff()
+        self.down_throw()
+        # Straight right is 10 degrees off it: 97% of the DI. Down-right, 35 off:
+        # 67%. Down is the launch's own line, almost no DI; left is the other way.
+        for x, y, held in ((100, 0, 1), (71, -71, 0), (0, -100, 0), (-100, 0, 0), (0, 0, 0), (98, -17, 1)):
+            with self.subTest(stick=(x, y)):
+                self.m.call('TestICStick', x, y)
+                self.step()
+                self.assertEqual(self.info(61), 110 + held)
+                self.assertEqual(self.arrow()[0], ARROW_GREEN if held else ARROW_YELLOW)
+
+    def test_after_the_release_it_shows_the_stick_your_last_thrown_frame_left(self):
+        # The release, in Popo's animation, reads the stick before that frame's input.
+        self.capture()
+        self.choose(DI_ROW, 1)
+        for last, released, color in (((100, 0), (0, 0), ARROW_GREEN), ((0, 0), (100, 0), ARROW_RED)):
+            with self.subTest(last=last):
+                self.handoff()
+                self.m.call('TestICStick', *last)
+                self.down_throw()
+                self.thrown_frame()  # Its stick is what the release reads.
+                self.m.call('TestICStick', *released)
+                self.step()
+                self.assertEqual(self.info(49), self.info(50))  # Released (and regrabbed) this frame.
+                self.assertEqual(self.info(61), 100 + (color == ARROW_GREEN))
+                self.assertEqual(self.arrow()[0], color)
+                self.step(DI_RESULT_FRAMES - 2)
+                self.assertEqual(self.info(61) // 100, 1)  # Still up,
+                self.step()
+                self.assertEqual((self.info(61), self.arrow()), (0, None))  # then gone.
+                self.m.call('TestICStick', 0, 0)
+
+    def test_on_a_down_throw_marth_and_bowser_di_in_and_fox_away(self):
+        self.choose(DI_ROW, 1)
+        for kind, way in ((MARTH, -1), (BOWSER, -1), (FOX, 1)):
+            with self.subTest(kind=kind):
+                self.m.call('TestICKind', kind)
+                self.handoff()
+                self.down_throw()
+                self.assertEqual(self.aim(), self.expected(THROW_LW, 1, way))
+
+    def test_nanas_throws_point_away_from_the_climbers_for_everyone(self):
+        # Popo's down throw sends you right; Nana regrabs you facing right. Her
+        # forward and up throws send you on to the right, her back throw left.
+        self.choose(DI_ROW, 1)
+        self.m.call('TestICKind', MARTH)  # No regrab follows, so even Marth DIs away.
+        for roll, throw, launch in ((2, THROW_F, 1), (0, THROW_HI, 1), (3, THROW_B, -1)):
+            with self.subTest(throw=throw):
+                self.handoff()
+                self.m.call('TestICRandoms', 1, roll, 0, 0)  # No pummel, then the throw.
+                self.down_throw()
+                self.regrabbed()
+                self.step(PULL_FRAMES + 1)
+                self.assertEqual((self.info(41), self.info(61) // 10), (throw, 11))
+                self.assertEqual((self.info(64), self.aim()), (launch, self.expected(throw, launch)))
+
+    def test_nanas_down_throw_aims_again_for_popos_regrab(self):
+        self.choose(DI_ROW, 1)
+        self.m.call('TestICKind', MARTH)
+        self.handoff()
+        self.m.call('TestICRandoms', 1, 1, 1, 1)  # Nana down throws.
+        self.down_throw()
+        self.regrabbed()
+        self.assertEqual(self.info(61) // 10, 10)  # Held, not thrown: the arrow stays a moment.
+        self.step(PULL_FRAMES + 1)
+        self.assertEqual((self.info(41), self.info(61) // 10), (THROW_LW, 11))
+        self.assertEqual(self.aim(), self.expected(THROW_LW, 1, -1))  # Popo regrabs it: in, for Marth.
+
+    def test_turning_escape_di_off_clears_the_arrow(self):
+        self.capture()
+        self.choose(DI_ROW, 1)
+        self.handoff()
+        self.down_throw()
+        self.assertIsNotNone(self.arrow())
+        self.choose(DI_ROW, 0)
+        self.assertIsNone(self.arrow())  # At once, before the next frame.
+        self.step()
+        self.assertEqual(self.info(61), 0)
+
+    def test_a_restart_clears_the_arrow(self):
+        self.choose(DI_ROW, 1)
+        self.handoff()
+        self.down_throw()
+        self.dpad(DPAD_RIGHT)
+        self.assertEqual(self.info(61), 0)
 
 
 if __name__ == '__main__':

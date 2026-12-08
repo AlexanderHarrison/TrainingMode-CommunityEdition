@@ -71,7 +71,31 @@
  * her floor if it's within 30, or else up, down, forward or back at 1 in 4
  * each. The event does the same with no AI running, so it can time her
  * regrab. Her down throw is handed back: Popo, on top of her, regrabs it the
- * same way. Any other throw ends the chain. */
+ * same way. Any other throw ends the chain.
+ *
+ * Holding Nana still. Turning her AI off (cpu.ai 15) stops it, but not her
+ * copying Popo: while her copy flag is set (the CPU block's 0xF8 word & 0x100,
+ * the decomp's xFA_b7), CPU_LogicStart (800B3900) ends in 800B0AF4, which
+ * replays his logged input and, in a state like Wait, pulls her 5% a frame
+ * toward his logged position and turns her to his logged facing. Only her AI
+ * (800B101C) logs him or clears the flag, and a savestate doesn't restore the
+ * CPU block, so with it off she drifts toward where Popo stood as the match
+ * began, too far from him to regrab. HoldStill clears the flag every frame, and
+ * PlaceClimbers holds both still before it places them.
+ *
+ * Escape DI. While you're thrown, an arrow on you points the way to hold the
+ * control stick. A throw has no hitlag, so its release (ftCo_800DE7C0) DIs you
+ * once, from the control stick alone (8008E5A4): it turns the launch toward the
+ * stick by PlCo 0x1A8 (18) degrees x d|d|, d being the stick's part across the
+ * launch, so the most with the stick full across it. The C-stick only moves
+ * you (ASDI) as hitlag ends (8008E714), which a throw never has. You're
+ * launched at the throw's angle the way the thrower faces as he lets go: ahead
+ * of him, or behind him for a back throw (his script turns him on frame 8).
+ * The arrow turns the launch down toward its own side, away from the climbers,
+ * except on a down throw handoff for the characters Nicki's data sheet finds
+ * harder to regrab DI'd in. The release runs in the thrower's animation proc
+ * (s_link 1), before input (3), so it reads the stick your last Thrown frame
+ * left: the arrow keeps that frame's color after it. */
 
 #define SETUP_FRAMES 40   // A grab that hasn't connected by then is tried again.
 #define RESULT_FRAMES 60  // The result stays up this long before the next grab.
@@ -84,6 +108,16 @@
 #define STAGE_EDGE 85.5656967f // Final Destination's ledges, the floor Nana's AI throws toward.
 #define EDGE_THROW_RANGE 30.f  // The CPU grab routine throws toward an edge this close.
 #define STICK 127
+#define CPU_COPIES_LEADER 0x100 // Nana's copy flag in the CPU block's 0xF8 word (see the top of this file).
+
+// Each throw's launch angle (PlPp.dat; Nana runs Popo's): ThrowF, B, Hi, Lw.
+static const float Throw_Angles[] = { 45, 60, 88, 80 };
+// The Escape DI arrow.
+#define DI_ARROW_LENGTH 16.f // From your middle.
+#define DI_HEAD_LENGTH 5.f   // Each stroke of its head, 30 degrees off the shaft.
+#define DI_LINE_WIDTH 24     // 4 pixels, in sixths.
+#define DI_HELD_SHARE .8f    // Your stick gives at least this much of the arrow's DI: green.
+#define DI_RESULT_FRAMES 45  // After the release it shows the DI you got this long.
 
 // The big mash count under the match timer, where Grab Punish draws its countdown.
 #define BIG_X -5.f
@@ -115,9 +149,10 @@ static char *Handoff_Hints[][MENU_DESCLINEMAX] = {
      "Only her down throw hands you back to Popo."},
 };
 
-enum menu_options { OPT_PERCENT, OPT_HANDOFF, OPT_FLASH, OPT_BESTS, OPT_HELP };
+enum menu_options { OPT_PERCENT, OPT_HANDOFF, OPT_FLASH, OPT_DI, OPT_BESTS, OPT_HELP };
 // Each TM_SETTING_ESCAPE_IC row's preference ID is its row number. The
-// Actionable Flash is saved on its own (TM_SETTING_ESCAPE_IC_FLASH).
+// Actionable Flash is saved on its own (TM_SETTING_ESCAPE_IC_FLASH), and Escape
+// DI in the global flags word (TM_FLAG_ESCAPE_IC_DI).
 typedef char escape_ic_saved_rows[((int)OPT_PERCENT == TM_ESC_IC_PERCENT && (int)OPT_HANDOFF == TM_ESC_IC_HANDOFF &&
     TM_ESC_IC_PREF_COUNT == 2 && countof(Values_Percent) == TM_ESC_PERCENT_COUNT &&
     countof(Values_Handoff) == TM_ESC_IC_HANDOFF_COUNT && countof(Handoff_Hints) == TM_ESC_IC_HANDOFF_COUNT) ? 1 : -1];
@@ -126,6 +161,7 @@ static void Exit(GOBJ *menu);
 static void SaveSettings(GOBJ *menu, int value);
 static void ChangeHandoff(GOBJ *menu, int value);
 static void SaveFlash(GOBJ *menu, int value);
+static void SaveDI(GOBJ *menu, int value);
 
 // Session Bests: one row a percent. Its value is the fastest escape and its inputs.
 static char best_text[TM_ESC_PERCENT_COUNT][16] = {
@@ -269,6 +305,21 @@ static EventOption Options_Help[] = {
              "so no DI escapes a well-timed one at low and",
              "mid percents. DI only beats a late regrab:",
              "Fox DI'd away gives a 3-frame window, not 4."),
+    HELP_ROW("Escape DI",
+             "With it on, an arrow on you while you're",
+             "thrown shows where to hold the control stick",
+             "for the most DI. It's green while you do, then",
+             "green or red for the DI you got."),
+    HELP_ROW("Which Way It Points",
+             "Across the throw and away from the climbers,",
+             "so you land farther from them. On a down",
+             "throw it's in for Marth, Luigi, Mewtwo, Falcon,",
+             "Ganon and Bowser: harder for them to regrab."),
+    HELP_ROW("The C-Stick",
+             "It does nothing on a throw: DI reads only the",
+             "control stick. The C-stick only moves you as",
+             "hitlag ends (ASDI), and a throw has none. It",
+             "lets go of you at once."),
     HELP_ROW("Nana's Grab",
              "When Nana holds you, her AI pummels first half",
              "the time, then a quarter, then a sixth. When it",
@@ -352,6 +403,15 @@ static EventOption Options_Main[] = {
                  "out only. Defaults On. This setting is saved."},
     },
     {
+        .kind = OPTKIND_TOGGLE,
+        .name = "Escape DI",
+        .OnChange = SaveDI,
+        .desc = {"An arrow on you while you're thrown: hold the",
+                 "control stick that way for the DI that gets",
+                 "you away. Green while you do. Throws need a",
+                 "Handoff. Defaults Off. This setting is saved."},
+    },
+    {
         .kind = OPTKIND_MENU,
         .name = "Session Bests",
         .menu = &Menu_Bests,
@@ -403,10 +463,14 @@ static void ChangeHandoff(GOBJ *menu, int value) {
 static void SaveFlash(GOBJ *menu, int value) {
     TM_SetSetting(TM_SETTING_ESCAPE_IC_FLASH, 0, Options_Main[OPT_FLASH].val);
 }
+static void SaveDI(GOBJ *menu, int value) {
+    TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_ESCAPE_IC_DI, Options_Main[OPT_DI].val);
+}
 static void LoadSettings(void) {
     for (int i = 0; i < TM_ESC_IC_PREF_COUNT; i++)
         Options_Main[i].val = Options_Main[i].val_prev = TM_GetSetting(TM_SETTING_ESCAPE_IC, i);
     Options_Main[OPT_FLASH].val = Options_Main[OPT_FLASH].val_prev = !!TM_GetSetting(TM_SETTING_ESCAPE_IC_FLASH, 0);
+    Options_Main[OPT_DI].val = Options_Main[OPT_DI].val_prev = !!TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_ESCAPE_IC_DI);
     ShowHandoffHint();
 }
 
@@ -439,8 +503,20 @@ static struct chain {
     GOBJ *holder;      // Who holds you, or threw you last.
     GOBJ *regrabber;   // Who regrabs this throw; 0 if nobody does.
     int throw_state;   // The holder's throw, once it starts.
+    int launch;        // The way it sends you: -1 or 1.
     bool pressed;      // The regrabber's Z is in.
 } chain;
+
+/* The Escape DI arrow: where to hold the control stick for this throw's DI,
+ * and whether you are. */
+static struct escape_di {
+    bool shown;    // An arrow is up.
+    bool thrown;   // You're still thrown: it follows your stick.
+    bool held;     // Your stick gives at least DI_HELD_SHARE of its DI.
+    int linger;    // Frames it stays after the release.
+    Vec2 launch;   // The throw's launch, a unit vector.
+    Vec2 stick;    // The way to hold the stick, straight across the launch.
+} escape_di;
 
 /* Nana's grab, as her AI would do it (ftCo_800B683C). */
 static struct nana_ai {
@@ -558,11 +634,13 @@ static void HoldYou(void) {
         UpdatePosition(fighter);
     }
 }
-// The Ice Climbers do only what the event presses: no AI, Nana's following included.
+/* The Ice Climbers do only what the event presses: no AI, and Nana doesn't
+ * copy Popo's logged input or drift to his logged spot (the top of this file). */
 static void HoldStill(GOBJ *fighter) {
     if (!fighter) return;
     FighterData *ft = fighter->userdata;
     ft->cpu.ai = 15;
+    ft->cpu.xf8 &= ~CPU_COPIES_LEADER;
     Fighter_ZeroCPUInputs(ft);
 }
 
@@ -718,8 +796,11 @@ static void HolderActs(void) {
     if (holder == Nana()) NanaHolds(holder);
     else if (ft->state_id == ASID_CATCHWAIT && StickWasNeutral(ft)) Press(holder, 0, 0, -STICK);
     if (!IsThrowing(ft)) return;
-    // The throw is on: the other climber regrabs only a down throw.
+    // The throw is on: the other climber regrabs only a down throw. It sends
+    // you the way he faces as he lets go, which a back throw turns around.
     chain.throw_state = ft->state_id;
+    int facing = ft->facing_direction > 0 ? 1 : -1;
+    chain.launch = chain.throw_state == ASID_THROWB ? -facing : facing;
     chain.regrabber = chain.throw_state == ASID_THROWLW ? OtherClimber(holder) : 0;
     chain.pressed = false;
     phase = PHASE_THROWN;
@@ -736,11 +817,96 @@ static void RegrabberActs(void) {
     Press(chain.regrabber, PAD_TRIGGER_Z, 0, 0);
 }
 
+// Escape DI -----------------------------------------------------------------
+
+/* On a down throw a regrab follows, and Nicki's data sheet has these
+ * characters' regrab windows a frame shorter DI'd in than away (Luigi's from
+ * its notes), so they DI in. Everyone else, and every other throw, DIs away. */
+static bool DIsIn(FighterData *you) {
+    if (!chain.regrabber) return false;
+    switch (you->kind) {
+        case FTKIND_MARTH: case FTKIND_LUIGI: case FTKIND_MEWTWO:
+        case FTKIND_FALCON: case FTKIND_GANONDORF: case FTKIND_BOWSER:
+            return true;
+    }
+    return false;
+}
+
+/* The throw's launch, and the stick straight across it: (sin, -cos) along the
+ * launch's side turns it down toward that side, away from the climbers, and
+ * the opposite turns it up and back over them. */
+static void AimEscapeDI(FighterData *you) {
+    int index = chain.throw_state - ASID_THROWF;
+    if (index < 0 || index >= (int)countof(Throw_Angles)) index = countof(Throw_Angles) - 1;
+    float angle = Throw_Angles[index] * M_1DEGREE;
+    float across = cos(angle), up = sin(angle);
+    int way = DIsIn(you) ? -1 : 1;
+    escape_di.launch = (Vec2){chain.launch * across, up};
+    escape_di.stick = (Vec2){way * chain.launch * up, -way * across};
+}
+
+/* How much of the arrow's DI a stick gives: d|d| over the arrow's, whose d is
+ * 1 or -1 (8008E5A4), so negative the other way. A stick in the deadzone
+ * reads 0 here, as it gives no DI. */
+static float DIShare(Vec2 stick) {
+    Vec2 launch = escape_di.launch, best = escape_di.stick;
+    float d = launch.X * stick.Y - launch.Y * stick.X;
+    float full = launch.X * best.Y - launch.Y * best.X;
+    return d * fabs(d) * full;
+}
+
+/* At s_link 15. While you're thrown the arrow follows your stick. The release,
+ * in the thrower's animation (s_link 1), reads the stick your last Thrown frame
+ * left (input runs at s_link 3), so after it the arrow keeps that frame's
+ * color: green if you DI'd it, red if not. */
+static void UpdateEscapeDI(FighterData *you) {
+    if (!Options_Main[OPT_DI].val) {
+        escape_di = (struct escape_di) {0};
+        return;
+    }
+    if (IsThrown(you) && chain.throw_state) {
+        if (!escape_di.thrown) AimEscapeDI(you);
+        escape_di.shown = escape_di.thrown = true;
+        escape_di.held = DIShare(you->input.lstick) >= DI_HELD_SHARE;
+        escape_di.linger = DI_RESULT_FRAMES;
+        return;
+    }
+    escape_di.thrown = false;
+    if (--escape_di.linger <= 0) escape_di = (struct escape_di) {0};
+}
+
+/* The arrow from your middle, over everything: yellow until you hold it, then
+ * green; red after a release you didn't DI. */
+static void DrawEscapeDI(GOBJ *gobj, int pass) {
+    if (pass != 2 || !ready || !escape_di.shown || !Options_Main[OPT_DI].val) return;
+    static const GXColor yellow = {255, 240, 0, 255}, green = {80, 255, 90, 255}, red = {255, 70, 70, 255};
+    GXColor color = escape_di.held ? green : escape_di.thrown ? yellow : red;
+    FighterData *you = You();
+    Vec2 way = escape_di.stick;
+    float x = you->phys.pos.X;
+    float y = you->phys.pos.Y + (you->coll_data.ecbCurr_top.Y + you->coll_data.ecbCurr_bot.Y) / 2;
+    float tip_x = x + way.X * DI_ARROW_LENGTH, tip_y = y + way.Y * DI_ARROW_LENGTH;
+    // The head's strokes: back along the shaft, turned 30 degrees each way.
+    float c = .8660254f * DI_HEAD_LENGTH, s = .5f * DI_HEAD_LENGTH;
+    float left_x = tip_x - way.X * c - way.Y * s, left_y = tip_y - way.Y * c + way.X * s;
+    float right_x = tip_x - way.X * c + way.Y * s, right_y = tip_y - way.Y * c - way.X * s;
+    event_vars->GFX_Start(6, (GFX_Params){.shape = GX_LINES, .size = DI_LINE_WIDTH, .no_depth = true});
+    GFX_AddVtx(x, y, 0, color);
+    GFX_AddVtx(tip_x, tip_y, 0, color);
+    GFX_AddVtx(tip_x, tip_y, 0, color);
+    GFX_AddVtx(left_x, left_y, 0, color);
+    GFX_AddVtx(tip_x, tip_y, 0, color);
+    GFX_AddVtx(right_x, right_y, 0, color);
+}
+
 // The attempt -------------------------------------------------------------
 
 /* Popo facing you, a gap away that changes with each try, and Nana behind him,
- * or on top of him for a handoff. */
+ * or on top of him for a handoff. Held still first, so Nana's copy flag, set
+ * as the match began, can't pull her off her spot next frame. */
 static void PlaceClimbers(void) {
+    HoldStill(Fighter_GetGObj(1));
+    HoldStill(Nana());
     float gap = Grab_Gaps[attempt.tries % countof(Grab_Gaps)];
     float x = attempt.you.X + attempt.side * gap;
     StandAt(Fighter_GetGObj(1), x, -attempt.side);
@@ -759,6 +925,7 @@ static void Reset(void) {
     if (attempt.handoff < 0 || attempt.handoff >= TM_ESC_IC_HANDOFF_COUNT) attempt.handoff = HANDOFF_NONE;
     chain = (struct chain) {0};
     nana_ai = (struct nana_ai) {0};
+    escape_di = (struct escape_di) {0};
     int line;
     FloorUnder(0, &attempt.you, &line);
     StandAt(Fighter_GetGObj(0), attempt.you.X, attempt.side);
@@ -847,6 +1014,7 @@ static void WatchThrow(FighterData *you) {
 static void MeasureGrab(GOBJ *gobj) {
     if (!ready || Pause_CheckStatus(1) == 2) return;
     FighterData *you = You();
+    UpdateEscapeDI(you);
     bool held = IsCaptured(you);
     if (phase == PHASE_SETUP) {
         if (held) StartGrab(you);
@@ -967,7 +1135,9 @@ static void Exit(GOBJ *menu) {
 void Event_Init(GOBJ *gobj) {
     LoadSettings();
     GObj_AddGXLink(gobj, DrawHUD, GXLINK_HUD, 80);
-    GObj_AddProc(GObj_Create(0, 7, 0), MeasureGrab, 15);
+    GOBJ *measure = GObj_Create(0, 7, 0);
+    GObj_AddProc(measure, MeasureGrab, 15);
+    GObj_AddGXLink(measure, DrawEscapeDI, MATCHGX_EFFECT, 255);
 }
 
 void Event_Think(GOBJ *gobj) {
