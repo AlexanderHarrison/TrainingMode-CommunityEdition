@@ -37,8 +37,9 @@ EVENT_COLOR, EVENT_COLOR_SLOT, EVENT_NAME_COLOR = 57, 58, 59
 COLORS, COLOR_SLOTS = 32, 64
 # The global flags word (T11, version 28): the 4 bytes below the colors, score
 # slot 19. Threat Lines (Opponents) (TM_FLAG_THREAT_LINES, a flag) is its byte 0 bit 0,
-# and Threat Lines (You) (TM_FLAG_THREAT_LINES_YOU, T11, no version bump) bit 1.
-GLOBALS, THREAT_LINES, THREAT_LINES_YOU = 4, 18, 19
+# Threat Lines (You) (TM_FLAG_THREAT_LINES_YOU, T11, no version bump) bit 1, and
+# Escape ICs Grab's Escape DI (TM_FLAG_ESCAPE_IC_DI, T11, no version bump) bit 2.
+GLOBALS, THREAT_LINES, THREAT_LINES_YOU, ESCAPE_IC_DI = 4, 18, 19, 20
 # Bytes 52..63 appended by version 18: Edgeguard's three words at their defaults
 # (Custom Hit Strength 100-120 / 45-60 / 50-80%, player 0%, Normal, and each
 # CPU's default recovery toggles).
@@ -3463,6 +3464,36 @@ class ExtensionTests(unittest.TestCase):
         old = bytearray(record); old[4] = 27
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, THREAT_LINES_YOU), 0)
+
+    def test_escape_ic_di_takes_the_global_flags_byte_0_bit_2_beside_the_threat_lines(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        flags = EXT - COLORS - GLOBALS
+        record = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        self.assertEqual(m.call('Settings_Get', 11, ESCAPE_IC_DI), 0)  # Default Off.
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, ESCAPE_IC_DI, 1)
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 11, ESCAPE_IC_DI)), (1, 1))
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'' + bytes(GLOBALS - 1))
+        for other in (THREAT_LINES, THREAT_LINES_YOU):  # Each its own bit.
+            self.assertEqual(m.call('Settings_Get', 11, other), 0)
+        m.call('Settings_Set', 11, THREAT_LINES, 1); m.call('Settings_Set', 11, THREAT_LINES_YOU, 1)
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'' + bytes(GLOBALS - 1))
+        m.call('Settings_Set', 11, ESCAPE_IC_DI, 0)
+        self.assertEqual([m.call('Settings_Get', 11, flag) for flag in (THREAT_LINES, THREAT_LINES_YOU, ESCAPE_IC_DI)],
+                         [1, 1, 0])
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'' + bytes(GLOBALS - 1))
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, ESCAPE_IC_DI, 0)  # No change, no save.
+        m.call('Settings_Set', 11, ESCAPE_IC_DI, 2)  # Out of range is ignored.
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 11, ESCAPE_IC_DI)), (0, 0))
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), record)  # Never the record itself.
+        m.call('Settings_Set', 11, ESCAPE_IC_DI, 1)
+        # A version 27 record doesn't own it: it reads Off until it migrates.
+        old = bytearray(record); old[4] = 27
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 11, ESCAPE_IC_DI), 0)
 
     def test_version_22_records_never_read_the_randall_timer_bit_and_migration_clears_it(self):
         m = self.m

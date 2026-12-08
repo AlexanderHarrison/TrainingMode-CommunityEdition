@@ -584,16 +584,19 @@ static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
     *byte=(*byte&~(15u<<shift))|(value<<shift);
 }
 /* The global flags word is the 4 bytes before the colors (TM_GLOBALS_OFFSET).
- * Threat Range Lines (T11) is its byte 0 bit 0, and its human players' version
- * bit 1 (T11, no version bump: every record that owns the word zeroed it),
- * each Off as 0. The other 30 bits are free. */
+ * Threat Range Lines (T11) is its byte 0 bit 0, its human players' version
+ * bit 1, and Escape ICs Grab's Escape DI bit 2 (T11, neither with a version
+ * bump: every record that owns the word zeroed it), each Off as 0. The other
+ * 29 bits are free. */
 static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SIZE; }
 #define THREAT_LINES_BIT 0x01u
 #define THREAT_LINES_YOU_BIT 0x02u
+#define ESCAPE_IC_DI_BIT 0x04u
 /* A global flag's bit in byte 0 of the word, or 0 for any other setting. */
 static unsigned global_bit(unsigned field,unsigned index) {
     if(field!=TM_SETTING_FLAG) return 0;
-    return index==TM_FLAG_THREAT_LINES?THREAT_LINES_BIT:index==TM_FLAG_THREAT_LINES_YOU?THREAT_LINES_YOU_BIT:0;
+    return index==TM_FLAG_THREAT_LINES?THREAT_LINES_BIT:index==TM_FLAG_THREAT_LINES_YOU?THREAT_LINES_YOU_BIT:
+        index==TM_FLAG_ESCAPE_IC_DI?ESCAPE_IC_DI_BIT:0;
 }
 /* Byte 8: A-Smash Release palette in bits 0..2, Randall Overlay in bit 3,
  * Act OoAttack palette in bits 4..6 (version 14). Don't Reset Timers takes bit

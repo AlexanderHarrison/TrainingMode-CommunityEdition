@@ -223,6 +223,29 @@ The throw input is the stick at neutral for a frame, then pushed (`CpuCmd_WaitFo
 - If she down throws, Popo, now on top of her, regrabs it the same way, and down throws again. Any other throw ends the chain, and so does mashing out, or a regrab that misses.
 - Each new hold is normalized as if tied with handicap off, as Popo's first grab is.
 
+### Holding Nana still: her copy flag (T11)
+
+Until this fix, Nana in Dolphin drifted away from Popo before her regrab, ending far out on the other side of you, turned around, too far to grab you. Setting her `cpu.ai` to 15 doesn't stop her following Popo on its own:
+
+- **What runs.** `CPU_LogicStart` (`800B3900`, the decomp's `ftCo_800B3900`) is the CPU proc (s_link 2). It dispatches on `cpu.ai` (`ftCo_800B2AFC`): 15 only zeroes the CPU's mode, so Nana's own routine, `CPUType_Nana_CheckToSwitchToAI` (`800B101C`), no longer runs. But it always ends in `CPUType_Nana_CopyInputs+CorrectFacingDirection` (`800B0AF4`), whatever `cpu.ai` is.
+- **The copy flag.** `800B0AF4` acts only while the CPU block's byte `0xFA` bit `0x01` is set (`lbz r0,0xFA(r4)`, `clrlwi.` at `800B0B74`, with `r4` at `fp + 0x1A88`). MexTK calls it the "isCopy" flag, `cpu.xf8 & 0x100`, and the decomp `xFA_b7`. While it's set, `800B0AF4` copies the leader's logged sticks and buttons from the delayed log entry (`cpu + 0x448`) into Nana's CPU input, and in a state whose motion flag sets `x2225_b3` (Wait does) it moves her 5% a frame toward the logged position and sets her facing to the logged facing.
+- **Why it's stale.** Only Nana's own routine logs Popo (`ftCo_800B0918`, which advances the log pointers) and sets or clears the flag (`ftCo_800B101C`: set when she's near Popo and can follow, cleared when she's too far or he's in an up-B). With her AI off, the log stops on the frames before the event first held her still, as the match began, and the flag stays set. A savestate doesn't restore the CPU block (see Edgeguard in DEVELOPMENT.md), so a load doesn't fix either. Every attempt, Nana stood on top of Popo, then slid toward where Popo stood at the start and turned to the way he faced then.
+- **The fix.** `HoldStill` clears the flag every frame, beside `cpu.ai` 15. `PlaceClimbers` holds both climbers still before it places them, so the CPU proc after a reset or a retry can't pull Nana off her spot. Nothing else in the DOL writes that bit (the readers of `fp + 0x1B82` are CPU behaviors, which `cpu.ai` 15 skips). Edgeguard Training keeps Nana's AI on and seeds her log from Popo instead, since its Nana should follow.
+
+Other events that set a Nana's `cpu.ai` to 15 (Grab Punish Practice's climbers, for one) keep the flag and will drift the same way if they leave her in Wait.
+
+### Escape DI (T11)
+
+The event's **Escape DI** row (default Off) draws an arrow on you while you're thrown: where to hold the control stick for the DI that gets you away.
+
+- **DI on a throw.** A throw's release (`ftCo_800DE7C0`) sets your knockback (`ftCo_8008DCE0`) and DIs it right away (`ftCo_8008E5A4`). That reads only the control stick (`fp->input.lstick`), and turns the launch toward it by PlCo `0x1A8` (18) degrees times `d|d|`, where `d` is the stick's component across the launch (the cross product with the unit launch). So the most DI is a full stick straight across the launch, and holding along it gives none.
+- **No C-stick.** The C-stick is read only by `ftCo_Damage_OnExitHitlag` (`8008E714`), the ASDI that runs as hitlag ends, which takes it over the control stick when it's past its threshold (`800DF608`). A throw's release has no hitlag, so the C-stick does nothing on a throw, and neither does SDI.
+- **Which way you go.** `ftCo_8008DCE0` sends you at the throw's angle with `x = cos(angle) x` the thrower's facing at the release (`facing_dir_1` is minus his facing, and the velocity's x is `-x x facing_dir_1`). Popo's (and Nana's) throws: forward 45, back 60, up 88, down 80 degrees (`PlPp.dat`). The back throw's script turns him around on frame 8, so it sends you behind where he faced as it started. The event takes the side from the thrower's facing as the throw starts, reversed for a back throw.
+- **Which frame's stick.** The release runs in the thrower's animation callback, in the animation proc (s_link 1). The input proc (`PlayerThink_Interrupt`, `8006AD10`, s_link 3) builds `input.lstick`, so the release reads the stick from your last frame in the Thrown state. The arrow updates in the event's s_link 15 proc, so its color on your last Thrown frame is the stick the release reads, and it keeps that color for 45 frames after.
+- **Which side it points.** Away: straight across the launch on the side that turns it down toward its own side, so you land farther from the climbers (the down throw's 80 degrees becomes 62, against 98 DI'd in). On a down throw handoff, Nicki's data sheet has the regrab window a frame shorter DI'd in for Marth (2 against 3), Mewtwo (5, 6), Captain Falcon (3, 4), Ganondorf (3, 4) and Bowser (6, 7), and its notes say DI in escapes Luigi unless the regrabber is right on top of the thrower, so the arrow points in for those six. Fox, Falco, Pikachu and Sheik have shorter windows DI'd away, Jigglypuff, Kirby and Mario the same either way, and the sheet doesn't list the rest, so they get away. Nana's forward, back and up throws end the chain, so the arrow points away on those for everyone.
+- **Colors.** Yellow until your stick gives at least 80% of the arrow's DI (`d|d|` against the arrow's), then green. After the release: green if your last Thrown frame's stick gave that much, red if not. The arrow is 16 long from your ECB's middle, with a 5-long head, 4 pixels wide, drawn over everything.
+- **Saved** in the global flags word's byte 0 bit 2 (`TM_FLAG_ESCAPE_IC_DI`), Off as 0: the `TYEX` record had no bit left.
+
 ### The techniques
 
 1. **Down throw handoff.** Above. One handoff is always possible, while a second is "possible but iffy" ([Smashboards Q&A](https://smashboards.com/threads/general-ics-q-a-thread.199633/page-106)): the second depends on Nana's random throw.
@@ -270,6 +293,9 @@ The event has only the down throw handoff because it's the one whose timing is f
 - Mashing out of Nana's grab during a pummel at 0% to 20%.
 - Popo regrabs Nana's down throw, and the chain goes on until a throw other than down.
 - Nana's AI level is Popo's percent / 20, and the event leaves Popo at 0%. Nothing in the grab routine reads the level.
+- Nana stays on top of Popo, facing you, from the reset until her regrab, every attempt and after missed-grab retries (the copy flag fix).
+- Escape DI: the arrow comes up as each throw starts, from your middle, pointing straight across the launch: down and away on Popo's down throw (in for Marth, Luigi, Mewtwo, Falcon, Ganondorf and Bowser), and away on Nana's other throws, behind her on a back throw. It's yellow, green while the stick is held its way, and after the release green or red for the stick held on your last Thrown frame. With Handoff on None it never shows.
+- Escape DI: holding the arrow's way, then letting go on the release frame, still DIs the throw (and the arrow stays green). Holding it only from the release frame doesn't. The Training Lab's DI display, or the launch you see, shows which.
 
 ## Sources
 
