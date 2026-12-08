@@ -88,7 +88,7 @@ class LedgechaseCatalogueTests(unittest.TestCase):
     def test_the_laser_rally_ends_the_character_page_on_the_training_select_and_final_destination(self):
         character = self.word(self.functions[0] + 2 * 4)
         descriptor = self.word(self.word(character + 8) + 11 * 4)
-        self.assertEqual(self.text(self.word(descriptor)).strip(), 'Powershield Powershielded Laser Training')
+        self.assertEqual(self.text(self.word(descriptor)).strip(), 'Powershield Powershielded Laser')
         self.assertEqual(self.text(self.word(descriptor + 8)), 'psrally')
         self.assertEqual(self.m.call(self.functions[10], 2, 11), 23)  # SLCHRKIND_TRAINING
         self.assertEqual(self.m.call(self.functions[11], 2, 11), 0)  # no stage select

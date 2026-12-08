@@ -1,6 +1,6 @@
-# Powershield Powershielded Laser Training
+# Powershield Powershielded Laser
 
-Select **Character-specific Tech → Powershield Powershielded Laser Training** (the twelfth event), or find it in All Events. You play Falco, and the CPU powershields every laser you shoot, which sends it back at you. Powershield it, and it goes back to the CPU, which powershields it again. Source: [src/psrally.c](../src/psrally.c).
+Select **Character-specific Tech → Powershield Powershielded Laser** (the twelfth event), or find it in All Events. You play Falco, and the CPU powershields every laser you shoot, which sends it back at you. Powershield it, and it goes back to the CPU, which powershields it again. Source: [src/psrally.c](../src/psrally.c).
 
 The character select is the training one, with Falco the only choice for you and Marth locked in as the CPU. There's no stage select: the match is on Final Destination, with you at x = −60 facing right and the CPU at +60 facing left, where FD's spawns put you. Hazards, stocks and the score are off, as in Powershield Training.
 

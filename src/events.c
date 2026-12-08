@@ -615,7 +615,7 @@ EventDesc Powershield = {
  * locked on the character select; Final Destination, no stage select. */
 EventDesc PowershieldRally = {
     .tyro_edited = true,
-    .eventName = "Powershield Powershielded Laser Training\n",
+    .eventName = "Powershield Powershielded Laser\n",
     .eventDescription = "Shoot a laser: the CPU powershields\nit back. Now powershield it!",
     .eventFile = "psrally",
     .jumpTableIndex = -1,

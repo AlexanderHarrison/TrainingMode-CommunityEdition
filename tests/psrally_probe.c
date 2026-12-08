@@ -1,4 +1,4 @@
-/* Production Powershield Powershielded Laser Training with fixtures at the
+/* Production Powershield Powershielded Laser with fixtures at the
  * engine boundary: a model of the laser's frame, the CPU's Wait IASA and the
  * hit check against its reflect and shield bubbles. */
 #include "../src/psrally.c"
