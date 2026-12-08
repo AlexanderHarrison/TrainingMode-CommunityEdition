@@ -6,8 +6,9 @@
  * magenta forward) out of a dash, go. src/threat_lines.h, which Training Mode
  * draws them with, has the distances and places them: on the ground at the
  * fighter's feet, and in the air where it left the ground, on the floor under
- * it, until it lands. No Training Mode exports; it only reads game state and
- * draws. */
+ * it, until it lands and is actionable again; a dash holds them where it
+ * started, eating the front half as it goes, and a run hides the back half.
+ * No Training Mode exports; it only reads game state and draws. */
 #include "../../MexTK/mex.h"
 #define GrColl_RaycastGround ((int (*)(Vec3 *, int *, int *, Vec3 *, int, int, int, void *, float, float, float, \
                                        float, float))0x8004F008) /* threat_lines.h's floor under a fighter */
@@ -52,7 +53,7 @@ static int shown(int port) {
 
 /* Training Mode's stage overlay begin for lines, with depth testing off so
  * nothing hides them. */
-static void begin(void) {
+static void begin(int count) {
     Mtx mtx;
     ClearVtxDesc();
     SetCurrentMtx(0);
@@ -66,7 +67,7 @@ static void begin(void) {
     SetVtxDesc(GX_VA_POS, GX_DIRECT);
     SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
     SetCullMode(0);
-    Begin(GX_LINES, GX_VTXFMT0, THREAT_VERTICES);
+    Begin(GX_LINES, GX_VTXFMT0, count);
 }
 
 static void vertex(float x, float y, GXColor color) {
@@ -93,8 +94,10 @@ static void draw(GOBJ *gobj, int pass) {
             continue;
         }
         if (!ThreatLines_Track(a, fighter, 0, bottom)) continue;
-        begin();
-        ThreatLines_Emit(a, ((FighterData *)fighter->userdata)->kind, vertex);
+        int kind = ((FighterData *)fighter->userdata)->kind, count = ThreatLines_Emit(a, kind, 0);
+        if (!count) continue; /* A run past every line's front half. */
+        begin(count);
+        ThreatLines_Emit(a, kind, vertex);
     }
 }
 

@@ -37,11 +37,14 @@ STOP, R13, FIFO = 0x80004000, 0x804DB6A0, 0xCC008000
 SCENE, ONLINE_PTR, ONLINE = 0x80479D30, R13 - 0x49E4, 0x80B10000
 LINES_GOBJ, CAMERA = 0x80E00000, 0x80D00000
 FIGHTER_GOBJ, FIGHTER = 0x80C00000, 0x80A00000
-GX_LINES, WIDTH, TICK, LIFT, VERTICES = 0xA8, 18, 3.0, 1.0, 30
+GX_LINES, WIDTH, TICK, LIFT, VERTICES = 0xA8, 18, 3.0, 1.0, 40  # VERTICES: the most in a batch.
 # FighterData (MexTK's fighter.h): kind, state, position, air state, and the dead flag's word and bit.
 FT_KIND, FT_STATE, FT_X, FT_Y, FT_AIR, FT_DEAD, DEAD_BIT, FT_SIZE = 0x4, 0x10, 0xB0, 0xB4, 0xE0, 0x221C, 0x40, 0x2530
+# Facing, the state's frame, state_var1 (a landing's allow_interrupt) and the normal landing lag.
+FT_FACING, FT_FRAME, FT_VAR1, FT_LANDING_LAG = 0x2C, 0x894, 0x2340, 0x1F4
 FOX, FALCON, PEACH, POPO, NANA, GANONDORF, ROY = 1, 2, 9, 10, 11, 25, 26
 WAIT, JUMPF, FALL, REBIRTHWAIT = 14, 25, 29, 13
+DASH, RUN, RUNBRAKE, KNEEBEND, LANDING, LANDINGFALLSPECIAL = 20, 21, 23, 24, 42, 43
 # The OSD palette's Yellow, Blue, Cyan, Red and Magenta, premultiplied at 230.
 PALETTE = [0xFFF000, 0x4691FF, 0x00FFFF, 0xFF4646, 0xFF50FF]
 COLORS = [(((rgb >> 16) * 230 // 255) << 24 | ((rgb >> 8 & 255) * 230 // 255) << 16 |
@@ -156,7 +159,8 @@ class Machine:
         self.w(ONLINE_PTR, ONLINE if buffer else 0)
         self.cpu.mem_write(ONLINE, bytes([local]))
 
-    def fighter(self, port, kind, x, y, air=False, state=WAIT, dead=False, cpu=False, which=0):
+    def fighter(self, port, kind, x, y, air=False, state=WAIT, dead=False, cpu=False, which=0,
+                facing=1.0, frame=0.0, interruptible=False, landing_lag=4.0):
         """A port's main fighter; which=1 lays out a second fighter for the slot."""
         gobj, data = FIGHTER_GOBJ + (port * 2 + which) * 0x100, FIGHTER + (port * 2 + which) * 0x3000
         self.cpu.mem_write(data, bytes(FT_SIZE))
@@ -166,6 +170,10 @@ class Machine:
         self.cpu.mem_write(data + FT_X, struct.pack(">2f", x, y))
         self.w(data + FT_AIR, int(air))
         self.w(data + FT_DEAD, DEAD_BIT if dead else 0)
+        self.cpu.mem_write(data + FT_FACING, struct.pack(">f", facing))
+        self.cpu.mem_write(data + FT_FRAME, struct.pack(">f", frame))
+        self.w(data + FT_VAR1, int(interruptible))
+        self.cpu.mem_write(data + FT_LANDING_LAG, struct.pack(">f", landing_lag))
         self.players[port], self.slot_types[port] = gobj, int(cpu)
 
     def remove(self, port):
@@ -265,7 +273,7 @@ class Machine:
             vertices.append((x, y, (words[i + 3] << 24) | (words[i + 4] << 16) | (words[i + 5] << 8) | words[i + 6]))
         result = []
         for shape, fmt, count, *_ in begins:
-            assert (shape, fmt, count) == (GX_LINES, 0, VERTICES)
+            assert (shape, fmt) == (GX_LINES, 0) and 0 < count <= VERTICES and count % 2 == 0
             result.append(vertices[:count])
             vertices = vertices[count:]
         assert vertices == [], 'every vertex in a batch'
@@ -524,6 +532,34 @@ class DrawTests(unittest.TestCase):
                 first = m.draw()
                 self.assertEqual(m.draw(), first)
 
+    def test_a_wavedash_slides_across_the_lines_until_it_s_actionable(self):
+        for which in CODES:
+            with self.subTest(code=which):
+                m = started(which)
+                m.fighter(0, FOX, 0.0, 0.0, state=KNEEBEND)
+                m.draw()
+                m.fighter(0, FOX, 12.0, 0.0, state=LANDINGFALLSPECIAL, frame=8.0)
+                self.assertLines(m.draw()[0], FOX, 0.0, 0.0)
+                m.fighter(0, FOX, 13.0, 0.0)
+                self.assertLines(m.draw()[0], FOX, 13.0, 0.0)
+
+    def test_a_dash_eats_the_front_half_and_a_run_drops_the_back(self):
+        dash = abs(TABLE[FOX][0])
+        for which in CODES:
+            with self.subTest(code=which):
+                m = started(which)
+                m.fighter(0, FOX, 0.0, 0.0, state=DASH)
+                m.draw()
+                m.fighter(0, FOX, 8.0, 0.0, state=DASH)
+                yellow = [v[0] for v in m.draw()[0] if v[2] == COLORS[0]]
+                self.assertEqual(yellow, [f32(-dash), 0.0, 8.0, f32(dash)] + [f32(-dash)] * 2 + [f32(dash)] * 2)
+                m.fighter(0, FOX, 30.0, 0.0, state=RUN)
+                batch = m.draw()[0]
+                self.assertNotIn(COLORS[0], [v[2] for v in batch])  # The dash line: no back, and eaten.
+                self.assertTrue(all(v[0] >= 30.0 for v in batch))
+                m.fighter(0, FOX, 60.0, 0.0, state=RUN)
+                self.assertEqual(m.draw(), [])  # Past every line's front: no batch at all.
+
 
 def probe():
     """Training Mode's stage overlay in its probe, or None without devkitPPC."""
@@ -550,21 +586,35 @@ class SameAsTrainingModeTests(unittest.TestCase):
         iso = tl.Machine()
         iso.fn("TestSet", 0, flags)
         gecko = started(which)
-        # Fox (human) and a CPU Peach: a dash, a jump over a platform, a landing on it, and walking off.
+        # Fox (human) and a CPU Peach: a jump over a platform, a landing on it and its lag, walking off,
+        # then a dash, a run past every line's front, a wavedash out of a dash and its slide.
+        left = {'facing': -1.0}
         steps = [
             ((0, FOX, -30.0, 0.0, False, WAIT), (1, PEACH, 30.0, 0.0, False, WAIT)),
             ((0, FOX, -35.0, 12.0, True, JUMPF), (1, PEACH, 35.0, 12.0, True, JUMPF)),
             ((0, FOX, -40.0, 30.0, True, JUMPF), (1, PEACH, 40.0, 30.0, True, JUMPF)),
-            ((0, FOX, -45.0, f32(27.2), False, WAIT), (1, PEACH, 45.0, f32(27.2), False, WAIT)),
+            ((0, FOX, -45.0, f32(27.2), False, LANDING, {'frame': 2.0, 'interruptible': True}),
+             (1, PEACH, 45.0, f32(27.2), False, LANDING, {'frame': 2.0, 'interruptible': True})),
+            ((0, FOX, -46.0, f32(27.2), False, WAIT), (1, PEACH, 46.0, f32(27.2), False, WAIT)),
             ((0, FOX, -60.0, 20.0, True, FALL), (1, PEACH, 60.0, 20.0, True, FALL)),
             ((0, FOX, -80.0, 5.0, True, FALL), (1, PEACH, 80.0, 5.0, True, FALL)),
             ((0, FOX, -10.0, 70.0, True, FALL), (1, PEACH, 10.0, 70.0, True, FALL)),
+            ((0, FOX, -30.0, 0.0, False, WAIT), (1, PEACH, 30.0, 0.0, False, WAIT)),
+            ((0, FOX, -30.0, 0.0, False, DASH), (1, PEACH, 30.0, 0.0, False, DASH, left)),
+            ((0, FOX, -20.0, 0.0, False, DASH), (1, PEACH, 20.0, 0.0, False, DASH, left)),
+            ((0, FOX, 0.0, 0.0, False, RUN), (1, PEACH, 0.0, 0.0, False, RUN, left)),
+            ((0, FOX, 30.0, 0.0, False, RUNBRAKE), (1, PEACH, -50.0, 0.0, False, RUNBRAKE, left)),
+            ((0, FOX, 31.0, 0.0, False, WAIT), (1, PEACH, -51.0, 0.0, False, WAIT, left)),
+            ((0, FOX, 31.0, 0.0, False, DASH), (1, PEACH, -51.0, 0.0, False, DASH)),
+            ((0, FOX, 33.0, 0.0, False, KNEEBEND), (1, PEACH, -48.0, 0.0, False, KNEEBEND)),
+            ((0, FOX, 40.0, 0.0, False, LANDINGFALLSPECIAL), (1, PEACH, -40.0, 0.0, False, LANDINGFALLSPECIAL)),
+            ((0, FOX, 44.0, 0.0, False, WAIT), (1, PEACH, -36.0, 0.0, False, WAIT)),
         ]
         for step in steps:
-            for port, kind, x, y, air, state in step:
+            for port, kind, x, y, air, state, *more in step:
                 cpu = port == 1
-                iso.fighter(port, kind, x, y, air=air, state=state, cpu=cpu)
-                gecko.fighter(port, kind, x, y, air=air, state=state, cpu=cpu)
+                iso.fighter(port, kind, x, y, air=air, state=state, cpu=cpu, **(more[0] if more else {}))
+                gecko.fighter(port, kind, x, y, air=air, state=state, cpu=cpu, **(more[0] if more else {}))
             want = [[(vx, vy, int.from_bytes(bytes(rgba), 'big')) for vx, vy, _, rgba in vertices]
                     for *_, vertices in iso.draws()]
             self.assertEqual(gecko.draw(), want, step)
