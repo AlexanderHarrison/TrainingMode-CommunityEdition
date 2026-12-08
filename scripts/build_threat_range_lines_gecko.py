@@ -17,6 +17,7 @@ SOURCE = ROOT / "slippi-gecko-codes/threat-range-lines"
 HOOK = 0x802F390C  # InitHUD, first instruction (mflr r0); only StartMelee calls it. Every code uses it: enable one.
 COLORS = "*Yellow: dash. Cyan: short hop. Magenta: full hop. Green: platform drop."
 TICKS = "*Each hop's line: shortest landing (tick down) to farthest (tick up)."
+RUN = "*In a run, ahead: cyan short hop, magenta double jump, orange wavedash."
 SAME_HOOK = "*Enable only one Threat Range Lines code."
 # Stem, name, who it's for and the define for each code.
 CODES = [
@@ -32,7 +33,7 @@ CODES = [
 def build():
     for stem, name, description, define in CODES:
         build_code(SOURCE, ROOT / "build" / f"{stem}-gecko", HOOK, [
-            f"$Threat Range Lines ({name}) (Slippi NTSC 1.02) [Tyro]", description, COLORS, TICKS, SAME_HOOK],
+            f"$Threat Range Lines ({name}) (Slippi NTSC 1.02) [Tyro]", description, COLORS, TICKS, RUN, SAME_HOOK],
             stem, None, [define] if define else [])
 
 

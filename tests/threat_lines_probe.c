@@ -1,6 +1,6 @@
 /* Threat Range Lines from the production stage overlay. The fighters (with
  * their attributes), the stage's floor lines (through the game's own collision
- * pointers), PlCo's platform drop speed, the settings and the savestate
+ * pointers), PlCo's values the flights use, the settings and the savestate
  * restore serial are fixtures; tests/test_threat_lines.py drives it. The GX state calls
  * are recorded here, and the test reads the vertices from the GX FIFO writes.
  * Floats cross as their bits. */
@@ -118,6 +118,10 @@ int TestInit(void) {
     TestClear(test_enabled, sizeof(test_enabled));
     TestClear(&test_common, sizeof(test_common));
     test_common.x46c = -0.5f;
+    test_common.friction_mult = 2;
+    test_common.escapeair_vel = 3.1f;
+    test_common.escapeair_veldecaymult = 0.9f;
+    test_common.x344 = 10;
     test_stage.verts = 0;
     test_stage.lines = test_descs;
     for (int i = 0; i < TEST_LINES; ++i) test_lines[i].desc = &test_descs[i];
@@ -159,6 +163,18 @@ void TestLine(int i, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1, int how
 }
 /* PlCo 0x46C: how fast the platform drop starts falling. */
 void TestPassSpeed(uint32_t vy) { test_common.x46c = test_float(vy); }
+/* PlCo's other values the run lines use: 0, 0x6C (ground friction's multiplier
+ * above walking speed); 1, 0x338 (the air dodge's speed); 2, 0x33C (its decay);
+ * 3, 0x344 (its landing lag). */
+void TestCommon(int what, uint32_t value) {
+    float v = test_float(value);
+    switch (what) {
+    case 0: test_common.friction_mult = v; break;
+    case 1: test_common.escapeair_vel = v; break;
+    case 2: test_common.escapeair_veldecaymult = v; break;
+    case 3: test_common.x344 = v; break;
+    }
+}
 /* A port's fighter. Bit 0 of how: present; bit 1: the other fighter in its
  * slot; bit 2: in the air; bit 3: dead; bit 4: a CPU (slot type 1, or else 0,
  * a human). (Eight arguments at most: the rest would go on the stack.) */
@@ -177,9 +193,12 @@ void TestFighter(int ply, int kind, uint32_t x, uint32_t y, int state, int how) 
 }
 /* The rest of a port's current fighter: the way it faces, its state's frame,
  * state_var1 (Landing's and LandingFallSpecial's allow_interrupt), its normal
- * landing lag and the floor line it stands on (coll_data.ground_index). */
-void TestFighterMore(int ply, uint32_t facing, uint32_t frame, int var1, uint32_t landing_lag, int ground) {
+ * landing lag, the floor line it stands on (coll_data.ground_index) and its
+ * ground speed (phys.self_vel_ground.X). */
+void TestFighterMore(int ply, uint32_t facing, uint32_t frame, int var1, uint32_t landing_lag, int ground,
+                     uint32_t speed) {
     FighterData *ft = &test_data[ply][test_which[ply]];
+    ft->phys.self_vel_ground.X = test_float(speed);
     ft->facing_direction = test_float(facing);
     ft->state.frame = test_float(frame);
     ft->state_var.state_var1 = var1;
@@ -211,24 +230,57 @@ uint32_t TestAnchor(int ply, int what) {
     case 2: return a->live;
     case 3: return test_bits(a->eaten);
     case 4: return (uint32_t)(int)a->dir;
-    case 5: return a->back;
+    case 5: return a->run;
     case 6: return a->dashing;
     case 7: return (uint32_t)a->line;
+    case 8: return test_bits(a->speed);
     }
     return 0;
 }
 /* The last fighter's plan (stage_overlay_game.c's threat_plan): 0, how many
- * floors; for floor i, 1 its h, 2 its chain, 3 to 6 lo, 7 to 10 hi, 11 to 14
- * its ends (x0, y0, x1, y1); 15 to 18, the ceilings. */
-uint32_t TestPlan(int i, int what) {
+ * floors; for floor i, 1 its h, 2 its chain, 3 line n's lo, 4 its hi, 5 end n
+ * (x0, y0, x1, y1); 6, line n's ceiling. */
+uint32_t TestPlan(int i, int what, int n) {
     const ThreatFloor *f = &threat_plan.floors[i];
-    if (what == 0) return threat_plan.count;
-    if (what == 1) return test_bits(f->h);
-    if (what == 2) return f->chain;
-    if (what < 7) return test_bits(f->lo[what - 3]);
-    if (what < 11) return test_bits(f->hi[what - 7]);
-    if (what < 15) return test_bits((&f->x0)[what - 11]);
-    return test_bits(threat_plan.ceiling[what - 15]);
+    switch (what) {
+    case 0: return threat_plan.count;
+    case 1: return test_bits(f->h);
+    case 2: return f->chain;
+    case 3: return test_bits(f->lo[n]);
+    case 4: return test_bits(f->hi[n]);
+    case 5: return test_bits((&f->x0)[n]);
+    }
+    return test_bits(threat_plan.ceiling[n]);
+}
+/* A port's current fighter's run flights out of a run at speed, to one height
+ * h: 0, the short hop forward's landing; 1, back fast falling; 2, back
+ * floating; 3, its apex; 4, the double jump forward's landing; 5, back's; 6,
+ * its highest; 7, the wavedash forward; 8, back; 9, where the short hop forward
+ * leaves the ground; 10, how fast; 11, back's speed. */
+uint32_t TestRun(int ply, int what, uint32_t speed, uint32_t h) {
+    const FighterData *ft = &test_data[ply][test_which[ply]];
+    const ThreatChar *c = &ThreatChars[ft->kind];
+    float v = test_float(speed), height = test_float(h), land = THREAT_NONE, apex = 0;
+    ThreatLaunch l;
+    switch (what) {
+    case 0: case 3: case 9: case 10:
+        ThreatLines_RunLaunch(&l, ft, c, v, 1, false, false);
+        if (what == 9) return test_bits(l.x);
+        if (what == 10) return test_bits(l.vx);
+        apex = ThreatLines_FlyLaunch(ft, c, &l, &height, 1, &land);
+        return test_bits(what == 3 ? apex : land);
+    case 1: case 2: case 11:
+        ThreatLines_RunLaunch(&l, ft, c, v, -1, false, what == 1);
+        if (what == 11) return test_bits(l.vx);
+        ThreatLines_FlyLaunch(ft, c, &l, &height, 1, &land);
+        return test_bits(land);
+    case 4: case 5: case 6:
+        apex = ThreatLines_DoubleJump(ft, c, v, what == 5, &height, 1, &land);
+        return test_bits(what == 6 ? apex : land);
+    case 7: case 8:
+        return test_bits(ThreatLines_Wavedash(ft, v, what == 7 ? 1 : -1));
+    }
+    return 0;
 }
 /* ThreatLines_Fly for a port's current fighter to one height: what 0, where it
  * lands there (THREAT_NONE if it doesn't); 1, its apex. */
@@ -277,6 +329,7 @@ int TestInfo(int what) {
     case 28: return ASID_PASSIVECEIL;
     case 29: return (int)((u8 *)&test_data[0][0].coll_data.ground_index - (u8 *)&test_data[0][0]);
     case 30: return (int)((u8 *)&test_data[0][0].attr - (u8 *)&test_data[0][0]);
+    case 31: return (int)((u8 *)&test_data[0][0].phys.self_vel_ground.X - (u8 *)&test_data[0][0]);
     }
     return -1;
 }
@@ -284,6 +337,7 @@ uint32_t TestConstant(int what) {
     switch (what) {
     case 0: return test_bits(THREAT_TICK);
     case 1: return test_bits(THREAT_START_TICK);
+    case 2: return test_bits(THREAT_WD_COS);
     }
     return 0;
 }

@@ -47,13 +47,15 @@ FT_KIND, FT_STATE, FT_X, FT_Y, FT_AIR, FT_DEAD, DEAD_BIT, FT_SIZE = 0x4, 0x10, 0
 # Facing, the state's frame, state_var1 (a landing's allow_interrupt), the normal landing lag, the
 # common attributes (walk_initial_velocity first) and coll_data.ground_index.
 FT_FACING, FT_FRAME, FT_VAR1, FT_LANDING_LAG, FT_ATTR, FT_GROUND = 0x2C, 0x894, 0x2340, 0x1F4, 0x110, 0x83C
+FT_SPEED = 0xEC  # phys.self_vel_ground.X: a run's lines go from its ground speed.
 FOX, FALCON, PEACH, POPO, NANA, GANONDORF, ROY = 1, 2, 9, 10, 11, 25, 26
 WAIT, JUMPF, FALL, REBIRTHWAIT, DAMAGEHI1, PASSIVE = 14, 25, 29, 13, 75, 199
 DASH, RUN, RUNBRAKE, KNEEBEND, LANDING, LANDINGFALLSPECIAL = 20, 21, 23, 24, 42, 43
 # The stage's collision, through the game's pointers (MexTK's collision.h): stc_colldata
 # (CollDataStage: vert_num 0x4, lines 0x8, line_num 0xC), stc_collline (CollLine, 8 bytes, its
 # desc first), stc_collvert (CollVert, 0x18 bytes, pos_curr at 0x8); and stc_ftcommon, PlCo's
-# common data (the drop's speed at 0x46C).
+# common data (the drop's speed at 0x46C, and the friction multiplier above walking speed and the
+# air dodge's speed, decay and landing lag at 0x6C, 0x338, 0x33C and 0x344, which a run's lines use).
 COLLDATA_PTR, COLLLINE_PTR, COLLVERT_PTR, FTCOMMON_PTR = R13 - 0x51EC, R13 - 0x51E4, R13 - 0x51E8, R13 - 0x514C
 COLLDATA, DESCS, LINES, VERTS, FTCOMMON = 0x80B20000, 0x80B21000, 0x80B22000, 0x80B23000, 0x80B24000
 LINE_ENABLED = 0x80054ED8  # GrColl_CheckIfLineEnabled.
@@ -133,6 +135,10 @@ class Machine:
         self.w(COLLVERT_PTR, VERTS)
         self.w(FTCOMMON_PTR, FTCOMMON)
         self.pass_speed(-0.5)
+        common = tl.iso_data()[1]
+        for offset, name in ((0x6C, "above_walk"), (0x338, "dodge_speed"), (0x33C, "dodge_decay"),
+                             (0x344, "dodge_landing")):
+            self.cpu.mem_write(FTCOMMON + offset, struct.pack(">f", common[name]))
         self.lines(tl.STAGE)
         for address in (MARKER, *NATIVES):  # Only where the stubs are: a hook on every instruction is slow.
             self.cpu.hook_add(UC_HOOK_CODE, self.native, begin=address, end=address)
@@ -169,9 +175,9 @@ class Machine:
         self.cpu.mem_write(FTCOMMON + 0x46C, struct.pack(">f", vy))
 
     def fighter(self, port, kind, x, y, air=False, state=WAIT, dead=False, cpu=False, which=0,
-                facing=1.0, frame=0.0, interruptible=False, landing_lag=4.0, ground=None):
+                facing=1.0, frame=0.0, interruptible=False, landing_lag=4.0, ground=None, speed=0.0):
         """A port's main fighter; which=1 lays out a second fighter for the slot. ground: the
-        floor line it stands on, or the one under it."""
+        floor line it stands on, or the one under it; speed: its ground speed."""
         gobj, data = FIGHTER_GOBJ + (port * 2 + which) * 0x100, FIGHTER + (port * 2 + which) * 0x3000
         self.cpu.mem_write(data, bytes(FT_SIZE))
         self.w(gobj + 0x2C, data)
@@ -181,6 +187,7 @@ class Machine:
         self.w(data + FT_AIR, int(air))
         self.w(data + FT_DEAD, DEAD_BIT if dead else 0)
         self.cpu.mem_write(data + FT_FACING, struct.pack(">f", facing))
+        self.cpu.mem_write(data + FT_SPEED, struct.pack(">f", speed))
         self.cpu.mem_write(data + FT_FRAME, struct.pack(">f", frame))
         self.w(data + FT_VAR1, int(interruptible))
         self.cpu.mem_write(data + FT_LANDING_LAG, struct.pack(">f", landing_lag))
@@ -365,9 +372,9 @@ class HookTests(unittest.TestCase):
 
 @unittest.skipUnless(ISO.exists(), "needs melee.iso at the repo root for the fighters' attributes")
 class DrawTests(unittest.TestCase):
-    def assertDrawn(self, batch, m, kind, x, y, line=None, held=0, eaten=0.0, back=True):
+    def assertDrawn(self, batch, m, kind, x, y, line=None, held=0, eaten=0.0, speed=None):
         """batch is a fighter's lines as tests/test_threat_lines.py's expected() has them."""
-        want = tl.expected(m.stage, kind, x, y, line, held, eaten, back)
+        want = tl.expected(m.stage, kind, x, y, line, held, eaten, speed)
         self.assertEqual(len(batch), len(want))
         for got, (wx, wy, line_kind) in zip(batch, want):
             self.assertEqual(got[2], rgba(line_kind))
@@ -581,18 +588,21 @@ class DrawTests(unittest.TestCase):
         m.fighter(0, FOX, -7.0, 0.0)
         self.assertDrawn(m.draw()[0], m, FOX, -7.0, 0.0)
 
-    def test_a_dash_eats_the_front_halves_and_a_run_drops_the_back(self):
+    def test_a_dash_eats_the_front_halves_and_a_run_follows_with_its_lines(self):
         m = started('all')
         m.fighter(0, FOX, -60.0, 0.0, state=DASH)
         m.draw()
         m.fighter(0, FOX, -52.0, 0.0, state=DASH)
         self.assertDrawn(m.draw()[0], m, FOX, -60.0, 0.0, held=1, eaten=8.0)
-        m.fighter(0, FOX, -30.0, 0.0, state=RUN)
-        batch = m.draw()[0]
-        self.assertDrawn(batch, m, FOX, -60.0, 0.0, held=1, eaten=30.0, back=False)
-        self.assertTrue(all(v[0] >= -30.0 for v in batch))
-        m.fighter(0, FOX, 70.0, 0.0, state=RUN)
-        self.assertEqual(m.draw(), [])  # Past every line's front: no batch at all.
+        for x, speed in ((-30.0, 2.2), (-8.0, 2.2), (10.0, 1.5)):
+            with self.subTest(x=x):
+                m.fighter(0, FOX, x, 0.0, state=RUN, speed=speed)
+                batch = m.draw()[0]
+                self.assertDrawn(batch, m, FOX, x, 0.0, held=1, speed=speed)
+                colors = {v[2] for v in batch}
+                self.assertEqual(colors, {rgba(tl.SH), rgba(tl.DJ), rgba(tl.WD)})
+        m.fighter(0, FOX, 20.0, 0.0, state=RUN, facing=-1.0, speed=-2.2)  # Left.
+        self.assertDrawn(m.draw()[0], m, FOX, 20.0, 0.0, held=-1, speed=2.2)
 
 
 def probe():
@@ -620,8 +630,8 @@ class SameAsTrainingModeTests(unittest.TestCase):
         iso.fn("TestSet", 0, flags)
         gecko = started(which)
         # Fox (human) and a CPU Peach: a jump over a platform, a landing on it and its lag, a drop
-        # and a fall to the floor, knockback, then a dash, a run past every line's front, a wavedash
-        # out of a dash and its slide.
+        # and a fall to the floor, knockback, then a dash, a run and its brake, a wavedash out of a
+        # dash and its slide, and a run, a wavedash out of it and its slide.
         left = {'facing': -1.0}
         steps = [
             ((0, FOX, -30.0, 0.0, False, WAIT), (1, PEACH, 30.0, 0.0, False, WAIT)),
@@ -637,13 +647,22 @@ class SameAsTrainingModeTests(unittest.TestCase):
             ((0, FOX, -30.0, 0.0, False, WAIT), (1, PEACH, 30.0, 0.0, False, WAIT)),
             ((0, FOX, -30.0, 0.0, False, DASH), (1, PEACH, 30.0, 0.0, False, DASH, left)),
             ((0, FOX, -20.0, 0.0, False, DASH), (1, PEACH, 20.0, 0.0, False, DASH, left)),
-            ((0, FOX, 0.0, 0.0, False, RUN), (1, PEACH, 0.0, 0.0, False, RUN, left)),
-            ((0, FOX, 30.0, 0.0, False, RUNBRAKE), (1, PEACH, -50.0, 0.0, False, RUNBRAKE, left)),
+            ((0, FOX, 0.0, 0.0, False, RUN, {'speed': 2.2}),
+             (1, PEACH, 0.0, 0.0, False, RUN, {'facing': -1.0, 'speed': -1.3})),
+            ((0, FOX, 30.0, 0.0, False, RUNBRAKE, {'speed': 1.1}),
+             (1, PEACH, -50.0, 0.0, False, RUNBRAKE, {'facing': -1.0, 'speed': -0.6})),
             ((0, FOX, 31.0, 0.0, False, WAIT), (1, PEACH, -51.0, 0.0, False, WAIT, left)),
             ((0, FOX, 31.0, 0.0, False, DASH), (1, PEACH, -51.0, 0.0, False, DASH)),
             ((0, FOX, 33.0, 0.0, False, KNEEBEND), (1, PEACH, -48.0, 0.0, False, KNEEBEND)),
             ((0, FOX, 40.0, 0.0, False, LANDINGFALLSPECIAL), (1, PEACH, -40.0, 0.0, False, LANDINGFALLSPECIAL)),
             ((0, FOX, 44.0, 0.0, False, WAIT), (1, PEACH, -36.0, 0.0, False, WAIT)),
+            ((0, FOX, 20.0, 0.0, False, RUN, {'facing': -1.0, 'speed': -2.2}),
+             (1, PEACH, -20.0, 0.0, False, RUN, {'speed': 1.3})),
+            ((0, FOX, 18.0, 0.0, False, KNEEBEND, {'facing': -1.0, 'speed': -1.9}),
+             (1, PEACH, -19.0, 0.0, False, KNEEBEND, {'speed': 1.1})),
+            ((0, FOX, 10.0, 0.0, False, LANDINGFALLSPECIAL, {'facing': -1.0, 'speed': -2.6}),
+             (1, PEACH, -12.0, 0.0, False, LANDINGFALLSPECIAL, {'speed': 2.6})),
+            ((0, FOX, -6.0, 0.0, False, WAIT, left), (1, PEACH, 4.0, 0.0, False, WAIT)),
         ]
         for step in steps:
             for port, kind, x, y, air, state, *more in step:

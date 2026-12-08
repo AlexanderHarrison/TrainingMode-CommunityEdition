@@ -92,6 +92,7 @@ def r(x):
 class Fighter(jt.Fighter):
     def __init__(self, iso, prefix, kind, co):
         super().__init__(iso, prefix, kind, co)
+        self.kind = kind
         ft = next(off for n, off in f.archive(f.read_file(iso, prefix + '.dat'))[1].items() if n.startswith('ftData'))
         common = f.u32(self.body, ft)
         self.a = {name: (f.u32 if name == 'max_jumps' else f.f32)(self.body, common + 4 * i)
@@ -193,7 +194,8 @@ def read_common(iso):
     c = f.u32(body, roots['ftLoadCommonData'])
     return dict(friction_mul=f.f32(body, c + 0x60), above_walk=f.f32(body, c + 0x6C),
                 fall_blend_thresh=f.f32(body, c + 0x444), fall_blend_rate=f.f32(body, c + 0x448),
-                pass_vy=f.f32(body, c + 0x46C))
+                pass_vy=f.f32(body, c + 0x46C), dodge_speed=f.f32(body, c + 0x338),
+                dodge_decay=f.f32(body, c + 0x33C), dodge_landing=f.f32(body, c + 0x344))
 
 
 def deaccel(v, friction):
@@ -315,60 +317,95 @@ def jump(ft, c, x, vx, full, drift):
     raise RuntimeError('never landed')
 
 
-def ecb_constants(ft):
-    """fly()'s ECB bottoms: JumpF's mean from its 9th frame (airborne frame 10, when the lock
-    ends) to its end, and Fall's mean over its loop; and JumpF's length."""
-    end = ft.frames('JumpF')
-    jumpf = [ft.bottom('JumpF', k) for k in range(ECB_LOCK - 1, int(end))]
+def ecb_constants(ft, move='JumpF'):
+    """fly()'s ECB bottoms: a jump's (JumpF's, or JumpAerialF's for the double jump) mean from
+    its 9th frame (airborne frame 10, when the lock ends) to its end, and Fall's mean over its
+    loop; and the jump's length."""
+    end = ft.frames(move)
+    jump = [ft.bottom(move, k) for k in range(ECB_LOCK - 1, int(end))]
     fall = [ft.bottom('Fall', k) for k in range(int(max(ft.frames('Fall'), 1)))]
-    return r(sum(jumpf) / len(jumpf)), r(sum(fall) / len(fall)), float(end)
+    return r(sum(jump) / len(jump)), r(sum(fall) / len(fall)), float(end)
 
 
 # fly()'s flights, in src/threat_lines.h's ThreatFlight order.
 SH_FAR, SH_NEAR, FH_FAR, FH_NEAR, DROP = range(5)
 FLIGHTS = 5
 MAX_FLY_FRAMES = 300
+PATH_FRAMES = 128  # The longest path the double jump search follows (THREAT_PATH_FRAMES).
+# The shallowest wavedash: the stick at (75, -23) / 80, 17.1 degrees below level, the lowest a
+# controller gives outside the dead zone. The air dodge goes at its angle (ftCommon_8007D9D4).
+WD_COS = r(75 / (75 ** 2 + 23 ** 2) ** 0.5)
+# Whose double jump isn't the common one: Kirby's and Jigglypuff's are multiple jumps, and
+# Ness's, Peach's, Yoshi's and Mewtwo's rise by their animation (ftCo_JumpAerial_CheckInput).
+SPECIAL_DOUBLE_JUMPS = {4, 8, 9, 14, 15, 16}
+
+
+def launch(x, vx, vy, stick, fast, skip, clamp, frames, ecb):
+    """A flight's start (src/threat_lines.h's ThreatLaunch): where and how fast, the stick held
+    (1 forward, -1 back), whether it fast falls the first frame it can, whether its first frame
+    skips physics (a jump from the ground), whether Fall starting holds the speed to the air
+    speed limit, and its animation's length and ECB bottom (Fall's after)."""
+    return dict(x=x, vx=vx, vy=vy, stick=stick, fast=fast, skip=skip, clamp=clamp, frames=frames, ecb=ecb)
+
+
+def stand_launch(a, row, flight, pass_vy):
+    """The standing flights: each hop out of a dash from the table's takeoff, its farthest
+    (forward, no fast fall) and shortest (back, fast falling), and the platform drop."""
+    if flight == DROP:
+        return launch(0.0, 0.0, pass_vy, 1.0, False, False, False, 0.0, row['ecb_fall'])
+    near = flight in (SH_NEAR, FH_NEAR)
+    vy = a['jump_v_init'] if flight in (FH_FAR, FH_NEAR) else a['hop_v_init']
+    return launch(row['takeoff_x'], row['takeoff_vx'], vy, -1.0 if near else 1.0, near, True, True,
+                  row['jump_frames'], row['ecb_jump'])
+
+
+def step(a, row, l, b):
+    """ThreatLines_Step: one frame of flight l for body b ({x, y, vx, vy, k, fast}), and its
+    ECB bottom."""
+    b['k'] += 1
+    k = b['k']
+    if not (l['skip'] and k == 1):
+        if l['clamp'] and k - 1 == l['frames'] and abs(b['vx']) > a['drift_max']:
+            b['vx'] = a['drift_max'] if b['vx'] > 0 else -a['drift_max']
+        if l['fast'] and not b['fast'] and b['vy'] < 0:
+            b['fast'] = True
+        b['vy'] = -a['fast_fall'] if b['fast'] else max(r(b['vy'] - a['gravity']), -a['terminal'])
+        b['vx'] = r(b['vx'] + air_accel(b['vx'], l['stick'], a))
+    b['x'] = r(b['x'] + b['vx'])
+    b['y'] = r(b['y'] + b['vy'])
+    if k >= ECB_LOCK and b['vy'] < 0:
+        return r(b['y'] + (l['ecb'] if k - 1 < l['frames'] else row['ecb_fall']))
+    return b['y']
+
+
+def body(l):
+    return dict(x=l['x'], y=0.0, vx=l['vx'], vy=l['vy'], k=0, fast=False)
+
+
+def fly_launch(a, row, l, heights):
+    """ThreatLines_Fly: flight l to each height (above where it started): ([landing x or None
+    for each height], the highest its ECB's bottom gets)."""
+    b = body(l)
+    prev = apex = 0.0
+    lowest = min(heights + [0.0])
+    land = [None] * len(heights)
+    for _ in range(1, MAX_FLY_FRAMES):
+        bottom = step(a, row, l, b)
+        apex = max(apex, bottom)
+        if b['vy'] < 0:
+            for i, h in enumerate(heights):
+                if land[i] is None and prev > h and bottom <= h:
+                    land[i] = b['x']
+        prev = bottom
+        if b['vy'] < 0 and bottom < lowest:
+            break
+    return land, apex
 
 
 def fly(a, row, flight, heights, pass_vy):
-    """ThreatLines_Fly: one flight to each floor height (above where it left the ground), as the
-    header flies it. The far hops drift forward with no fast fall, the near ones hold back and
-    fast fall the first frame they can, and the drop falls from standing, drifting forward.
-    row holds the table's values (takeoff_x, takeoff_vx, ecb_jump, ecb_fall, jump_frames).
-    Returns ([landing x or None for each height], the highest its ECB's bottom gets)."""
-    drop = flight == DROP
-    near = flight in (SH_NEAR, FH_NEAR)
-    full = flight in (FH_FAR, FH_NEAR)
-    stick = -1.0 if near else 1.0
-    x, vx = (0.0, 0.0) if drop else (row['takeoff_x'], row['takeoff_vx'])
-    vy = pass_vy if drop else a['jump_v_init'] if full else a['hop_v_init']
-    y = prev = apex = 0.0
-    lowest = min(heights + [0.0])
-    land = [None] * len(heights)
-    fast = False
-    for k in range(1, MAX_FLY_FRAMES):
-        if k >= 2 or drop:
-            if not drop and k - 1 == row['jump_frames'] and abs(vx) > a['drift_max']:
-                vx = a['drift_max'] if vx > 0 else -a['drift_max']
-            if near and not fast and vy < 0:
-                fast = True
-            vy = -a['fast_fall'] if fast else max(r(vy - a['gravity']), -a['terminal'])
-            vx = r(vx + air_accel(vx, stick, a))
-        x = r(x + vx)
-        y = r(y + vy)
-        b = 0.0
-        if k >= ECB_LOCK and vy < 0:
-            b = row['ecb_jump'] if not drop and k - 1 < row['jump_frames'] else row['ecb_fall']
-        bottom = r(y + b)
-        apex = max(apex, bottom)
-        if vy < 0:
-            for i, h in enumerate(heights):
-                if land[i] is None and prev > h and bottom <= h:
-                    land[i] = x
-        prev = bottom
-        if vy < 0 and bottom < lowest:
-            break
-    return land, apex
+    """A standing flight (stand_launch) to each height, as the header flies it. row holds the
+    table's values (takeoff_x, takeoff_vx, ecb_jump, ecb_fall, jump_frames)."""
+    return fly_launch(a, row, stand_launch(a, row, flight, pass_vy), heights)
 
 
 def reach(a, row, line, h, pass_vy):
@@ -387,6 +424,136 @@ def reach(a, row, line, h, pass_vy):
     return (lo, far) if far > lo else None
 
 
+def slide(a, c, gr, frames):
+    """ThreatLines_Slide: frames of ground friction from ground speed gr, as jumpsquat and the
+    landings slow down (ft_80084F3C, doubled above walking speed): (how far, the speed left)."""
+    x = 0.0
+    for _ in range(frames):
+        friction = a['ground_friction']
+        if abs(gr) > a['walk_max_vel']:
+            friction = r(friction * c['above_walk'])
+        acc = deaccel(gr, friction)
+        x = r(x + r(gr + acc))
+        gr = r(gr + acc)
+    return x, gr
+
+
+def run_launch(a, row, c, v, stick, full, fast):
+    """A hop out of a run at ground speed v (forward), pressed now: jumpsquat slides with friction,
+    and the hop leaves the ground at that speed times the ground-to-air multiplier plus the
+    stick's push (ftCo_800CB110), held to the limit, then drifts with the stick, fast falling
+    the first frame it can if fast. JumpB's ECB and length are taken as JumpF's."""
+    x, gr = slide(a, c, v, int(a['jump_startup_time']))
+    vx = r(r(gr * a['ground_to_air_mult']) + stick * a['jump_h_init'])
+    if abs(vx) > a['jump_h_max']:
+        vx = -a['jump_h_max'] if vx < 0 else a['jump_h_max']
+    vy = a['jump_v_init'] if full else a['hop_v_init']
+    return launch(x, vx, vy, stick, fast, True, True, row['jump_frames'], row['ecb_jump'])
+
+
+def path(a, row, l, below):
+    """Flight l frame by frame: [(x, y, ECB bottom, falling)], until it falls below height below
+    (or PATH_FRAMES - 1 frames)."""
+    b = body(l)
+    out = []
+    for _ in range(1, PATH_FRAMES):
+        bottom = step(a, row, l, b)
+        out.append((b['x'], b['y'], bottom, b['vy'] < 0))
+        if b['vy'] < 0 and bottom < below:
+            break
+    return out
+
+
+def double_jump(a, row, c, v, near, heights):
+    """ThreatLines_DoubleJump: out of a run at speed v, a short or full hop and a double jump on
+    any frame before it lands, holding forward (far: the farthest landing on each height) or
+    back (near: the farthest back). It never fast falls: after the double jump it moves the way
+    the stick holds all the way down, so floating longer goes farther. The double jump replaces
+    the momentum with the stick times air_jump_h_multiplier, rises at the full hop's speed times
+    air_jump_v_multiplier, has physics from its first frame and locks the ECB for 10 frames
+    again. Its path from where it starts is the same on every frame, so it's followed once and
+    tried from each frame of each hop. Returns ([landing x or None for each height], the
+    highest it can get)."""
+    stick = -1.0 if near else 1.0
+    lowest = min(heights + [0.0])
+    top = 0.0
+    for full in (False, True):  # How high either hop gets.
+        top = max([top] + [y for _, y, _, _ in path(a, row, run_launch(a, row, c, v, stick, full, False), lowest)])
+    dj = launch(0.0, r(stick * a['air_jump_h_mult']), r(a['jump_v_init'] * a['air_jump_v_mult']), stick, False,
+                False, False, row['dj_frames'], row['ecb_dj'])
+    rel = path(a, row, dj, r(lowest - top))
+    rise = max([0.0] + [bottom for _, _, bottom, _ in rel])
+    best = [None] * len(heights)
+    for full in (False, True):
+        l = run_launch(a, row, c, v, stick, full, False)
+        b = body(l)
+        landed = [False] * len(heights)  # Come down on: no double jump after.
+        prev = 0.0
+        for _ in range(1, PATH_FRAMES):
+            x0, y0 = b['x'], b['y']  # The double jump on this frame starts where the last left it.
+            for i, h in enumerate(heights):
+                if landed[i]:
+                    continue
+                before = y0
+                for dx, _, db, falling in rel:
+                    bottom = r(y0 + db)
+                    if falling and before > h and bottom <= h:
+                        x = r(x0 + dx)
+                        if best[i] is None or (x < best[i] if near else x > best[i]):
+                            best[i] = x
+                        break
+                    before = bottom
+            bottom = step(a, row, l, b)
+            if b['vy'] < 0:
+                for i, h in enumerate(heights):
+                    if prev > h and bottom <= h:
+                        landed[i] = True
+            prev = bottom
+            if b['vy'] < 0 and bottom < lowest:
+                break
+    return best, r(top + rise)
+
+
+def wavedash(a, c, v, stick):
+    """ThreatLines_Wavedash: out of a run at speed v, jumpsquat slides, then the air dodge on the
+    frame it leaves the ground, at the shallowest angle forward (stick 1) or back (-1), replaces
+    the momentum (ftCo_80099A9C), decays a frame and lands, and the landing slides with friction
+    through its lag (PlCo 0x344) until it can act: how far from where it pressed jump."""
+    x, gr = slide(a, c, v, int(a['jump_startup_time']))
+    vx = r(r(c['dodge_speed'] * r(stick * WD_COS)) * c['dodge_decay'])
+    x = r(x + vx)
+    gr = max(-a['ground_max_h'], min(vx, a['ground_max_h']))
+    dx, _ = slide(a, c, gr, int(c['dodge_landing']))
+    return r(x + dx)
+
+
+def run_reach(a, row, c, v, heights):
+    """The run lines' ranges out of a run at speed v, as the header plans them: {'sh': [(lo, hi)
+    or None per height], 'dj': [...] (None with no double jump line: the table's dj_frames is 0
+    for a special double jump), 'wd': (lo, hi) on the
+    floor it's on, 'ceiling': {'sh': apex, 'dj': apex}}. The short hop's back end is the farther
+    back of fast falling the first frame it can and never: a run's momentum can carry it forward
+    a while, so floating isn't always farther back."""
+    far, sh_apex = fly_launch(a, row, run_launch(a, row, c, v, 1.0, False, False), heights)
+    near_fast, _ = fly_launch(a, row, run_launch(a, row, c, v, -1.0, False, True), heights)
+    near_float, _ = fly_launch(a, row, run_launch(a, row, c, v, -1.0, False, False), heights)
+    out = {'sh': [], 'dj': [None] * len(heights), 'ceiling': {'sh': sh_apex, 'dj': 0.0}}
+    for hi, lo_fast, lo_float in zip(far, near_fast, near_float):
+        lows = [lo for lo in (lo_fast, lo_float) if lo is not None]
+        lo = min(lows) if lows else hi
+        out['sh'].append((lo, hi) if hi is not None and hi > lo else None)
+    if row['dj_frames'] > 0:
+        dj_far, dj_apex = double_jump(a, row, c, v, False, heights)
+        dj_near, _ = double_jump(a, row, c, v, True, heights)
+        out['ceiling']['dj'] = dj_apex
+        for i, (hi, lo) in enumerate(zip(dj_far, dj_near)):
+            lo = hi if lo is None else lo
+            out['dj'][i] = (lo, hi) if hi is not None and hi > lo else None
+    back, forward = wavedash(a, c, v, -1.0), wavedash(a, c, v, 1.0)
+    out['wd'] = (back, forward) if forward > back else None
+    return out
+
+
 def burst(ft, c):
     """One character's lines: {'dash': (distance, frames), 'jump_frame': n, 'takeoff': vx,
     'takeoff_x', 'takeoff_vx', 'ecb_jump', 'ecb_fall', 'jump_frames' (the header's table),
@@ -402,17 +569,21 @@ def burst(ft, c):
     out['jump_frame'], out['takeoff'] = n, vx
     out['takeoff_x'], out['takeoff_vx'] = x, vx
     out['ecb_jump'], out['ecb_fall'], out['jump_frames'] = ecb_constants(ft)
+    # The double jump's, 0 for those whose double jump line isn't drawn.
+    out['ecb_dj'], out['dj_frames'] = 0.0, 0.0
+    if ft.kind not in SPECIAL_DOUBLE_JUMPS:
+        out['ecb_dj'], _, out['dj_frames'] = ecb_constants(ft, 'JumpAerialF')
     out['attrs'] = ft.a
     for line in LINES[1:]:
         out[line] = jump(ft, c, x, vx, *line)
     return out
 
 
-TABLE = ['dash', 'takeoff_x', 'takeoff_vx', 'ecb_jump', 'ecb_fall', 'jump_frames']
+TABLE = ['dash', 'takeoff_x', 'takeoff_vx', 'ecb_jump', 'ecb_fall', 'jump_frames', 'ecb_dj', 'dj_frames']
 
 
 def table_row(row):
-    """The header's row: ThreatChar's six values, in TABLE's order."""
+    """The header's row: ThreatChar's values, in TABLE's order."""
     return [row['dash'][0]] + [row[name] for name in TABLE[1:]]
 
 
@@ -450,18 +621,15 @@ def main():
     with open(args[0] if args else 'melee.iso', 'rb') as iso:
         rows = measure(iso)
     if '--markdown' in sys.argv:
-        for line in markdown(rows, pass_vy(args)):
+        with open(args[0] if args else 'melee.iso', 'rb') as iso:
+            c = read_common(iso)
+        for line in markdown(rows, c['pass_vy']) + [''] + run_markdown(rows, c):
             print(line)
         return
     print('static const ThreatChar ThreatChars[FTKIND_ROY + 1] = {')
     for kind in range(len(jt.CAST)):
         print('    {' + ', '.join(c_float(v) for v in table_row(rows[kind])) + f'}}, // {NAMES[kind]}')
     print('};')
-
-
-def pass_vy(args):
-    with open(args[0] if args else 'melee.iso', 'rb') as iso:
-        return read_common(iso)['pass_vy']
 
 
 def markdown(rows, drop_vy):
@@ -480,6 +648,25 @@ def markdown(rows, drop_vy):
         cells += [span(reach(a, row, line, 0.0, drop_vy)) for line in ('sh', 'fh')]
         cells += [span(reach(a, row, line, h, drop_vy)) for line in ('sh', 'fh')]
         cells += [span(reach(a, row, line, -h, drop_vy)) for line in ('drop', 'sh', 'fh')]
+        out.append(f'| {name} | ' + ' | '.join(cells) + ' |')
+    return out
+
+
+def run_markdown(rows, c):
+    """The doc's run table: each run line's reach at full run speed (dashrun_terminal_velocity),
+    from where jump is pressed, on the floor it's on and DOC_HEIGHT above and below."""
+    out = ['| Character | Run speed | SH | DJ | WD | SH up 27.2 | DJ up 27.2 | SH down 27.2 | DJ down 27.2 |',
+           '| --- | --- | --- | --- | --- | --- | --- | --- | --- |']
+    h = r(DOC_HEIGHT)
+    for kind, row in sorted(rows.items()):
+        if kind == NANA:
+            continue
+        name = 'Ice Climbers (Popo)' if kind == POPO else NAMES[kind]
+        a = row['attrs']
+        v = a['dash_max_velocity']
+        got = run_reach(a, row, c, v, [0.0, h, -h])
+        cells = [f'{v:.2f}', span(got['sh'][0]), span(got['dj'][0]), span(got['wd'])]
+        cells += [span(got['sh'][1]), span(got['dj'][1]), span(got['sh'][2]), span(got['dj'][2])]
         out.append(f'| {name} | ' + ' | '.join(cells) + ' |')
     return out
 

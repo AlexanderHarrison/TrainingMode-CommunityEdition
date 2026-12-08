@@ -18,6 +18,14 @@ They draw colored lines on the floors around a fighter, as far as its burst move
 | Full hop out of a dash | Magenta | Every floor it can land on |
 | Drop through the platform it's standing on | Green | The floors below that platform |
 
+In a run they switch to what the fighter can do out of the run, from where it is, at the speed it's running (see [In a run](#in-a-run)):
+
+| Line | Color | Where |
+| --- | --- | --- |
+| Short hop | Cyan | Every floor it can land on |
+| Short or full hop and a double jump | Magenta | Every floor it can land on |
+| Wavedash at the shallowest angle | Orange | The floor it's running on |
+
 Each hop's line is a range, from its shortest landing (fast falling on the first frame it can, holding back) to its farthest (no fast fall, holding forward), so it shows where that hop can come down. It has a short tick down where it starts and a taller tick up where it ends, so where the ranges overlap you can still see where each one starts and stops. The dash and the drop start at the fighter and have only the end tick. Each line is mirrored behind the fighter, since a burst the other way covers the same ground. On each floor the farthest-reaching line is drawn first, so the shorter ones sit on top, and the ticks are drawn over every line.
 
 Every port's main fighter can get them (not Nana: the Ice Climbers get Popo's), in every match, on every stage. Dead fighters, fighters on the revival platform and players who aren't in don't. Zelda's and Sheik's swap when they transform.
@@ -41,8 +49,8 @@ A hop can't pass down through a platform in Melee (only a drop from crouching or
   - **LandingFallSpecial** (a wavedash's, a waveland's or a special fall's) the same way if it allows actions (`state_var1`). A wavedash's doesn't, so it holds them to its end, when it becomes Wait.
   - **LandingAir** (an aerial's, L-canceled or not, and Mr. Game & Watch's own three, states 350 to 352) all the way through, since it takes no actions.
 - **A dash** holds them where it started, and eats the front half of each line up to the fighter as it goes: what's left of the front starts at the fighter, with no start tick, and a line it's passed has no front half left, tick and all. The back half stays whole, since the fighter can still dash back. A dash back is a new dash, held where it turned.
-- **A run** (Run and RunDirect) keeps the dash's start and goes on eating, and hides the back half, since a run can't dash back or turn around quickly. RunBrake and TurnRun keep it that way, and a run the other way after TurnRun starts over where it turned. A run past every line's front draws nothing until the fighter stops.
-- **Jumpsquat out of a dash or run** keeps holding it, and a jump out of it keeps the dash's start: the jumps are measured from where the dash started.
+- **A run** (Run, RunDirect, RunBrake and TurnRun) switches to the run lines the moment it starts, and they follow the fighter: each frame they're what it can do if it presses jump on the next one, from where it is at the speed it has. In front only, the way it's moving (the way it faces if it's stopped), so TurnRun's lines point back the old way until its speed turns around. They shrink as RunBrake slows down.
+- **Jumpsquat out of a dash or run** keeps holding it, and a jump or wavedash out of it keeps it too: a dash's lines stay at the dash's start, where its jumps are measured from, and a run's where it pressed jump.
 - **Knockback and teching** (hitstun, tumble, the screw attack's spin, and every tech) hide them, and they stay hidden through the air after it until the fighter is on the ground again.
 - **Anything else on the ground** (Wait, a turn, a crouch, a shield, a dash attack, or a landing that can act) puts whole lines where it stands again.
 
@@ -90,17 +98,59 @@ Everything is in Melee units, measured from where the fighter stood to the landi
 | Ganondorf | 18.9 (15 frames) | 3 | 22.0–41.1 | 19.0–48.9 | — | 22.1–37.2 | 0.0–10.1 | 16.8–51.2 | 11.4–59.0 |
 | Roy | 22.3 (15 frames) | 2 | 20.1–39.4 | 17.3–58.2 | — | 20.4–44.6 | 0.0–10.3 | 19.8–51.7 | 9.3–68.1 |
 
-The table in [src/threat_lines.h](../src/threat_lines.h) (`ThreatChars`, by internal kind) is the script's output: each character's dash, the takeoff's position and speed, the ECB bottoms and JumpF's length. Rerun `python -I scripts/threat_ranges.py` (the C table) and `--markdown` (this table) after changing the model.
+The table in [src/threat_lines.h](../src/threat_lines.h) (`ThreatChars`, by internal kind) is the script's output: each character's dash, the takeoff's position and speed, the ECB bottoms and JumpF's length, and JumpAerialF's ECB bottom and length. Rerun `python -I scripts/threat_ranges.py` (the C table) and `--markdown` (this table) after changing the model.
 
-What isn't modeled: the slide after landing (about 4 more units for Fox), an aerial's pose moving the ECB and the landing by a frame (about 1 unit), Peach's float, a hop that passes under a platform and comes down past its edge, and any jump from a run or with other momentum. A dash backward from standing takes a turn frame first, which changes when, not how far.
+What isn't modeled: the slide after landing (about 4 more units for Fox), an aerial's pose moving the ECB and the landing by a frame (about 1 unit), Peach's float, a hop that passes under a platform and comes down past its edge, and a jump with momentum other than a dash's or a run's. A dash backward from standing takes a turn frame first, which changes when, not how far.
+
+### In a run
+
+The run lines are flown at run time from the fighter's ground speed (`phys.self_vel_ground`) the frame it's drawn, with the same flight code, and each is a range from as far back as it can land (holding back) to as far forward (holding forward). Both ends are measured from where it pressed jump, so the back end can be behind the fighter, and every run line has its start tick at the back end.
+
+- **Jumpsquat** slides with ground friction, doubled above walking speed (`ft_80084F3C`), for the character's jumpsquat frames, from the run's speed.
+- **The short hop** leaves the ground at that speed times the ground-to-air multiplier plus the stick's push forward or back, held to the jump speed limit (`ftCo_800CB110`), then drifts with the stick. Its back end is the farther back of fast falling on the first frame it can and never fast falling: a run's momentum can carry a hop held back forward for a while, and then floating longer goes farther forward.
+- **The double jump** comes out of a short hop or a full hop on whichever frame gets farthest, forward or back, before that hop would land on the floor. It replaces the speed with the stick times `air_jump_h_multiplier`, rises at the full hop's speed times `air_jump_v_multiplier`, has physics from its first frame, and holds the ECB's bottom at the feet for 9 frames again (`ftCo_JumpAerial_Enter_Basic`). It never fast falls: after it, the fighter moves the way the stick holds all the way down, so floating longer always goes farther. Its path from where it starts is the same whichever frame it starts on, so it's flown once and tried from every frame of both hops. JumpAerialF's average ECB bottom (from its 10th frame) and length are in the table; JumpB and JumpAerialB use JumpF's and JumpAerialF's. **No double jump line** for Kirby and Jigglypuff (several jumps), or Ness, Peach, Yoshi and Mewtwo (their double jumps rise by their animation, not the common physics): their table rows have a double jump length of 0.
+- **The wavedash** is the shallowest one a controller gives outside the dead zone, the stick at (75, −23) of 80, 17.1° below level. The air dodge comes on the frame it leaves the ground, replaces the speed with PlCo's air dodge speed (3.1) at that angle, decays a frame (0.9) and lands that same frame. The landing's speed is held to the ground speed limit, and it slides with friction through the landing's 10 frames (PlCo 0x344), to where the fighter can act. Forward and back, on the floor it's running on only.
+
+Out of a run at full speed (`dashrun_terminal_velocity`, units a frame), from where jump is pressed: negative is behind, and a — is a floor the line can't reach.
+
+| Character | Run speed | SH | DJ | WD | SH up 27.2 | DJ up 27.2 | SH down 27.2 | DJ down 27.2 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Mario | 1.50 | -18.2–45.9 | -76.7–104.8 | -17.9–27.5 | — | -62.1–90.0 | -31.9–60.1 | -91.3–119.4 |
+| Fox | 2.20 | 2.9–38.4 | -42.0–87.4 | -15.4–26.7 | — | -32.8–75.4 | -5.4–50.1 | -49.4–95.5 |
+| Captain Falcon | 2.30 | -10.8–69.8 | -78.9–139.8 | -12.9–28.1 | — | -66.5–127.5 | -22.0–83.0 | -88.9–149.9 |
+| Donkey Kong | 1.60 | -19.4–48.1 | -90.4–119.1 | -14.7–26.4 | — | -77.4–106.1 | -32.4–61.1 | -101.4–130.1 |
+| Kirby | 1.40 | -23.7–43.6 | — | -17.3–23.8 | — | — | -37.0–56.8 | — |
+| Bowser | 1.50 | -13.8–32.2 | -65.4–83.8 | -15.1–30.4 | — | -53.4–71.8 | -25.0–43.4 | -76.6–95.0 |
+| Link | 1.30 | -24.7–41.0 | -81.7–98.2 | -13.5–23.7 | — | -67.7–84.1 | -37.7–54.2 | -94.7–111.2 |
+| Sheik | 1.80 | -17.7–41.2 | -68.5–92.0 | -16.1–25.0 | — | -58.1–81.6 | -27.3–50.8 | -78.9–102.4 |
+| Ness | 1.40 | -24.1–39.4 | — | -18.3–27.1 | — | — | -38.1–53.4 | — |
+| Peach | 1.30 | -38.0–49.9 | — | -14.5–22.1 | — | — | -58.9–70.8 | — |
+| Ice Climbers (Popo) | 1.40 | -5.6–35.0 | -63.2–92.6 | -21.7–29.3 | — | -51.3–80.7 | -17.5–46.9 | -75.1–104.5 |
+| Pikachu | 1.80 | -12.9–59.9 | -67.3–120.5 | -15.4–24.0 | — | -54.5–102.8 | -24.8–78.0 | -80.0–133.2 |
+| Samus | 1.40 | -38.0–61.9 | -102.1–126.0 | -19.3–26.2 | — | -84.3–108.2 | -54.9–78.8 | -119.0–142.9 |
+| Yoshi | 1.60 | -31.8–59.1 | — | -16.5–29.0 | — | — | -48.6–75.9 | — |
+| Jigglypuff | 1.10 | -40.4–48.7 | — | -16.4–22.5 | — | — | -70.1–78.4 | — |
+| Mewtwo | 1.40 | -26.9–50.4 | — | -19.1–30.7 | — | — | -48.5–72.0 | — |
+| Luigi | 1.34 | -17.5–35.7 | -84.4–102.7 | -21.7–31.5 | — | -72.9–91.1 | -29.1–47.3 | -96.0–114.2 |
+| Marth | 1.80 | -17.3–49.3 | -81.3–113.8 | -16.6–29.0 | — | -68.7–101.2 | -29.0–61.5 | -92.1–124.6 |
+| Zelda | 1.10 | -39.9–47.5 | -102.6–110.2 | -15.3–21.3 | — | -81.7–89.3 | -58.9–66.5 | -120.6–128.2 |
+| Young Link | 1.60 | -20.9–40.8 | -81.9–102.0 | -15.7–25.4 | — | -67.9–88.0 | -32.9–53.0 | -94.9–115.0 |
+| Dr. Mario | 1.50 | -18.7–45.9 | -79.9–107.3 | -17.9–27.5 | — | -64.6–91.9 | -33.1–60.5 | -95.2–122.6 |
+| Falco | 1.50 | -5.7–43.6 | -65.7–106.7 | -14.9–26.7 | — | -58.2–99.2 | -13.1–53.5 | -73.1–114.2 |
+| Pichu | 1.72 | -15.5–56.0 | -69.9–115.4 | -14.7–22.6 | — | -57.2–98.2 | -27.4–72.9 | -82.7–128.2 |
+| Mr. Game & Watch | 1.50 | -19.1–43.9 | -88.1–112.8 | -17.9–27.5 | — | -68.1–92.8 | -36.1–60.9 | -104.1–128.8 |
+| Ganondorf | 1.35 | -20.3–39.7 | -58.8–78.3 | -16.4–26.9 | — | -47.1–66.6 | -30.4–49.9 | -69.8–89.2 |
+| Roy | 1.61 | -14.6–40.1 | -67.7–95.0 | -16.4–29.1 | — | -55.1–81.3 | -25.4–52.4 | -78.5–105.8 |
+
+Searching every frame of both hops for the double jump is the costly part: in the tests, a running fighter's lines take about 120,000 to 200,000 instructions a frame, against about 30,000 standing, and six running at once fit in 1.5 million (a frame is about 8 million cycles). Each frame's search skips a start that can't get above the floor or can't beat the best landing so far.
 
 ## Drawing
 
 `StageOverlay_GX` (the stage camera's GX link 5 callback, render pass 2) draws them after Blast Zone Overlay and Randall Overlay, from [src/threat_lines.h](../src/threat_lines.h):
 
-- **`ThreatLines_Track`** places each port's lines every frame (`threat_anchors`, by port, with `Fighter_GetSubcharGObj(ply, 0)`), from the fighter's state: where it stands and the floor line it's on (`coll_data.ground_index`), `ThreatLines_LandingLag` for the landings, `ThreatLines_Stunned` for knockback and teching, and the anchor's `dir` (the way the held dash went), `eaten` (how far past the anchor it's gone, never less), `back` and `dashing` (still on the ground in that dash, so a later dash the same way, after a jump, starts over). It only reads the fighter as it is, so drawing twice in a frame, or while paused, changes nothing.
-- **`ThreatLines_Plan`** reads the stage's floor lines (`stc_colldata`, `stc_collline` and `stc_collvert`, skipping walls, disabled lines and those `GrColl_CheckIfLineEnabled` turns off, up to 32 a fighter), finds each one's floor (`ThreatLines_Chain`) and height, and flies the five flights (each hop's farthest and shortest, and the drop) to every height at once (`ThreatLines_Fly`), which gives each floor's ranges and each hop's peak.
-- **One `GX_LINES` batch per fighter**, 3 pixels wide, with no depth test (`ThreatLines_Emit`): floor by floor, the lines from the farthest-reaching, each side left then right, cut to the floor's ends and around the floors that catch them first (`ThreatLines_Stretch`, `ThreatLines_Catches`), then all their ticks the same way: 3 units up at an end that wasn't cut, and 1.5 down at a hop's start. With no callback it only counts the vertices, for `GXBegin`, and a fighter with none gets no batch. The colors are the OSD palette's Yellow, Cyan, Magenta and Green, premultiplied at alpha 230.
+- **`ThreatLines_Track`** places each port's lines every frame (`threat_anchors`, by port, with `Fighter_GetSubcharGObj(ply, 0)`), from the fighter's state: where it stands and the floor line it's on (`coll_data.ground_index`), `ThreatLines_LandingLag` for the landings, `ThreatLines_Stunned` for knockback and teching, and the anchor's `dir` (the way the held dash went, or the run goes), `eaten` (how far past the anchor it's gone, never less), `dashing` (still on the ground in that dash, so a later dash the same way, after a jump, starts over), and `run` and `speed` (a run's lines, from `ThreatLines_Follow`). It only reads the fighter as it is, so drawing twice in a frame, or while paused, changes nothing.
+- **`ThreatLines_Plan`** reads the stage's floor lines (`stc_colldata`, `stc_collline` and `stc_collvert`, skipping walls, disabled lines and those `GrColl_CheckIfLineEnabled` turns off, up to 32 a fighter), finds each one's floor (`ThreatLines_Chain`) and height, and flies the five flights (each hop's farthest and shortest, and the drop) to every height at once (`ThreatLines_Fly`), which gives each floor's ranges and each hop's peak. In a run, `ThreatLines_PlanRun` flies the run's short hop forward and back (`ThreatLines_RunLaunch`), searches the double jump once for each different floor height (`ThreatLines_DoubleJump`) and works out the wavedash (`ThreatLines_Wavedash`) instead.
+- **One `GX_LINES` batch per fighter**, 3 pixels wide, with no depth test (`ThreatLines_Emit`): floor by floor, the lines from the farthest-reaching, each side left then right, cut to the floor's ends and around the floors that catch them first (`ThreatLines_Stretch`, `ThreatLines_Catches`), then all their ticks the same way: 3 units up at an end that wasn't cut, and 1.5 down at a hop's start. A run's lines are only on the side it's going, each with its start tick. With no callback it only counts the vertices, for `GXBegin`, and a fighter with none gets no batch. The colors are the OSD palette's Yellow, Cyan, Magenta, Green and Orange, premultiplied at alpha 230.
 - **`ThreatLines_Draw(you, opponents)`** asks `Fighter_GetSlotType` about each port with a fighter unless both are On, and forgets the lines of a port it doesn't draw. The [Gecko codes](../slippi-gecko-codes/threat-range-lines/README.md) include the same header, so the table, the flights, the placement and the vertices are the same code.
 - **Starting over:** another fighter in the slot (`GOBJ` changed), a different savestate restore serial (`event_vars->get_restore_serial`), a dead or reviving fighter, knockback or a tech, both settings Off, a port that isn't drawn and a scene change all forget where the lines were.
 
@@ -110,13 +160,14 @@ Threat Lines (Opponents) is `TM_FLAG_THREAT_LINES` (field 11, index 18), logical
 
 ## Tests
 
-`tests/test_threat_lines.py` builds `tests/threat_lines_probe.c`, which includes the production `src/stage_overlay_game.c`, and runs it in Unicorn with the fighters (their attributes from `melee.iso`), the stage's collision, PlCo's drop speed, the settings and the restore serial as fixtures, recording the GX FIFO. Its `Mirror` replays the header's plan and lines in Python with the script's `fly()`, and every draw is checked against it vertex by vertex:
+`tests/test_threat_lines.py` builds `tests/threat_lines_probe.c`, which includes the production `src/stage_overlay_game.c`, and runs it in Unicorn with the fighters (their attributes from `melee.iso`), the stage's collision, PlCo's drop speed, the settings and the restore serial as fixtures, recording the GX FIFO. Its `Mirror` replays the header's plan and lines in Python with the script's `fly()` and `run_reach()`, and every draw is checked against it vertex by vertex:
 
 - the header's table against the script, this page's table against the script, every character's flights against the script's bit for bit, the flights' ECB shortcut within 1.5 units of the full model, and every character's plan and lines on the floor, a side platform and the top platform;
 - the dash and each hop's range with its ticks on a flat floor, the longest first, a line over a join between floor lines, hops up onto the platforms they reach, a platform's drop and hops down only past the platforms, the drop only from a platform and not caught by the one it leaves, connected lines sharing a floor, walls, disabled, switched-off and zero-length lines skipped, a slope, the 32-line limit, a stood line the stage no longer has, and the drop speed read from PlCo;
 - nothing moving in the air, starting in the air, knockback and teching hiding them until the ground, dead, asleep and reviving fighters, a savestate load, another fighter in the slot, kinds outside the table, several ports and never Nana, render passes other than 2, drawing twice, turning the settings off and on, and a scene change;
 - Opponents drawing every fighter but human players', You only human players', both On everyone without asking who's human, and switching between them;
-- a wavedash and a waveland sliding across the lines until they can act, each landing's lag, Mr. Game & Watch's own landings, starting in landing lag, a dash right and left eating its front halves, a dash back and a dash out of a turn starting over, a run hiding the back halves and eating on to no batch at all, a run turned around, starting in a run, and a jump out of a dash keeping its start.
+- a wavedash and a waveland sliding across the lines until they can act, each landing's lag, Mr. Game & Watch's own landings, starting in landing lag, a dash right and left eating its front halves, a dash back and a dash out of a turn starting over, and a jump out of a dash keeping its start;
+- a run switching to its lines and following the fighter, only ahead with a start tick on each, to the left, RunBrake and TurnRun going the way the speed does, a jump or wavedash out of a run keeping where it pressed jump, starting in a run, no double jump line for the six special double jumps, every character's run plan and lines against the mirror, the run flights against the script's bit for bit across speeds and heights, the run's short hop within 1.5 units of the full model, and six runners fitting in 1.5 million instructions.
 
 `tests/test_threat_range_lines_gecko.py` runs the three Gecko codes, and checks each draws the same vertices as this overlay through the same moves (see [their README](../slippi-gecko-codes/threat-range-lines/README.md#tests)). `tests/test_settings_extension.py` and `tests/test_score_storage.py` cover the save, and `tests/test_settings.py` the editor rows.
 
@@ -127,7 +178,8 @@ Threat Lines (Opponents) is `TM_FLAG_THREAT_LINES` (field 11, index 18), logical
 - On a stage with moving platforms (Yoshi's Story's cloud, Pokémon Stadium's transformations): the lines follow the floors.
 - That the lines stay put through a jump and come with you once you can act after landing, that a wavedash and a waveland slide across them, and an aerial's landing lag too.
 - That getting hit or teching hides them until you're on the ground again.
-- That a dash holds them and eats the front half up to you, a dash dance starts them over each way, a run drops the back half, and the lines come back where you stand when you stop.
+- That a dash holds them and eats the front half up to you, a dash dance starts them over each way, and the lines come back where you stand when you stop.
+- That a run switches to the cyan, magenta and orange run lines as soon as it starts, and they move with you: a short hop out of the run lands inside the cyan range (forward at its front, held back at its back), a double jump inside the magenta one, and a wavedash forward and back at the shallowest angle near the orange ends. That they shrink in RunBrake, point the old way in TurnRun until you turn around, and stay where you pressed jump through the jump or wavedash.
 - Peach's or Jigglypuff's ranges that start at the fighter (those can land behind).
 - The Ice Climbers (only Popo's), Zelda turning into Sheik, a KO and the revival platform, and a Training Lab savestate.
 - That turning each on in the Lab and on the Global Overlays & Gameplay page changes the same setting, and that they're saved.

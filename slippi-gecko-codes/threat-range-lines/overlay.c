@@ -4,10 +4,12 @@
  * human's), or every other fighter, or every fighter, it draws colored lines
  * on the floors around it, as far as its dash (yellow), and its short hop
  * (cyan) and full hop (magenta) out of a dash, reach on each, and below a
- * platform it stands on its drop through it (green). src/threat_lines.h, which
- * Training Mode draws them with, has the flights and places them: where the
- * fighter stands, held in the air, through landing lag and while it dashes,
- * and hidden in knockback and teching until it's on the ground again.
+ * platform it stands on its drop through it (green); in a run, its short hop
+ * (cyan), double jump (magenta) and wavedash (orange) out of the run.
+ * src/threat_lines.h, which Training Mode draws them with, has the flights and
+ * places them: where the fighter stands, held in the air, through landing lag
+ * and while it dashes, following it in a run, and hidden in knockback and
+ * teching until it's on the ground again.
  * No Training Mode exports; it only reads game state and draws. */
 #include "../../MexTK/mex.h"
 #define GrColl_CheckIfLineEnabled ((int (*)(int))0x80054ED8) /* threat_lines.h's floor lines (Line_CheckIfEnabled) */
