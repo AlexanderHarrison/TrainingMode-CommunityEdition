@@ -103,6 +103,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
     - Luigi feels like they reset a little early
 
 - hints section of grabs-ercise where you talk about different ways you can grab like how you can shield grab (L+A) out of crouch instead of waiting out the standup animation to push Z. 
+- Favorited events: a new page on the Event Select Screen that lists only the events you've favorited, and favorited events fill in the little circle icon next to each event in the list, which is always empty now. Maybe Z + down favorites or unfavorites the highlighted event (Z + left/right already pick its name color, and up/down still scroll while Z is held), shown next to the R = Help (Z + D-pad = Event Color) tip or in the description box while Z is held. It'd fit in the save: one bit per event, 64 bits for all 64 event color slots, is 2 of the 12 free score slots (8 of the 48 bytes) ([the save map](notes/SAVE-DATA-MEMORY-MAP.md#free-score-slots)).
 
 ## Tyro branch changelog
 
