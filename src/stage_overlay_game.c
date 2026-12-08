@@ -404,7 +404,7 @@ static void threat_vertex(float x, float y, GXColor color) { GFX_AddVtx(x, y, 0,
 static ThreatPlan threat_plan; /* One fighter's at a time. */
 /* Each port's main fighter's lines, one GX_LINES batch each with no depth
  * test (ThreatLines_Emit): human players' with you (Threat Lines (You)), and
- * everyone else's with opponents (Threat Lines (Opponents)). A port that isn't
+ * everyone else's with opponents (Threat Lines (Opps)). A port that isn't
  * drawn forgets its lines. */
 static void ThreatLines_Draw(bool you, bool opponents) {
     unsigned serial = event_vars->get_restore_serial();
@@ -441,7 +441,7 @@ static void StageOverlay_GX(GOBJ *gobj, int pass) {
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_RANDALL)) Randall_Draw();
     /* Off forgets where the lines were, so turning them on places them where
      * the fighter next stands. TM_FLAG_THREAT_LINES is Threat Lines
-     * (Opponents), the setting that was (All) before (You) came. */
+     * (Opps), the setting that was (All) before (You) came. */
     bool you = Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES_YOU);
     bool opponents = Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES);
     if (you || opponents) ThreatLines_Draw(you, opponents);

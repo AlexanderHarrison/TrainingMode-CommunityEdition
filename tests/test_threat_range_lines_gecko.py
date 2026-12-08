@@ -8,7 +8,7 @@ attributes from melee.iso), the stage's collision and PlCo's common data are
 laid out in memory as the game keeps them, and the GX FIFO writes are recorded,
 so this checks what the codes ask the GPU to draw, not the picture. The lines
 are src/threat_lines.h's, which Training Mode draws its Threat Lines (You) and
-(Opponents) with: each draw is checked against tests/test_threat_lines.py's
+(Opps) with: each draw is checked against tests/test_threat_lines.py's
 Mirror, and with devkitPPC each code is also run side by side with
 tests/threat_lines_probe.c (the production stage overlay) and has to draw the
 same vertices. The drawing tests need melee.iso at the repo root, and with it

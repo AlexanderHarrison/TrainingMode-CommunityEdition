@@ -13,7 +13,7 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * Page 0, Global OSDs: movement/tech, Act Oo*, then (right column) shield and
  * escape, punish, ledge/items, and both overrides in the bottom-right corner.
  * Page 1, Global Overlays & Gameplay: the left column has the character
- * overlays (Hitbox Trails Very Fast and Instant, Translucent Hitbox Trails,
+ * overlays (Hitbox Trails Very Fast and Instant, Hitbox Trails See-Thru,
  * the flashes, Invincibility Overlay with Invincibility Stoplight under it,
  * and Threat Range Lines' two rows, every fighter's and only yours), then
  * character gameplay (Infinite Shields). The right column has the stage

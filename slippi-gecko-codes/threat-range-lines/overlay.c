@@ -1,5 +1,5 @@
 /* Standalone Slippi NTSC 1.02 Threat Range Lines: Training Mode's Threat Lines
- * (You), with -DOPPONENTS its Threat Lines (Opponents), or with -DALL both.
+ * (You), with -DOPPONENTS its Threat Lines (Opps), or with -DALL both.
  * For each fighter that's yours (online, the local player's; offline, every
  * human's), or every other fighter, or every fighter, it draws colored lines
  * on the floors around it, as far as its dash (yellow), and its short hop

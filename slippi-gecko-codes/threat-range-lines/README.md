@@ -6,7 +6,7 @@ Three standalone Slippi Gecko codes for vanilla NTSC 1.02 Melee, including Slipp
 - [threat-range-lines-opponents.txt](threat-range-lines-opponents.txt) (**Threat Range Lines (Opponents)**): every other character's lines. Online, everyone's but yours; offline, the CPUs'. Seeing your opponent's range is for footsies.
 - [threat-range-lines-all.txt](threat-range-lines-all.txt) (**Threat Range Lines (All)**): every character's lines, yours and your opponents', online too. Lines for several characters are hard to tell apart where they cross, which is why the other two split them.
 
-They're Training Mode's **Threat Lines (You)** and **Threat Lines (Opponents)** global settings (All is both On), built from the same [src/threat_lines.h](../../src/threat_lines.h), so they draw the same lines. [docs/THREAT-RANGE-LINES.md](../../docs/THREAT-RANGE-LINES.md) has how the ranges are worked out and every character's.
+They're Training Mode's **Threat Lines (You)** and **Threat Lines (Opps)** global settings (All is both On), built from the same [src/threat_lines.h](../../src/threat_lines.h), so they draw the same lines. [docs/THREAT-RANGE-LINES.md](../../docs/THREAT-RANGE-LINES.md) has how the ranges are worked out and every character's.
 
 They only read the game and draw, so they can't cause a desync. Your opponent doesn't need them.
 

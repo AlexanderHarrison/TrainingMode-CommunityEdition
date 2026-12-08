@@ -175,7 +175,7 @@ static EventMenuRow LabUI_GlobalTrails_rows[] = {
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 3, 1), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 4, 1),
     LR(LabOptions_OSDs, LABOSD_TRAILS_TRANSLUCENT, 3),
 };
-LMENU(LabUI_GlobalTrails, "Global Hitbox Trails", "Shared trails in every match. Translucent Hitbox Trails draws whichever one is on see-through.");
+LMENU(LabUI_GlobalTrails, "Global Hitbox Trails", "Shared trails in every match. Hitbox Trails See-Thru draws whichever one is on translucent.");
 static EventMenuRow LabUI_Stage_rows[] = {
     LREF(LabLink_ChangeStage, 0), LR(LabOptions_Main, OPTLAB_STAGE, 0), LR(LabOptions_Main, OPTLAB_CHAR_RNG, 0),
 };
