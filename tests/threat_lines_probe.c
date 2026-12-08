@@ -1,6 +1,7 @@
-/* Threat Range Lines from the production stage overlay. The fighters, the
- * floors the ground raycast finds, the settings and the savestate restore
- * serial are fixtures; tests/test_threat_lines.py drives it. The GX state calls
+/* Threat Range Lines from the production stage overlay. The fighters (with
+ * their attributes), the stage's floor lines (through the game's own collision
+ * pointers), PlCo's platform drop speed, the settings and the savestate
+ * restore serial are fixtures; tests/test_threat_lines.py drives it. The GX state calls
  * are recorded here, and the test reads the vertices from the GX FIFO writes.
  * Floats cross as their bits. */
 #include "../src/stage_overlay_game.c"
@@ -21,11 +22,16 @@ static u8 test_present[TEST_PORTS], test_which[TEST_PORTS], test_slot_type[TEST_
 static int test_sub_requests; /* Fighter_GetSubcharGObj calls for anything but the main fighter. */
 static int test_slot_requests; /* Fighter_GetSlotType calls. */
 
-/* Floors for the raycast: flat lines from x0 to x1 at y. */
-#define TEST_FLOORS 8
-static float test_floor[TEST_FLOORS][3];
-static int test_floor_count, test_rays;
-static float test_ray[4];
+/* The stage's collision: lines, each two vertices of its own, and which are
+ * enabled (GrColl_CheckIfLineEnabled). */
+#define TEST_LINES 40
+static CollDataStage test_stage;
+static CollLine test_lines[TEST_LINES];
+static CollLineDesc test_descs[TEST_LINES];
+static CollVert test_verts[TEST_LINES * 2];
+static u8 test_enabled[TEST_LINES];
+static int test_enabled_requests;
+static ftCommonData test_common;
 
 /* Every GXBegin, with the line width and depth mode set before it. */
 #define TEST_BEGINS 16
@@ -55,25 +61,9 @@ int Fighter_GetSlotType(int ply) {
     ++test_slot_requests;
     return ply >= 0 && ply < TEST_PORTS ? test_slot_type[ply] : 3;
 }
-/* As mpCheckFloor finds floors: the line crossed nearest the ray's start. The
- * fixtures are flat, so for a ray straight down that's the highest floor at x
- * from the start down to the end. */
-int GrColl_RaycastGround(Vec3 *coll_pos, int *line_index, int *line_kind, Vec3 *unk1, int unk2, int unk3, int unk4,
-                         void *cb, float fromX, float fromY, float toX, float toY, float unk5) {
-    ++test_rays;
-    test_ray[0] = fromX, test_ray[1] = fromY, test_ray[2] = toX, test_ray[3] = toY;
-    int found = -1;
-    for (int i = 0; i < test_floor_count; ++i) {
-        float x0 = test_floor[i][0], x1 = test_floor[i][1], y = test_floor[i][2];
-        if (fromX < x0 || fromX > x1 || y > fromY || y < toY) continue;
-        if (found < 0 || y > test_floor[found][2]) found = i;
-    }
-    if (found < 0) return 0;
-    coll_pos->X = fromX;
-    coll_pos->Y = test_floor[found][2];
-    coll_pos->Z = 0;
-    *line_index = found;
-    return 1;
+int GrColl_CheckIfLineEnabled(int line) {
+    ++test_enabled_requests;
+    return line >= 0 && line < TEST_LINES && test_enabled[line];
 }
 void HSD_ClearVtxDesc() {}
 void GXSetCurrentMtx(GXPosNormMtx mtx) {}
@@ -120,7 +110,21 @@ int TestInit(void) {
     TestClear(test_slot_type, sizeof(test_slot_type));
     for (int ply = 0; ply < TEST_PORTS; ++ply)
         for (int i = 0; i < 2; ++i) test_fighters[ply][i].userdata = &test_data[ply][i];
-    test_sub_requests = test_slot_requests = test_floor_count = test_rays = 0;
+    test_sub_requests = test_slot_requests = test_enabled_requests = 0;
+    TestClear(&test_stage, sizeof(test_stage));
+    TestClear(test_lines, sizeof(test_lines));
+    TestClear(test_descs, sizeof(test_descs));
+    TestClear(test_verts, sizeof(test_verts));
+    TestClear(test_enabled, sizeof(test_enabled));
+    TestClear(&test_common, sizeof(test_common));
+    test_common.x46c = -0.5f;
+    test_stage.verts = 0;
+    test_stage.lines = test_descs;
+    for (int i = 0; i < TEST_LINES; ++i) test_lines[i].desc = &test_descs[i];
+    *stc_colldata = &test_stage;
+    *stc_collline = test_lines;
+    *stc_collvert = test_verts;
+    *stc_ftcommon = &test_common;
     StageOverlay_SceneChange();
     live = 1; /* As StageOverlay_MatchStart leaves it, without the GObjs. */
     return 1;
@@ -130,15 +134,31 @@ void TestSet(int what, int value) {
     case 0: test_flags = value; break;
     case 1: test_serial = value; break;
     case 2: test_bottom = value; break;
-    case 3: test_floor_count = value; break;
-    case 4: test_rays = test_sub_requests = test_slot_requests = 0; break;
+    case 3: test_stage.line_num = value, test_stage.vert_num = value * 2; break;
+    case 4: test_sub_requests = test_slot_requests = test_enabled_requests = 0; break;
     }
 }
-void TestFloor(int i, uint32_t x0, uint32_t x1, uint32_t y) {
-    test_floor[i][0] = test_float(x0);
-    test_floor[i][1] = test_float(x1);
-    test_floor[i][2] = test_float(y);
+/* Line i from (x0, y0) to (x1, y1), with vertices 2i and 2i + 1. Bit 0 of
+ * how: a floor (else a wall); bit 1: a platform (MapLine.lo_flags 0x0100, byte
+ * 0xE bit 0); bit 2: disabled in its flags; bit 3: GrColl_CheckIfLineEnabled
+ * says no. prev and next are the lines it connects to, -1 for none. */
+void TestLine(int i, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1, int how, int prev, int next) {
+    CollLineDesc *d = &test_descs[i];
+    TestClear(d, sizeof(*d));
+    d->vert_prev = i * 2;
+    d->vert_next = i * 2 + 1;
+    d->line_prev = prev;
+    d->line_next = next;
+    d->is_floor = how & 1;
+    d->is_left = !(how & 1);
+    d->disabled = how >> 2 & 1;
+    ((u8 *)d)[0xE] |= how >> 1 & 1;
+    test_enabled[i] = !(how >> 3 & 1);
+    test_verts[i * 2].pos_curr = (Vec2){test_float(x0), test_float(y0)};
+    test_verts[i * 2 + 1].pos_curr = (Vec2){test_float(x1), test_float(y1)};
 }
+/* PlCo 0x46C: how fast the platform drop starts falling. */
+void TestPassSpeed(uint32_t vy) { test_common.x46c = test_float(vy); }
 /* A port's fighter. Bit 0 of how: present; bit 1: the other fighter in its
  * slot; bit 2: in the air; bit 3: dead; bit 4: a CPU (slot type 1, or else 0,
  * a human). (Eight arguments at most: the rest would go on the stack.) */
@@ -156,14 +176,21 @@ void TestFighter(int ply, int kind, uint32_t x, uint32_t y, int state, int how) 
     test_slot_type[ply] = how >> 4 & 1;
 }
 /* The rest of a port's current fighter: the way it faces, its state's frame,
- * state_var1 (Landing's and LandingFallSpecial's allow_interrupt) and its
- * normal landing lag. */
-void TestFighterMore(int ply, uint32_t facing, uint32_t frame, int var1, uint32_t landing_lag) {
+ * state_var1 (Landing's and LandingFallSpecial's allow_interrupt), its normal
+ * landing lag and the floor line it stands on (coll_data.ground_index). */
+void TestFighterMore(int ply, uint32_t facing, uint32_t frame, int var1, uint32_t landing_lag, int ground) {
     FighterData *ft = &test_data[ply][test_which[ply]];
     ft->facing_direction = test_float(facing);
     ft->state.frame = test_float(frame);
     ft->state_var.state_var1 = var1;
     ft->attr.normal_landing_lag = test_float(landing_lag);
+    ft->coll_data.ground_index = ground;
+}
+/* One of a port's current fighter's common attributes, by its index from
+ * walk_initial_velocity (threat_ranges.py's ATTRS). */
+void TestAttr(int ply, int index, uint32_t value) {
+    FighterData *ft = &test_data[ply][test_which[ply]];
+    ((uint32_t *)&ft->attr)[index] = value;
 }
 void TestNoUserdata(int ply) { test_fighters[ply][test_which[ply]].userdata = 0; }
 void TestStageGX(int pass) {
@@ -173,8 +200,7 @@ void TestStageGX(int pass) {
 void TestSceneChange(void) { StageOverlay_SceneChange(); }
 int TestBegins(void) { return test_begins; }
 int TestBegin(int i, int what) { return test_begin[i][what]; }
-int TestRays(void) { return test_rays; }
-uint32_t TestRay(int i) { return test_bits(test_ray[i]); }
+int TestEnabledRequests(void) { return test_enabled_requests; }
 int TestSubRequests(void) { return test_sub_requests; }
 int TestSlotRequests(void) { return test_slot_requests; }
 uint32_t TestAnchor(int ply, int what) {
@@ -187,10 +213,33 @@ uint32_t TestAnchor(int ply, int what) {
     case 4: return (uint32_t)(int)a->dir;
     case 5: return a->back;
     case 6: return a->dashing;
+    case 7: return (uint32_t)a->line;
     }
     return 0;
 }
-uint32_t TestRange(int kind, int line) { return test_bits(ThreatRanges[kind][line]); }
+/* The last fighter's plan (stage_overlay_game.c's threat_plan): 0, how many
+ * floors; for floor i, 1 its h, 2 its chain, 3 to 6 lo, 7 to 10 hi, 11 to 14
+ * its ends (x0, y0, x1, y1); 15 to 18, the ceilings. */
+uint32_t TestPlan(int i, int what) {
+    const ThreatFloor *f = &threat_plan.floors[i];
+    if (what == 0) return threat_plan.count;
+    if (what == 1) return test_bits(f->h);
+    if (what == 2) return f->chain;
+    if (what < 7) return test_bits(f->lo[what - 3]);
+    if (what < 11) return test_bits(f->hi[what - 7]);
+    if (what < 15) return test_bits((&f->x0)[what - 11]);
+    return test_bits(threat_plan.ceiling[what - 15]);
+}
+/* ThreatLines_Fly for a port's current fighter to one height: what 0, where it
+ * lands there (THREAT_NONE if it doesn't); 1, its apex. */
+uint32_t TestFly(int ply, int flight, uint32_t h, int what) {
+    const FighterData *ft = &test_data[ply][test_which[ply]];
+    float height = test_float(h), land;
+    float apex = ThreatLines_Fly(ft, &ThreatChars[ft->kind], flight, &height, 1, &land);
+    return test_bits(what ? apex : land);
+}
+/* The table's values for a kind, in ThreatChar's order. */
+uint32_t TestChar(int kind, int what) { return test_bits(((const float *)&ThreatChars[kind])[what]); }
 uint32_t TestColor(int line) {
     GXColor c = ThreatColors[line];
     return (uint32_t)c.r << 24 | c.g << 16 | c.b << 8 | c.a;
@@ -206,7 +255,7 @@ int TestInfo(int what) {
     case 6: return TM_FLAG_BLAST_ZONES;
     case 7: return live;
     case 8: return TM_FLAG_THREAT_LINES_YOU;
-    case 9: return THREAT_VERTICES;
+    case 9: return THREAT_FLOORS;
     case 10: return ASID_TURN;
     case 11: return ASID_TURNRUN;
     case 12: return ASID_DASH;
@@ -219,13 +268,22 @@ int TestInfo(int what) {
     case 19: return ASID_LANDINGAIRN;
     case 20: return ASID_LANDINGAIRLW;
     case 21: return FTKIND_GAW;
+    case 22: return ASID_DAMAGEFALL;
+    case 23: return ASID_DAMAGEHI1;
+    case 24: return ASID_DAMAGEFLYROLL;
+    case 25: return ASID_DAMAGESCREW;
+    case 26: return ASID_DAMAGESCREWAIR;
+    case 27: return ASID_PASSIVE;
+    case 28: return ASID_PASSIVECEIL;
+    case 29: return (int)((u8 *)&test_data[0][0].coll_data.ground_index - (u8 *)&test_data[0][0]);
+    case 30: return (int)((u8 *)&test_data[0][0].attr - (u8 *)&test_data[0][0]);
     }
     return -1;
 }
 uint32_t TestConstant(int what) {
     switch (what) {
     case 0: return test_bits(THREAT_TICK);
-    case 1: return test_bits(THREAT_RAY_LIFT);
+    case 1: return test_bits(THREAT_START_TICK);
     }
     return 0;
 }

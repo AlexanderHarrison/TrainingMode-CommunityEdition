@@ -68,8 +68,8 @@
 #define TM_GLOBAL_RANDALL_TIMER_ROW 38 /* Editor-only logical row. */
 #define TM_GLOBAL_RANDALL_TIMER_NAME "Randall Timer Minimap"
 #define TM_GLOBAL_TRAIL_TRANSLUCENT_ROW 39 /* Editor-only logical row, under the two trail rows. 40 is free. */
-#define TM_GLOBAL_THREAT_LINES_ROW 41 /* Editor-only logical rows: every fighter's, */
-#define TM_GLOBAL_THREAT_LINES_NAME "Threat Lines (All)"
+#define TM_GLOBAL_THREAT_LINES_ROW 41 /* Editor-only logical rows: every fighter's but human players', */
+#define TM_GLOBAL_THREAT_LINES_NAME "Threat Lines (Opponents)"
 #define TM_GLOBAL_THREAT_LINES_YOU_ROW 42 /* and only human players'. */
 #define TM_GLOBAL_THREAT_LINES_YOU_NAME "Threat Lines (You)"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release

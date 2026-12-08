@@ -36,8 +36,8 @@ HEADER = b'TYEX\x1C\x54\xA5\x5A'
 EVENT_COLOR, EVENT_COLOR_SLOT, EVENT_NAME_COLOR = 57, 58, 59
 COLORS, COLOR_SLOTS = 32, 64
 # The global flags word (T11, version 28): the 4 bytes below the colors, score
-# slot 19. Threat Range Lines (TM_FLAG_THREAT_LINES, a flag) is its byte 0 bit 0,
-# and its human players' version (TM_FLAG_THREAT_LINES_YOU, T11, no version bump) bit 1.
+# slot 19. Threat Lines (Opponents) (TM_FLAG_THREAT_LINES, a flag) is its byte 0 bit 0,
+# and Threat Lines (You) (TM_FLAG_THREAT_LINES_YOU, T11, no version bump) bit 1.
 GLOBALS, THREAT_LINES, THREAT_LINES_YOU = 4, 18, 19
 # Bytes 52..63 appended by version 18: Edgeguard's three words at their defaults
 # (Custom Hit Strength 100-120 / 45-60 / 50-80%, player 0%, Normal, and each

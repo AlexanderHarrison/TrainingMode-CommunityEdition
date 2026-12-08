@@ -4,9 +4,9 @@
 /* Global stage overlays, drawn by GX callbacks created at match start: one in
  * the match camera for the stage, one in the HUD camera for the timer.
  *
- * Threat Range Lines (threat_lines.h): each fighter's dash and burst jump
- * distances as colored lines at its feet, drawn from the stage camera's
- * callback after the stage overlays.
+ * Threat Range Lines (threat_lines.h): how far each fighter's dash, hops and
+ * platform drop reach, as colored lines on the floors around it, drawn from
+ * the stage camera's callback after the stage overlays.
  *
  * Blast Zone Overlay: on every stage, a crisp red line on the blast zones and
  * a red glow fading out past them.
@@ -401,24 +401,26 @@ static void ThreatLines_Forget(void) {
     for (int ply = 0; ply < 6; ++ply) ThreatLines_Clear(&threat_anchors[ply]);
 }
 static void threat_vertex(float x, float y, GXColor color) { GFX_AddVtx(x, y, 0, color); }
+static ThreatPlan threat_plan; /* One fighter's at a time. */
 /* Each port's main fighter's lines, one GX_LINES batch each with no depth
- * test (ThreatLines_Emit): every fighter's with all, or else only human
- * players' (Threat Lines (You)). A port that isn't drawn forgets its lines. */
-static void ThreatLines_Draw(bool all) {
+ * test (ThreatLines_Emit): human players' with you (Threat Lines (You)), and
+ * everyone else's with opponents (Threat Lines (Opponents)). A port that isn't
+ * drawn forgets its lines. */
+static void ThreatLines_Draw(bool you, bool opponents) {
     unsigned serial = event_vars->get_restore_serial();
-    float bottom = Stage_GetBlastzoneBottom();
     for (int ply = 0; ply < 6; ++ply) {
         ThreatAnchor *a = &threat_anchors[ply];
         GOBJ *fighter = Fighter_GetSubcharGObj(ply, 0);
-        if (!fighter || !fighter->userdata || (!all && Fighter_GetSlotType(ply) != 0)) {
+        if (!fighter || !fighter->userdata || (!(you && opponents) && (Fighter_GetSlotType(ply) == 0) != you)) {
             ThreatLines_Clear(a);
             continue;
         }
-        if (!ThreatLines_Track(a, fighter, serial, bottom)) continue;
-        int kind = ((FighterData *)fighter->userdata)->kind, count = ThreatLines_Emit(a, kind, 0);
-        if (!count) continue; /* A run past every line's front half. */
+        if (!ThreatLines_Track(a, fighter, serial)) continue;
+        ThreatLines_Plan(a, fighter->userdata, &threat_plan);
+        int count = ThreatLines_Emit(a, &threat_plan, 0);
+        if (!count) continue; /* Nothing on any floor, like a run past every line's front half. */
         begin(count, GX_LINES, THREAT_LINE_WIDTH);
-        ThreatLines_Emit(a, kind, threat_vertex);
+        ThreatLines_Emit(a, &threat_plan, threat_vertex);
     }
 }
 static void RandallTimer_GX(GOBJ *gobj, int pass) {
@@ -437,10 +439,12 @@ static void StageOverlay_GX(GOBJ *gobj, int pass) {
     if (!live || pass != 2) return;
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_BLAST_ZONES)) BlastZones_Draw();
     if (Settings_Get(TM_SETTING_FLAG, TM_FLAG_RANDALL)) Randall_Draw();
-    /* Off forgets where the lines were, so turning them on in the air places
-     * them where the fighter is. Threat Lines (All) covers (You)'s fighters. */
-    bool all = Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES);
-    if (all || Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES_YOU)) ThreatLines_Draw(all);
+    /* Off forgets where the lines were, so turning them on places them where
+     * the fighter next stands. TM_FLAG_THREAT_LINES is Threat Lines
+     * (Opponents), the setting that was (All) before (You) came. */
+    bool you = Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES_YOU);
+    bool opponents = Settings_Get(TM_SETTING_FLAG, TM_FLAG_THREAT_LINES);
+    if (you || opponents) ThreatLines_Draw(you, opponents);
     else ThreatLines_Forget();
 }
 void StageOverlay_SceneChange(void) {
