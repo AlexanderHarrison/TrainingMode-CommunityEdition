@@ -131,7 +131,7 @@ class ScoreStorageAudit(unittest.TestCase):
         # Grab Punish moved from General Tech's end to the Doubles page in T10,
         # and Grabs-ercise, then Target Practice, joined the end of Minigames.
         # Passing Practice Co-op (T11) joined the end of Doubles, and Powershield
-        # Powershielded Laser Training (T11) the end of Character-specific Tech,
+        # Powershielded Laser (T11) the end of Character-specific Tech,
         # neither of which saves a score.
         self.assertEqual(counts, [8, 17, 12, 3])
         self.assertEqual(SCORE_START + 28 * 4, SPARE_START)

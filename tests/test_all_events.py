@@ -45,7 +45,7 @@ COLOR_SLOT_NAMES = [
     'Ledgetech Marth Counter', 'Edgeguard Training', 'Side-B Sweetspot', 'Up-B Sweetspot', 'Laser Land Training',
     'Escape Sheik Techchase', 'Escape DThrow Knee', 'Float Cancel Training', 'Low Laser Puff Practice',
     'Escape Samus Up-B', 'Escape ICs Grab', 'Grab Punish Practice', 'Passing Practice CPU Partner', 'Passing Practice Co-op',
-    'Powershield Powershielded Laser Training',
+    'Powershield Powershielded Laser',
 ]
 COLOR_SLOTS = 64
 # OSD_PaletteColor: a saved color's RGBA, 1 White to 15 Lavender.

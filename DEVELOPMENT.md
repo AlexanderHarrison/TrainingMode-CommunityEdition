@@ -787,7 +787,7 @@ Two global settings (Global Settings page 2 under Invincibility Stoplight, and t
 - **Training Lab.** `CPUOnHit` sets `stc_tdi_ambiguous` for Ambiguous Only (and Mixup's half), and `CPUAmbiguousTDI` writes `cpu_tdi_lstick_x/y` from the hit's knockback and `cpu_asdi_cstick_x/y`, or the throw's angle; it runs again each frame in `CPULOGIC_TDI` before the stick is held, and Smash DI's Auto copies it. Any other choice clears the flag. The new `cpu_tdi` values are appended after None; Trajectory DI isn't saved.
 - **Tests.** `tests/test_grabercise.py` (`GrabAmbiguousDITests`) checks hits, ASDI, best effort, the floor and throws (through the native `ftColl_80079AB0` from `build/Start.dol`) against a Python model of the same flight with PlCo from `melee.iso`, Mixup's split and Auto Smash DI. `tests/test_lab_session.py` (`LabAmbiguousDITests`) checks the Lab's through `CPUOnHit` against the same model.
 
-## Powershield Powershielded Laser Training (T11)
+## Powershield Powershielded Laser (T11)
 
 Character-specific Tech's twelfth event (`src/psrally.c`, `PowershieldRally`, file `psrally`): Falco against a CPU that powershields each laser back. The event, the CPU's timing and the numbers are in [docs/POWERSHIELD-RALLY.md](docs/POWERSHIELD-RALLY.md).
 

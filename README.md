@@ -67,7 +67,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
     - make one where you juggle. and people get down on different stages in different ways.
     - make one where you have to start a combo and then follow up with one to two moves. 
 - for powershielding event make it so the falco mixed in dair approaches when they get close range laser shots confirms
-- Powershield Powershielded Laser Training, past the simple version:
+- Powershield Powershielded Laser, past the simple version:
     - movement settings: the CPU walking, dashing or hopping around between lasers instead of standing still, and spacing presets for you
     - saved settings, so Your Side and the OSD rows stick
     - skip the character select and boot straight into the match (needs new scene flow code)
@@ -116,7 +116,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - Its VS team select keeps both humans on one team and the CPU on the other, and shares the Doubles events' saved teams.
         - Under the match timer: the team's **Passes** this volley (each hit by the player who didn't touch it last), with a session best for each percent mode, then **Team Kills** (a KO before the volley ends is a kill for whoever touched the enemy last) and each player's passes and kills.
         - Pick the enemy's percent (**Frozen %** or **Rising %**), **Reset If Hitstun Ends** and the distance (all Passing Practice CPU Partner's saved settings), which side the lower port starts on, each player's facing, where the enemy hangs (**Enemy Spot**, **Enemy Height**) and **Friendly Fire** (on by default, as in doubles). Either player's D-pad sets their own side (left/right) and facing (down).
-    - **Powershield Powershielded Laser Training** (Character-specific Tech, Falco only): shoot a laser and the CPU powershields it back at you, so you can practice powershielding your own laser coming back. Gotta do something for the falcbros to get into 20XX.
+    - **Powershield Powershielded Laser** (Character-specific Tech, Falco only): shoot a laser and the CPU powershields it back at you, so you can practice powershielding your own laser coming back. Gotta do something for the falcbros to get into 20XX.
         - It's on Final Destination with you and Marth across from each other. The character select only has Falco for you and Marth locked in as the CPU, and **Change Characters** in the pause menu changes your costume or the CPU (anyone but Ice Climbers and Yoshi).
         - **Your Side** switches which side you and the CPU start on.
         - Powershield Training's **Act out of Laser** and **Powershield** OSDs and its **Laser Recovery Cue**, for you. Nothing is saved yet.

@@ -4,7 +4,7 @@
 #include "stage_points.h"
 #include "fighter_swap.h"
 
-/* Powershield Powershielded Laser Training (docs/POWERSHIELD-RALLY.md): you
+/* Powershield Powershielded Laser (docs/POWERSHIELD-RALLY.md): you
  * (Falco) and the CPU (Marth by default) stand across Final Destination. The
  * CPU powershields every laser you shoot, which sends it back, and you
  * powershield it back to it. Powershield Training's two OSDs and recovery
@@ -104,7 +104,7 @@ static EventOption Options_Main[] = {
      .desc = {"Return to the Event Selection Screen."}},
 };
 static EventMenu Menu_Main = {
-    .name = "Powershield Powershielded Laser Training",
+    .name = "Powershield Powershielded Laser",
     .option_num = countof(Options_Main),
     .options = Options_Main,
     .on_exit = Exit,

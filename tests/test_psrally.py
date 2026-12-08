@@ -1,4 +1,4 @@
-"""Production Powershield Powershielded Laser Training (src/psrally.c), run as
+"""Production Powershield Powershielded Laser (src/psrally.c), run as
 PowerPC code against tests/psrally_probe.c's model of the laser, the CPU's
 Wait IASA and the hit check's reflect and shield bubbles."""
 from pathlib import Path
