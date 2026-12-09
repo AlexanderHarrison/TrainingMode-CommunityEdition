@@ -40,8 +40,8 @@ GROUND_INDEX, ATTR, GROUND_SPEED = 29, 30, 31
 DASH, SH, FH, DROP, DJ, WD = range(6)
 LINES = 6
 SH_FAR, SH_NEAR, FH_FAR, FH_NEAR, DROP_FAR = range(5)
-# The OSD palette (OSD_PaletteColor): Yellow, Cyan, Magenta, Green, Magenta, Orange.
-PALETTE = [0xFFF000, 0x00FFFF, 0xFF50FF, 0x8DFF6E, 0xFF50FF, 0xFF9628]
+# A dark gray, then the OSD palette (OSD_PaletteColor): Cyan, Magenta, Green, Magenta, Teal.
+PALETTE = [0x606060, 0x00FFFF, 0xFF50FF, 0x8DFF6E, 0xFF50FF, 0x00B4A0]
 MARIO, FOX, FALCON, PEACH, POPO, NANA, GANONDORF, GAW = 0, 1, 2, 9, 10, 11, 25, 24
 KIRBY, NESS, YOSHI, JIGGLYPUFF, MEWTWO, MARTH = 4, 8, 14, 15, 16, 18
 # Whose double jump has no line: their table rows have dj_frames 0.
@@ -490,7 +490,7 @@ class ThreatLineTests(unittest.TestCase):
         import threat_ranges as tr
         self.assertEqual(f32(m.fn("TestConstant", 2)), tr.WD_COS)
 
-    def test_the_colors_are_the_osd_palette_s_premultiplied(self):
+    def test_the_colors_are_premultiplied(self):
         for line in range(LINES):
             c = self.m.fn("TestColor", line)
             self.assertEqual((c >> 24, c >> 16 & 255, c >> 8 & 255, c & 255), color(line))

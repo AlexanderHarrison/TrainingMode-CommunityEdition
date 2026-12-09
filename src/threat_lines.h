@@ -1,8 +1,8 @@
 #ifndef THREAT_LINES_H
 #define THREAT_LINES_H
 /* Threat Range Lines (T11), a global overlay: colored lines on the floors
- * around each fighter, as far as its burst movement reaches on each. Yellow is
- * its dash, cyan a short hop out of a dash, magenta a full hop out of a dash and
+ * around each fighter, as far as its burst movement reaches on each. Dark gray
+ * is its dash, cyan a short hop out of a dash, magenta a full hop out of a dash and
  * green a platform drop. Each hop's line runs from its shortest landing (a fast
  * fall on the first frame it can, holding back) to its farthest (no fast fall,
  * holding forward), with a short tick down where it starts and a taller one up
@@ -14,7 +14,7 @@
  * In a run (ThreatLines_PlanRun) they follow the fighter instead, ahead of it
  * only, and show what it can do from the run at its speed now: a short hop
  * (cyan), a short or full hop and a double jump (magenta), and a wavedash
- * (orange, on its own floor). Each runs from landing as far back as it can
+ * (teal, on its own floor). Each runs from landing as far back as it can
  * (holding back) to as far forward (holding forward), which can be behind the
  * fighter, with the start tick at the back end. In a dash the hops and the
  * wavedash follow it the same way, at the dash's speed, with the full hop
@@ -98,14 +98,15 @@ static const ThreatChar ThreatChars[FTKIND_ROY + 1] = {
     {18.900003f, 6.5800004f, 1.335f, 3.6171963f, 2.4755774f, 35.0f, 5.4616528f, 50.0f}, // Ganondorf
     {22.330002f, 5.56f, 1.2f, 3.4718525f, 3.594687f, 45.0f, 4.3501315f, 50.0f}, // Roy
 };
-/* The OSD palette's Yellow, Cyan, Magenta, Green, Magenta again (a run's
- * double jump takes the full hop's place) and Orange (OSD_PaletteColor),
- * premultiplied at THREAT_LINE_ALPHA as GFX_AddVtx expects. */
+/* A dark gray for the dash (darker than the OSD palette's Gray), then the OSD
+ * palette's Cyan, Magenta, Green, Magenta again (a run's double jump takes the
+ * full hop's place) and Teal (OSD_PaletteColor), premultiplied at
+ * THREAT_LINE_ALPHA as GFX_AddVtx expects. */
 #define THREAT_LINE_ALPHA 230
 #define THREAT_COLOR(rgb) {(u8)(((rgb) >> 16 & 255) * THREAT_LINE_ALPHA / 255),     (u8)(((rgb) >> 8 & 255) * THREAT_LINE_ALPHA / 255), (u8)(((rgb) & 255) * THREAT_LINE_ALPHA / 255), THREAT_LINE_ALPHA}
 static const GXColor ThreatColors[THREAT_LINE_COUNT] = {
-    THREAT_COLOR(0xFFF000), THREAT_COLOR(0x00FFFF), THREAT_COLOR(0xFF50FF), THREAT_COLOR(0x8DFF6E),
-    THREAT_COLOR(0xFF50FF), THREAT_COLOR(0xFF9628),
+    THREAT_COLOR(0x606060), THREAT_COLOR(0x00FFFF), THREAT_COLOR(0xFF50FF), THREAT_COLOR(0x8DFF6E),
+    THREAT_COLOR(0xFF50FF), THREAT_COLOR(0x00B4A0),
 };
 
 /* The flights: each hop's farthest (drifting forward, no fast fall) and
