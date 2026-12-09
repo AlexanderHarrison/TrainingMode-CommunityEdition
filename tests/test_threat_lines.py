@@ -217,17 +217,21 @@ class Mirror:
         return dict(floors=floors, ceiling=ceiling)
 
     def plan_run(self, row, attrs, anchor, floors, heights, mine):
-        """ThreatLines_PlanRun: a run's lines, or a dash's."""
+        """ThreatLines_PlanRun: a run's lines, or a dash's. A run's double jump (DJ, the
+        script's "dj") is commented out there, so it's left out here too: to bring it back,
+        put back `second = FH if dash else DJ` and "fh" if dash else "dj" for its reach."""
         dash = anchor.get("dash", False)
         got = self.tr.run_reach(attrs, row, self.common or iso_data()[1], anchor["speed"], heights, dash)
         ceiling = [0.0] * LINES
         ceiling[SH] = got["ceiling"]["sh"]
-        second = FH if dash else DJ
-        ceiling[second] = got["ceiling"]["fh" if dash else "dj"]
+        hops = [(SH, got["sh"])]
+        if dash:
+            ceiling[FH] = got["ceiling"]["fh"]
+            hops.append((FH, got["fh"]))
         for i, f in enumerate(floors):
-            for line, reach in ((SH, got["sh"][i]), (second, got["fh" if dash else "dj"][i])):
-                if reach is not None:
-                    f["lo"][line], f["hi"][line] = reach
+            for line, reaches in hops:
+                if reaches[i] is not None:
+                    f["lo"][line], f["hi"][line] = reaches[i]
             if f["chain"] == mine:
                 if got["wd"] is not None:
                     f["lo"][WD], f["hi"][WD] = got["wd"]
@@ -634,10 +638,10 @@ class ThreatLineTests(unittest.TestCase):
             m.fn("TestSet", 5, line << 8 | value)
         self.assertEqual(set(v[3] for v in m.draws()[0][4]),
                          {premultiplied(LINE_COLORS[picks[LINE_OF[line]]]) for line in (DASH, SH, FH)})
-        # In a run, the double jump's and the wavedash's.
+        # In a run, the wavedash's.
         m.fighter(0, FOX, 20, 0, state=RUN, facing=1, speed=2.0)
         self.assertEqual(set(v[3] for v in m.draws()[0][4]),
-                         {premultiplied(LINE_COLORS[picks[LINE_OF[line]]]) for line in (SH, DJ, WD)})
+                         {premultiplied(LINE_COLORS[picks[LINE_OF[line]]]) for line in (SH, WD)})
         # The platform drop keeps its green.
         m.lines(STAGE)
         m.fighter(0, FOX, -40, 27.2)
@@ -1229,7 +1233,7 @@ class ThreatLineTests(unittest.TestCase):
         self.assertDrawn(m.draws()[0], FOX, -10, 0)
         self.assertEqual(m.held(0), (0, 0, 0, 0))
 
-    def test_a_run_shows_its_short_hop_double_jump_and_wavedash_ahead_with_start_ticks(self):
+    def test_a_run_shows_its_short_hop_and_wavedash_ahead_with_start_ticks(self):
         m = self.m
         m.lines(FLAT)
         speed = self.m.rows[FOX]["attrs"]["dash_max_velocity"]
@@ -1238,26 +1242,22 @@ class ThreatLineTests(unittest.TestCase):
         self.assertDrawn(draw, FOX, 0, 0, held=1, speed=speed)
         floors, ceiling = m.plan()
         lo, hi = floors[0][2], floors[0][3]
-        for line in (DASH, DROP):
+        for line in (DASH, FH, DROP, DJ):  # (The run's double jump is commented out.)
             self.assertEqual(segments(draw, line), [])
-        self.assertEqual((hi[DASH], hi[FH], hi[DROP]), (0, 0, 0))  # (The full hop's magenta is the double jump's.)
-        self.assertEqual((ceiling[DASH], ceiling[FH], ceiling[DROP], ceiling[WD]), (0, 0, 0, 0))
-        self.assertGreater(ceiling[DJ], ceiling[SH])
-        for line in (SH, DJ, WD):
+        self.assertEqual((hi[DASH], hi[FH], hi[DROP], hi[DJ]), (0, 0, 0, 0))
+        self.assertEqual((ceiling[DASH], ceiling[FH], ceiling[DROP], ceiling[DJ], ceiling[WD]), (0, 0, 0, 0, 0))
+        for line in (SH, WD):
             with self.subTest(line=line):
                 # One piece, from the back end to the front, ahead of the fighter only.
                 self.assertEqual(segments(draw, line), [((lo[line], 0), (hi[line], 0))])
                 self.assertEqual(sorted(segments(draw, line, ticks=True)),
                                  [((lo[line], 0), (lo[line], -1.5)), ((hi[line], 0), (hi[line], 3))])
-        # The back wavedash and the double jump back land behind where Fox pressed jump; the
-        # double jump goes farthest both ways.
+        # The back wavedash lands behind where Fox pressed jump.
         self.assertLess(lo[WD], 0)
-        self.assertLess(lo[DJ], lo[SH])
-        self.assertGreater(hi[DJ], hi[SH])
         self.assertGreater(hi[SH], hi[WD])
         # The longest is drawn first.
         firsts = list(dict.fromkeys(v[3] for v in draw[4]))
-        self.assertEqual(firsts[:3], [color(DJ), color(SH), color(WD)])
+        self.assertEqual(firsts[:2], [color(SH), color(WD)])
 
     def test_a_run_left_draws_to_the_left(self):
         m = self.m
@@ -1268,7 +1268,7 @@ class ThreatLineTests(unittest.TestCase):
         self.assertEqual(m.held(0), (0, -1, 1, 0))
         self.assertEqual(m.speed(0), 2.0)
         floors, _ = m.plan()
-        for line in (SH, DJ, WD):
+        for line in (SH, WD):
             lo, hi = floors[0][2][line], floors[0][3][line]
             self.assertEqual(segments(draw, line), [((single(20 - hi), 0), (single(20 - lo), 0))])
 
@@ -1315,16 +1315,17 @@ class ThreatLineTests(unittest.TestCase):
         m.fighter(0, FOX, 10, 0, state=RUN, speed=2.2, cpu=True)
         self.assertDrawn(m.draws()[0], FOX, 10, 0, held=1, speed=2.2)
 
-    def test_special_double_jumps_have_no_double_jump_line(self):
+    def test_no_run_draws_a_double_jump_line(self):
+        """The run's double jump is commented out, for everyone. The table still gives the six
+        special double jumps no length, for if it comes back."""
         m = self.m
         m.lines(FLAT)
         for kind in range(27):
             with self.subTest(kind=kind):
                 m.fighter(0, kind, 0, 0, state=RUN, speed=1.2, cpu=True)
                 draw = m.draws()[0]
-                special = kind in SPECIAL_DOUBLE_JUMPS
-                self.assertEqual(header_table()[kind][1][7] == 0, special)
-                self.assertEqual(segments(draw, DJ) == [], special)
+                self.assertEqual(header_table()[kind][1][7] == 0, kind in SPECIAL_DOUBLE_JUMPS)
+                self.assertEqual(segments(draw, DJ), [])
                 self.assertTrue(segments(draw, SH))
 
     def test_the_run_plan_is_the_mirror_s_for_every_character(self):
@@ -1405,7 +1406,8 @@ class ThreatLineTests(unittest.TestCase):
     def test_a_run_s_lines_fit_in_a_frame(self):
         """Every fighter running at once on the Battlefield-like stage: the GX pass, planning and
         drawing all six, each its outline and then its lines, finishes within 1.5 million instructions (a frame is about 8 million
-        cycles; each runner is about 120,000 to 200,000, standing about 30,000)."""
+        cycles; each runner is about 27,000 to 34,000, a dash 46,000 to 63,000 and standing 40,000 to 51,000).
+        It was the costliest by far, 120,000 to 200,000 a runner, while it searched the run's double jump."""
         m = self.m
         m.fn("TestSet", 0, 1 << m.info(FLAG) | 1 << m.info(FLAG_YOU))
         for ply, (kind, x) in enumerate(((MARIO, -50), (MARIO, -30), (FALCON, -10), (MARTH, 10), (FOX, 30),

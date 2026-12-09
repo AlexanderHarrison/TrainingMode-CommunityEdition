@@ -16,12 +16,12 @@
  *
  * In a run (ThreatLines_PlanRun) they follow the fighter instead, ahead of it
  * only, and show what it can do from the run at its speed now: a short hop
- * (orange), a short or full hop and a double jump (red), and a wavedash
- * (magenta, on its own floor). Each runs from landing as far back as it can
+ * (orange) and a wavedash (magenta, on its own floor). A short or full hop
+ * and a double jump (red) was one too, and is commented out. Each runs from landing as far back as it can
  * (holding back) to as far forward (holding forward), which can be behind the
  * fighter, with the start tick at the back end. In a dash the hops and the
  * wavedash follow it the same way, at the dash's speed, with the full hop
- * (teal) in the double jump's place, so a jump late in the dash still
+ * (teal) too, so a jump late in the dash still
  * lands inside them; the dash's own line stays where it started.
  *
  * Floors (ThreatLines_Plan): every enabled floor line of the stage. The one the
@@ -54,7 +54,9 @@
  * first. */
 
 /* The lines. A run's or dash's short hop is THREAT_SH and a dash's full hop
- * THREAT_FH; THREAT_DJ is only in a run, and THREAT_WD in a run or a dash. */
+ * THREAT_FH, and THREAT_WD is in a run or a dash. THREAT_DJ was a run's double
+ * jump, which isn't drawn (it's commented out in ThreatLines_PlanRun), but it
+ * keeps its place and color in case it comes back. */
 enum ThreatLine { THREAT_DASH, THREAT_SH, THREAT_FH, THREAT_DROP, THREAT_DJ, THREAT_WD, THREAT_LINE_COUNT };
 
 /* What a running game can't give: how far the dash goes before it would become
@@ -63,7 +65,7 @@ enum ThreatLine { THREAT_DASH, THREAT_SH, THREAT_FH, THREAT_DROP, THREAT_DJ, THR
  * ECB's bottom above the feet from the 10th airborne frame, while JumpF plays
  * and once Fall does; JumpF's length; and the same for the double jump
  * (JumpAerialF): its ECB's bottom from its 10th frame and its length, both 0
- * for those whose double jump line isn't drawn. Kirby's and Jigglypuff's are
+ * for those who'd get no double jump line if it came back. Kirby's and Jigglypuff's are
  * several jumps, and Ness's, Peach's, Yoshi's and Mewtwo's rise by their
  * animation (ftCo_JumpAerial_CheckInput), not the common physics. */
 typedef struct ThreatChar {
@@ -594,17 +596,20 @@ static inline void ThreatLines_PlanHop(const ThreatAnchor *a, const FighterData 
     }
 }
 /* A run's or a dash's lines on p's floors, at heights (ThreatLines_Plan), out
- * of it at the anchor's speed: the short hop on every floor, then a run's
- * double jump or a dash's full hop on every floor, each from its farthest back
- * landing to its farthest forward, and the wavedash on the floor it's on, and a
- * dash's own line there. The double jump is searched once for each different
- * height. */
+ * of it at the anchor's speed: the short hop on every floor, then a dash's full
+ * hop on every floor, each from its farthest back landing to its farthest
+ * forward, and the wavedash on the floor it's on, and a dash's own line there.
+ * A run's double jump on every floor is commented out: it wasn't needed in a
+ * run. To bring it back, put the block back (it searches the double jump once
+ * for each different height), and the tests' Mirror.plan_run with it. */
 static inline void ThreatLines_PlanRun(const ThreatAnchor *a, const FighterData *ft, const ThreatChar *c, ThreatPlan *p,
                                        const float *heights, int mine) {
     ThreatLines_PlanHop(a, ft, c, p, heights, false, THREAT_SH);
     if (a->dash) {
         ThreatLines_PlanHop(a, ft, c, p, heights, true, THREAT_FH);
-    } else if (c->dj_frames > 0) {
+    }
+    /* A run's double jump, not drawn:
+    else if (c->dj_frames > 0) {
         float unique[THREAT_FLOORS], dj_far[THREAT_FLOORS], dj_near[THREAT_FLOORS];
         u8 which[THREAT_FLOORS];
         int count = 0;
@@ -624,6 +629,7 @@ static inline void ThreatLines_PlanRun(const ThreatAnchor *a, const FighterData 
             }
         }
     }
+    */
     float back = ThreatLines_Wavedash(ft, a->speed, -1), forward = ThreatLines_Wavedash(ft, a->speed, 1);
     for (int i = 0; i < p->count; ++i) {
         ThreatFloor *f = &p->floors[i];

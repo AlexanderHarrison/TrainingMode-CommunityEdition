@@ -48,13 +48,13 @@ The callbacks they run (audio, retrace, pads) aren't measured, so budget a few K
 
 ## What our code uses
 
-- **Threat Range Lines Gecko codes:** 4,912 bytes at the deepest (Opponents; You 4,904, All 4,896). The path is the draw (8), its body (3,568), `ThreatLines_DoubleJump` (1,304) and `ThreatLines_Step` (32). The plan lives on the stack because a Gecko code's `.bss` would be part of the code.
+- **Threat Range Lines Gecko codes:** 3,848 bytes at the deepest (Opponents; You 3,840, All 3,832). The path is the draw (8), its body (3,328), `ThreatLines_PlanHop` (480) and `ThreatLines_FlyLaunch` (32). It was 4,912 through `ThreatLines_DoubleJump` (1,304) until the run's double jump line was commented out (T11). The plan lives on the stack because a Gecko code's `.bss` would be part of the code.
 - **Training Mode's Threat Lines** keep the plan in static memory (`threat_plan`) instead.
 - **Infinite Shields' draw** copies 384 bytes of colors onto the stack.
 
 ## Leeway
 
-That leaves about 60 KB for any one think or draw: 64 KB, less the game's 0.5 KB and a few KB for interrupts. The biggest user so far takes 4.9 KB. A few KB of locals is fine. Something in the tens of KB belongs in static memory or the heap, which also keeps room for whatever Slippi's codes add to the same path.
+That leaves about 60 KB for any one think or draw: 64 KB, less the game's 0.5 KB and a few KB for interrupts. The biggest user so far takes 3.8 KB. A few KB of locals is fine. Something in the tens of KB belongs in static memory or the heap, which also keeps room for whatever Slippi's codes add to the same path.
 
 ## Measuring
 

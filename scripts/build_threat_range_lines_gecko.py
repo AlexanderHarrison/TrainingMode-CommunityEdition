@@ -18,7 +18,7 @@ HOOK = 0x802F390C  # InitHUD, first instruction (mflr r0); only StartMelee calls
 COLORS = "*Cyan: dash. Orange: short hop. Teal: full hop. Green: platform drop."
 TICKS = "*Each hop's line: shortest landing (tick down) to farthest (tick up)."
 DASH = "*In a dash, ahead: orange short hop, teal full hop, magenta wavedash."
-RUN = "*In a run, ahead: orange short hop, red double jump, magenta wavedash."
+RUN = "*In a run, ahead: orange short hop and magenta wavedash."
 SAME_HOOK = "*Enable only one Threat Range Lines code."
 # Stem, name, who it's for and the define for each code.
 CODES = [

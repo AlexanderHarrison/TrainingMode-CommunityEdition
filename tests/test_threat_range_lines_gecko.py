@@ -617,7 +617,7 @@ class DrawTests(unittest.TestCase):
                 batch = m.draw()[0]
                 self.assertDrawn(batch, m, FOX, x, 0.0, held=1, speed=speed)
                 colors = {v[2] for v in batch}
-                self.assertEqual(colors, {rgba(tl.SH), rgba(tl.DJ), rgba(tl.WD)})
+                self.assertEqual(colors, {rgba(tl.SH), rgba(tl.WD)})  # (No double jump in a run.)
         m.fighter(0, FOX, 20.0, 0.0, state=RUN, facing=-1.0, speed=-2.2)  # Left.
         self.assertDrawn(m.draw()[0], m, FOX, 20.0, 0.0, held=-1, speed=2.2)
 
