@@ -171,10 +171,15 @@ def full_hop_combos(fighter):
         shots = hop_shots(a, c, p, 3)
         if hi_hi_low is None or abs(shots[0] - shots[1]) < gap - .01:
             hi_hi_low, gap = p, abs(shots[0] - shots[1])
-    presses = {FH_HI_HI_LOW: (hi_hi_low, 3),
-               FH_HIGH_MEDHIGH: (near(min(highest, peak), peak, (second(peak) + second(highest)) / 2), 2),
+    presses = {FH_HIGH_MEDHIGH: (near(min(highest, peak), peak, (second(peak) + second(highest)) / 2), 2),
                FH_HIGH_MEDIUM: (near(peak, last, (second(peak) + second(last)) / 2), 2)}
     combos = {combo: (press, hop_shots(a, c, press, count), 0) for combo, (press, count) in presses.items()}
+    # Then its fastfall: the earliest from the second shot's frame to the frame before the
+    # third's that takes and still gets the third shot out (none if nothing does).
+    second_shot = hi_hi_low + c['delay'] + c['loop']
+    fits = [(f, hop_shots(a, c, hi_hi_low, 3, f)) for f in range(second_shot, second_shot + c['loop'])]
+    fastfall, shots = next(((f, s) for f, s in fits if s), (0, hop_shots(a, c, hi_hi_low, 3)))
+    combos[FH_HI_HI_LOW] = (hi_hi_low, shots, fastfall)
     # High-Low: of every press and fastfall whose first shot is from the peak, the lowest
     # second shot (the earliest fastfall, then the earliest press, of any that tie). B on the
     # first frame walks its own hop, any later B the other.
@@ -366,9 +371,9 @@ class TargetConstantTests(unittest.TestCase):
         # By hand: (press frame, heights above the floor) for each combo.
         # By hand: (press frame, heights above the floor, fastfall frame or 0) for each combo.
         by_hand = {
-            FOX: {FH_HI_HI_LOW: (3, (37.38, 38.53, 17.29), 0), FH_HIGH_MEDHIGH: (6, (40.14, 34.39), 0),
+            FOX: {FH_HI_HI_LOW: (3, (37.38, 38.53, 6.78), 23), FH_HIGH_MEDHIGH: (6, (40.14, 34.39), 0),
                   FH_HIGH_MEDIUM: (13, (38.53, 17.29), 0), FH_HIGH_LOW: (9, (40.83, 6.83), 18)},
-            FALCO: {FH_HI_HI_LOW: (6, (55.90, 54.86, 13.51), 0), FH_HIGH_MEDHIGH: (10, (59.72, 47.80), 0),
+            FALCO: {FH_HI_HI_LOW: (6, (55.90, 54.86, 4.32), 37), FH_HIGH_MEDHIGH: (10, (59.72, 47.80), 0),
                     FH_HIGH_MEDIUM: (20, (57.37, 19.71), 0), FH_HIGH_LOW: (14, (60.82, 8.17), 27)},
         }
         for kind, fighter in self.fighters.items():
@@ -416,6 +421,14 @@ class TargetConstantTests(unittest.TestCase):
                 first, second = combo(FH_HI_HI_LOW, 2) / 10000, combo(FH_HI_HI_LOW, 3) / 10000
                 self.assertLess(abs(first - second), REACH)
                 self.assertEqual([combo(FH_HI_HI_LOW, 5 + i) / 10000 for i in range(3)], [-HHL_SPREAD, HHL_SPREAD, 0])
+                # Its fastfall comes on or after the second shot's frame, so the high two are the
+                # no-fastfall hop's, and it's the earliest that still gets the third shot out: a
+                # frame sooner the fighter lands first.
+                c, (press, shots, fastfall) = fighter.constants(), expected[FH_HI_HI_LOW]
+                self.assertGreaterEqual(fastfall, press + c['delay'] + c['loop'])
+                self.assertEqual(shots[:2], hop_shots(fighter.attr, c, press, 2))
+                self.assertIsNotNone(full_hop(fighter.attr, press, fastfall=fastfall - 1))
+                self.assertIsNone(hop_shots(fighter.attr, c, press, 3, fastfall - 1))
                 for other in (c for c in FH_COMBOS if c != FH_HI_HI_LOW):
                     self.assertEqual([combo(other, 5 + i) for i in range(3)], [0, 0, 0])
         # Three shots fit from B on airborne frames 1 to 7 (Fox) and 1 to 9 (Falco). Fox's frames 3

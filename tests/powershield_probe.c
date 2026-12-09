@@ -297,11 +297,16 @@ void TestPSEngineTick(void) {
     ++sim.frame;
     ++f->TM.state_frame;
 }
-/* A model of Falco for the event's raw inputs, read the next frame, from
- * PlFc.dat's attributes (set in TestPSMatch) and the decomp's rules, written
- * apart from the event's own walk: a 5-frame jumpsquat into a 1.9 short hop
- * or, with the jump held to its end, a 4.1 full hop, whose first airborne
- * frame has no physics; the stick then adds 0.7 of itself to the ground speed,
+/* A model of Falco for the event's raw inputs, from PlFc.dat's attributes (set
+ * in TestPSMatch) and the decomp's rules, written apart from the event's own
+ * walk. Each tick is the input proc reading the think's raw inputs, then the
+ * physics and landing, then the next frame's animation proc, which the game
+ * runs before the next think: jumpsquat's last frame takes off there
+ * (ftCo_KneeBend_Anim), and a state entered anywhere counts its first frame
+ * there (TM's frame count follows the animation callback). A 5-frame
+ * jumpsquat goes into a 1.9 short hop or, with the jump held through it, a
+ * 4.1 full hop, whose first airborne frame has no physics unless B on it
+ * starts the laser; the stick then adds 0.7 of itself to the ground speed,
  * capped at 1.7. In the air, gravity 0.17 to 3.1, a fastfall (3.5) once
  * falling with the stick flicked down, and drift (0.05 x stick + 0.02 toward
  * 0.83 x stick, air friction 0.02 let go), in the laser too. B in Jump or
@@ -341,6 +346,24 @@ static void FalcoLand(FighterData *f, int line, float y) {
         line, f->phys.pos.X * 1000, y * 1000, sim_frames, fs.hop, FalcoIsPlatform(line) };
     FalcoState(f, ASID_LANDING);
 }
+/* The next frame's animation proc: the animation's frame, jumpsquat's takeoff
+ * on its fifth (ftCo_KneeBend_Anim into ftCo_Jump_Enter, with the stick the
+ * last input proc read), then TM's frame count, which comes after the
+ * animation callback, so a state it enters reads 1 at the think. */
+static void FalcoAnim(FighterData *f, float sx) {
+    ++fs.frame;
+    if (f->state_id == ASID_KNEEBEND && fs.frame >= 5) {
+        float vx = fs.vg + sx * .7f;
+        if (vx > 1.7f) vx = 1.7f;
+        if (vx < -1.7f) vx = -1.7f;
+        f->phys.self_vel.X = vx;
+        f->phys.self_vel.Y = fs.released ? 1.9f : 4.1f;
+        f->phys.self_vel_ground.X = 0;
+        f->phys.air_state = 1; fs.first_air = 1; fs.from_line = f->coll_data.ground_index; ++fs.hop; ++falco_hops;
+        FalcoState(f, sx * f->facing_direction < -.2f ? ASID_JUMPB : ASID_JUMPF);
+    }
+    ++f->TM.state_frame;
+}
 static void FalcoTick(FighterData *f) {
     int held = f->cpu.held, x = f->cpu.lstickX, y = f->cpu.lstickY, pressed = held & ~fs.held;
     float sx = x / 127.f, sy = y / 127.f, px = fs.x / 127.f, py = fs.y / 127.f;
@@ -356,15 +379,6 @@ static void FalcoTick(FighterData *f) {
         int actionable = state == ASID_WAIT || (state == ASID_LANDING && fs.frame >= 4);
         if (state == ASID_KNEEBEND) {
             if (!(held & PAD_BUTTON_Y)) fs.released = 1;
-            if (fs.frame >= 5) {
-                float vx = fs.vg + sx * .7f;
-                if (vx > 1.7f) vx = 1.7f;
-                if (vx < -1.7f) vx = -1.7f;
-                f->phys.self_vel.X = vx;
-                f->phys.self_vel.Y = fs.released ? 1.9f : 4.1f;
-                f->phys.air_state = 1; fs.first_air = 1; fs.from_line = f->coll_data.ground_index; ++fs.hop; ++falco_hops;
-                FalcoState(f, sx * f->facing_direction < -.2f ? ASID_JUMPB : ASID_JUMPF);
-            }
         } else if (state == ASID_TURN) {
             if (fabs(sx) >= .8f && (sx > 0 ? 1 : -1) == f->facing_direction) { fs.vg = 1.9f * f->facing_direction; FalcoState(f, ASID_DASH); }
             else if (fs.frame >= 10) FalcoState(f, ASID_WAIT);
@@ -408,9 +422,8 @@ static void FalcoTick(FighterData *f) {
             }
         }
         f->phys.self_vel_ground.X = f->phys.air_state ? 0 : fs.vg;
-        if (f->phys.air_state == 0 || fs.first_air) {
-            if (fs.first_air) { f->phys.pos.X += f->phys.self_vel.X; f->phys.pos.Y += f->phys.self_vel.Y; fs.first_air = 0; }
-            ++fs.frame; ++f->TM.state_frame;
+        if (f->phys.air_state == 0) {
+            FalcoAnim(f, sx);
             return;
         }
     }
@@ -439,7 +452,17 @@ static void FalcoTick(FighterData *f) {
     } else if (state == ASID_JUMPF || state == ASID_JUMPB) {
         if (fs.frame >= 60) FalcoState(f, ASID_FALL);
     }
-    /* Physics: fastfall, gravity and drift. */
+    /* Physics: the jump's first frame has none (ftCo_Jump_Phys), unless B on it
+     * started the laser, whose physics always runs. */
+    if (fs.first_air) {
+        fs.first_air = 0;
+        if (!fs.laser) {
+            f->phys.pos.X += f->phys.self_vel.X; f->phys.pos.Y += f->phys.self_vel.Y;
+            FalcoAnim(f, sx);
+            return;
+        }
+    }
+    /* Then fastfall, gravity and drift. */
     if (!fs.fastfall && f->phys.self_vel.Y < 0 && sy <= -.66f && fs.y_cross < 4) { fs.fastfall = 1; ++falco_fastfalls; }
     if (fs.fastfall) f->phys.self_vel.Y = -3.5f;
     else {
@@ -467,10 +490,9 @@ static void FalcoTick(FighterData *f) {
             if (!LineY(i, f->phys.pos.X, &ly)) continue;
             if (bottom_before >= ly && bottom < ly && ly > best_y) { best = i; best_y = ly; }
         }
-        if (best >= 0) { FalcoLand(f, best, best_y); return; }
+        if (best >= 0) FalcoLand(f, best, best_y);
     }
-    ++fs.frame;
-    ++f->TM.state_frame;
+    FalcoAnim(f, sx);
 }
 int TestPSFalcoShot(int index, int key) {
     if (index >= falco_shot_count) return -99999;

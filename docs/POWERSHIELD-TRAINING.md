@@ -309,8 +309,9 @@ the way the fire delay bounds do. A saved Laser Height carries over: Random
 reads as Very Low to High, and one height as Min and Max both.
 
 The heights are the short hops' timings, unchanged: B on airborne frame 12, 6,
-5 or 3 (the think counts from the last jumpsquat frame and the game reads the
-press the next frame), with a fastfall on the first falling frame for Low, Mid
+5 or 3 (the think counts from the first think that finds him in the air, which
+comes before airborne frame 1's physics, and the game reads the press that
+frame; see [Planned hops](#planned-hops)), with a fastfall on the first falling frame for Low, Mid
 and High and the eighth for Very Low. In the probe's model of Falco (raw input
 read the next frame) they come out 4.52, 6.76, 10.26 and 17.26 over the floor.
 Random used to pick B on frame 3 to 6 with that fastfall, so it never shot Very
@@ -326,11 +327,14 @@ differ.
 - **Hi-Hi-Low**, **High-MedHigh**, **High-Medium**, **High-Low**: Target
   Practice's [full hop combos](TARGET-PRACTICE.md#fh-multi-laser-combos), from
   the same code (`FullHopCombos` in `src/laser_jumps.h`), walked from Falco's
-  live attributes when the match starts: B on airborne frame 6 for three shots
-  at 55.90, 54.86 and 13.51; 10 for 59.72 and 47.80; 20 for 57.37 and 19.71; and
-  14 with a fastfall on 27 for 60.82 and 8.17, over the floor. The high ones
-  fly over someone standing on the ground, so it's practice for shielding the
-  low one after them (and the high ones from a platform).
+  live attributes when the match starts: B on airborne frame 6 with a fastfall
+  on 37 for three shots at 55.90, 54.86 and 4.32; 10 for 59.72 and 47.80; 20 for
+  57.37 and 19.71; and 14 with a fastfall on 27 for 60.82 and 8.17, over the
+  floor. The high ones fly over someone standing on the ground, so it's
+  practice for shielding the low one after them (and the high ones from a
+  platform). Hi-Hi-Low's fastfall (T11) comes after its second shot, the
+  earliest that still gets the third out before he lands, so the low one comes
+  out near the ground: with no fastfall it flew at 13.51, too high.
 - **All Combos**: any of the four, at random. **Random**: half short hops,
   half combos.
 
@@ -402,6 +406,24 @@ shot out first, is used. It's the game's physics, from the decomp:
   counts 3 wider each way in the walk (`PLATFORM_MARGIN`), so a hop that only
   just misses one isn't used.
 
+Each airborne think writes that airborne frame's inputs (`RunHop`, T11). The
+event's think runs at priority 3, the fighters' input proc's, but first, since
+procs of one priority run in `p_link` order and the event's GObj is 7, fighters
+8: the game reads the raw input the same frame. The think also runs after the
+animation proc (priority 1), where jumpsquat's last frame takes off
+(`ftCo_KneeBend_Anim` into `ftCo_Jump_Enter`), so the first think that finds
+Falco in the air comes before airborne frame 1's physics. The planned hops used
+to count that think as the frame before airborne frame 2, so every combo's
+inputs came a frame early. Nothing showed it but High-Low: its flick down came
+on frame 26, when Falco was still rising (0.02), so it never fastfalled, and
+the stick was neutral again on 27. A fastfall now holds the stick down for 4
+frames from the planned one (`FASTFALL_HOLD`): `ftCommon_CheckFallFast` takes
+it while the tilt timer is under PlCo 0x8C (4), and once it has, the held
+stick does nothing. Only the aerial laser's loop input reads B
+(`ftFox_SpecialN_CheckLoopInput`), so the stick down doesn't change the laser.
+The short hops don't change: they count from the first think that finds him in
+Jump, and their fastfall waits for a think that sees him falling.
+
 Falco steers toward his landing spot every frame, the same way in the walk and
 the game (`HopStick`): all the way while he needs more speed to get there, let
 go once he doesn't. The laser's turn takes three frames, as the short hops'
@@ -419,9 +441,15 @@ apart from the event's walk from the same rules and PlFc.dat's attributes: the
 jumpsquat and both hops, dash, turn, drift, fastfall, the aerial laser's Start,
 loops and End with B to loop and the tilt to turn, landings that cut off a shot
 still to come, ground friction and floors that carry on into each other (only a
-dash runs off an end). They check each height and each range's heights, Min and
-Max keeping their order and every saved range, each combo's shots at Target
-Practice's heights (and only High-Low fastfalling), All Combos and Random's
+dash runs off an end). Each tick reads the think's inputs that frame, then runs
+the physics and the landing, then the next frame's animation proc, where
+jumpsquat takes off and a new state counts its first frame, before the next
+think, as the game does (T11; it used to take off after the think, which is
+how the frame early inputs passed). They check each height and each range's
+heights, Min and Max keeping their order and every saved range, each combo's
+shots at Target Practice's heights (with Hi-Hi-Low and High-Low fastfalling
+once a hop, so a fastfall a frame off misses the low shot's height), All
+Combos and Random's
 mixes, combos coming toward you without passing you, combos on every platform
 stage's ground never landing on a platform, every ground spot on every stage,
 every platform spot for both Directions with you on the other side platform,
@@ -434,6 +462,11 @@ Still to check in game:
 - The short hop heights in game against these numbers, and that the combos
   loop: the CPU's B every other frame through a loop should keep it going, and
   stopping should end it after the last shot.
+- The combos' fastfalls (T11): High-Low's right after its first laser, its
+  second near the floor (8.17), and Hi-Hi-Low's after its second, its third
+  laser still coming out before he lands (4.32, with his ECB only 0.22 off the
+  floor the frame before), and each combo's heights now that its inputs come a
+  frame later than before.
 - That the turn toward you works after a drift away (a retreating hop).
 - That platform hops land where they aim, and the lasers' heights over the
   platform. Falco's ECB in Jump and Fall isn't the laser's, so a landing after

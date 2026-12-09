@@ -89,7 +89,8 @@ static inline int PeakPress(FighterData *ft, const Blaster *blaster, float veloc
  *
  * - Hi-Hi-Low: looped twice for three shots, the press whose first two come
  *   nearest the same height, either side of the apex, the earliest of any
- *   that tie within .01.
+ *   that tie within .01, then a fastfall after the second shot for the lowest
+ *   third shot there is (HiHiLow).
  * - High-MedHigh: no fastfall, the second shot nearest halfway from the peak
  *   press's up to the highest any double has; High-Medium: halfway down to
  *   the last double's.
@@ -128,10 +129,14 @@ static inline int PressNear(FighterData *ft, const Blaster *blaster, int from, i
     }
     return best;
 }
-/* Each press that fits three shots, from the first: a later one only lands
- * sooner. */
+/* Each press that fits three shots with no fastfall, from the first: a later
+ * one only lands sooner. Then the fastfall, which only lowers the frames from
+ * its own on: from the second shot's frame (that shot comes from the frame
+ * before, so it keeps its height) to the frame before the third's. The
+ * earliest that takes and still gets the third shot out before landing wins:
+ * a later one falls less. If none does, the combo keeps no fastfall. */
 static inline void HiHiLow(FighterData *ft, const Blaster *blaster, LaserCombo *c) {
-    float shots[MAX_SHOTS], best_gap = 0;
+    float shots[MAX_SHOTS], best_gap = 0, y[JUMP_FRAMES];
     int best = 0;
     for (int press = 1; JumpShots(ft, blaster, FullHopVelocity(ft), press, 3, shots); ++press) {
         float gap = shots[0] - shots[1];
@@ -141,7 +146,15 @@ static inline void HiHiLow(FighterData *ft, const Blaster *blaster, LaserCombo *
             best_gap = gap;
         }
     }
-    if (best) SetCombo(ft, blaster, c, best, 3);
+    if (!best) return;
+    SetCombo(ft, blaster, c, best, 3);
+    int second = best + blaster->delay + blaster->loop;
+    for (int fastfall = second; fastfall < second + blaster->loop; ++fastfall)
+        if (Jump(ft, FullHopVelocity(ft), best, fastfall, y) && Shots(blaster, y, best, 3, shots)) {
+            c->fastfall = fastfall;
+            for (int s = 0; s < 3; ++s) c->heights[s] = shots[s];
+            return;
+        }
 }
 /* Of every press and fastfall frame whose first shot is from the peak
  * (`peak`, the full hop's peak laser), the lowest second shot, the earliest

@@ -44,8 +44,9 @@ static const float samus_heights[] = { 10.f, 13.f, 16.5f, 20.5f };
 enum { SAMUS_SPECIALS = 349, SAMUS_SPECIALAIRS_SMASH = 352 };
 
 /* Falco's short hop laser at each height, Very Low to High: the thinks from
- * his last jumpsquat frame to B (B reaches airborne frame delay + 1), and the
- * falling thinks before the fastfall. Random used to pick a delay of 2 to 5. */
+ * the first that finds him in the air, before airborne frame 1's physics, to
+ * B (B lands on airborne frame delay + 1), and the falling thinks before the
+ * fastfall. Random used to pick a delay of 2 to 5. */
 static const u8 falco_shoot_delays[] = { 11, 5, 4, 2 };
 static const u8 falco_fastfall_delays[] = { 8, 1, 1, 0 };
 /* Falco Position's ground spots, FD's x as Direction Right places him, in
@@ -812,8 +813,13 @@ static int PickHeight(void) {
  * short hops do. B again while it plays loops it (ftFox_SpecialN_CheckLoopInput):
  * Start is 5 frames and each loop 16, and a loop decides at its end whether
  * another follows, so a combo presses B every other frame until its last
- * shot's loop starts. Like the short hops, every input is a raw CPU input the
- * game reads the next frame. */
+ * shot's loop starts. Like the short hops, every input is a raw CPU input.
+ * The think (priority 3) runs before the fighters' input proc, which takes
+ * the same priority but a later p_link (the event's GObj is 7, fighters 8),
+ * so the game reads it this frame, and after their animation proc
+ * (priority 1), so the think sees jumpsquat's last frame already in the air
+ * (ftCo_KneeBend_Anim) before that airborne frame's physics: the hop's Nth
+ * airborne think writes airborne frame N's input. */
 #define HOP_PRESS_MIN 4      /* Neutral, then the tilt, then B: two airborne frames before B. */
 #define HOP_TILT 80          /* The turnaround tilt, the short hops' 80. */
 #define STEER_SLACK .03f     /* Drift speed within this of what's needed is left alone. */
@@ -1168,7 +1174,13 @@ static int StartPlannedHop(FighterData *player, FighterData *ft) {
 static int GroundActionable(FighterData *ft) {
     return ft->state_id == ASID_WAIT || (ft->state_id == ASID_LANDING && ft->TM.state_frame > 4);
 }
-/* The hop's inputs this think, which the game reads on the next airborne frame. */
+/* The game's fastfall check (ftCommon_CheckFallFast) takes a stick held down
+ * while its tilt timer is under PlCo 0x8C (4): this many frames from the flick.
+ * The plan's frame is one the walk has him falling on, so it takes there; the
+ * hold is in case the game's speed is a hair off the walk's, so it still takes
+ * a frame or so late instead of never. A held stick does nothing once it has. */
+#define FASTFALL_HOLD 4
+/* The hop's inputs this think, which the game reads on this airborne frame. */
 static void RunHop(FighterData *player, FighterData *ft) {
     HopPlan *plan = &hop.plan;
     if (ft->phys.air_state != 1) {
@@ -1191,13 +1203,13 @@ static void RunHop(FighterData *player, FighterData *ft) {
         hop.active = 0;
         return;
     }
-    int frame = hop.air + 1;
+    int frame = hop.air;
     if (frame == plan->press - 1) plan->dir = player->phys.pos.X < ft->phys.pos.X ? -1 : 1;
     float stick = HopStick(plan, frame, ft->phys.pos.X, ft->phys.self_vel.X);
     ft->cpu.lstickX = frame == plan->press - 1 ? HOP_TILT * plan->dir : 127 * stick;
     if (frame == plan->press || (frame > plan->press && frame <= plan->mash_end && !((frame - plan->press) & 1)))
         ft->cpu.held |= PAD_BUTTON_B;
-    if (plan->fastfall && frame == plan->fastfall) ft->cpu.lstickY = -127;
+    if (plan->fastfall && frame >= plan->fastfall && frame < plan->fastfall + FASTFALL_HOLD) ft->cpu.lstickY = -127;
 }
 /* Laser Pattern's combos and each height's short hop laser, from Falco's
  * live attributes: the fastfall the short hop's falling thinks reach, as

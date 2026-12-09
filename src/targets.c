@@ -66,15 +66,16 @@
  *
  * FH combos. FullHopCombos walks a full hop the same way and times one B
  * press per combo: Hi-Hi-Low (three shots, the first two either side of the
- * apex at about the same height), High-MedHigh and High-Medium (no fastfall,
+ * apex at about the same height, then a fastfall that puts the third as low
+ * as it gets before landing), High-MedHigh and High-Medium (no fastfall,
  * second shots between the peak press's and the highest and the lowest), and
  * High-Low: the first shot from the peak, B again, and a fastfall that puts
  * the second shot as low as it gets before landing (ft_80084DB0, every aerial
- * laser state's physics, checks for one). A combo stacks over a floor the
- * way a pair does, but for Hi-Hi-Low's two high targets, side by side either
- * side of the low one. All Combos makes about half the spawns a combo at
- * random; one combo picked makes every spawn that combo, but for SH pairs if
- * they're on too.
+ * laser state's physics, checks for one, so both fastfalls take mid-laser).
+ * A combo stacks over a floor the way a pair does, but for Hi-Hi-Low's two
+ * high targets, side by side either side of the low one. All Combos makes
+ * about half the spawns a combo at random; one combo picked makes every spawn
+ * that combo, but for SH pairs if they're on too.
  *
  * Hop Peak Lines. Each floor gets two lines, a short hop's and a full hop's,
  * at the highest laser that jump can shoot (PeakPress): the one from its peak,
@@ -231,7 +232,7 @@ static EventOption Options_Main[OPT_COUNT] = {
         .value_num = FH_COUNT,
         .name = FullHopName,
         .desc = {"Targets stacked for one full hop multi laser.",
-                 "High-Low fastfalls; the rest don't. All Combos:",
+                 "Hi-Hi-Low and High-Low fastfall. All Combos:",
                  "about half the targets, any combo. A combo: every",
                  "target, to drill it. Free Practice only. Saved."},
         .values = FullHopText,
