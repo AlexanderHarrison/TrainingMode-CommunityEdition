@@ -191,12 +191,12 @@ static inline int JumpLines_HopColor(int value, int hop) {
         value = hop ? TM_TARGETS_FH_COLOR_DEFAULT : TM_TARGETS_SH_COLOR_DEFAULT;
     return value;
 }
-/* Hop Peak Lines: each hop's line over each floor (DrawFloorLines, in
+/* Hop Peak Lines: each hop's dashed line over each floor (DrawFloorLines, in
  * laser_lines.h), in its row's color, darker over the main floor and lighter
  * over the top platform. */
 static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, int full_color) {
     int colors[2] = {JumpLines_HopColor(short_color, 0), JumpLines_HopColor(full_color, 1)};
-    DrawFloorLines(2, lines->hops, colors);
+    DrawFloorLines(2, lines->hops, colors, true);
 }
 // Double Jump Height's red, at alpha 230, premultiplied as the floor lines are.
 static const GXColor DoubleJumpRed = {230, 30, 30, 230};

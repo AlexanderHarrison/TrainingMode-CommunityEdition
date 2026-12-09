@@ -298,7 +298,7 @@ uint32_t TestFly(int ply, int flight, uint32_t h, int what) {
 /* The table's values for a kind, in ThreatChar's order. */
 uint32_t TestChar(int kind, int what) { return test_bits(((const float *)&ThreatChars[kind])[what]); }
 uint32_t TestColor(int line) {
-    GXColor c = ThreatColors[line];
+    GXColor c = line < 0 ? ThreatOutline : ThreatColors[line];
     return (uint32_t)c.r << 24 | c.g << 16 | c.b << 8 | c.a;
 }
 int TestInfo(int what) {
@@ -335,6 +335,7 @@ int TestInfo(int what) {
     case 29: return (int)((u8 *)&test_data[0][0].coll_data.ground_index - (u8 *)&test_data[0][0]);
     case 30: return (int)((u8 *)&test_data[0][0].attr - (u8 *)&test_data[0][0]);
     case 31: return (int)((u8 *)&test_data[0][0].phys.self_vel_ground.X - (u8 *)&test_data[0][0]);
+    case 32: return THREAT_OUTLINE_WIDTH;
     }
     return -1;
 }
@@ -343,6 +344,7 @@ uint32_t TestConstant(int what) {
     case 0: return test_bits(THREAT_TICK);
     case 1: return test_bits(THREAT_START_TICK);
     case 2: return test_bits(THREAT_WD_COS);
+    case 3: return test_bits(THREAT_OUTLINE_REACH);
     }
     return 0;
 }

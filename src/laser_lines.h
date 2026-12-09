@@ -5,6 +5,7 @@
  * Lines) and Low Laser Puff Practice (its Lowest Laser Lines). How the heights
  * are measured is in src/targets.c's header comment. */
 #include "stage_points.h"
+#include "peak_dashes.h"
 
 /* Laser heights above TopN, the airborne ECB bottom on the frame before the
  * aerial shot, and the frames from a B press to the aerial shot and between
@@ -75,28 +76,38 @@ static inline int PeakFloors(PeakFloor *floors) {
                                           side ? SHADE_BASE : SHADE_LIGHT};
     return count;
 }
+static inline void PeakVertex(float x, float y, unsigned rgba) {
+    GFX_AddVtx(x, y, 0, (GXColor){rgba >> 24, rgba >> 16, rgba >> 8, rgba});
+}
 /* `lines` lines over each floor in one GX_LINES batch, line i at heights[i]
- * above it in line color colors[i], shaded for the floor. 2 pixels wide, with
- * no depth test so the stage never hides them. */
-static inline void DrawFloorLines(int lines, const float *heights, const int *colors) {
+ * above it in line color colors[i], shaded for the floor, and dashed
+ * (PeakDashes) with dashed. 2 pixels wide, with no depth test so the stage
+ * never hides them. */
+static inline void DrawFloorLines(int lines, const float *heights, const int *colors, bool dashed) {
     PeakFloor floors[PEAK_FLOORS];
-    int count = PeakFloors(floors);
+    int count = PeakFloors(floors), vertices = 0;
     if (!count) return;
-    event_vars->GFX_Start(count * lines * 2,
-                          (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
+    for (int f = 0; f < count; ++f)
+        vertices += lines * (dashed ? PeakDashes(floors[f].left, floors[f].right, 0, 0, 0) : 2);
+    event_vars->GFX_Start(vertices, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
     for (int f = 0; f < count; ++f)
         for (int i = 0; i < lines; ++i) {
             float y = floors[f].y + heights[i];
             GXColor color = ShadedColor(colors[i], floors[f].shade);
-            GFX_AddVtx(floors[f].left, y, 0, color);
-            GFX_AddVtx(floors[f].right, y, 0, color);
+            if (dashed) {
+                PeakDashes(floors[f].left, floors[f].right, y,
+                           (unsigned)color.r << 24 | color.g << 16 | color.b << 8 | color.a, PeakVertex);
+            } else {
+                GFX_AddVtx(floors[f].left, y, 0, color);
+                GFX_AddVtx(floors[f].right, y, 0, color);
+            }
         }
 }
 /* The lowest laser's line over each floor, for Fox or Falco, in line color
  * `value`. */
 static inline void DrawLowestLaserLines(FighterData *ft, int value) {
     float height = LowestLaser(BlasterOf(ft));
-    DrawFloorLines(1, &height, &value);
+    DrawFloorLines(1, &height, &value, false);
 }
 
 #endif

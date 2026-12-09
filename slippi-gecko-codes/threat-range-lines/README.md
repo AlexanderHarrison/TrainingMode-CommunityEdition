@@ -12,12 +12,12 @@ They only read the game and draw, so they can't cause a desync. Your opponent do
 
 ## What they draw
 
-- **Dark gray:** the dash, on the floor the character stands on, as far as the initial dash goes before it would become a run.
+- **Orange:** the dash, on the floor the character stands on, as far as the initial dash goes before it would become a run.
 - **Cyan:** a short hop out of a dash, on every floor it can land on.
 - **Magenta:** a full hop out of a dash, on every floor it can land on.
 - **Green:** a drop through the platform the character stands on, drifting forward, on the floors below it.
 
-In a dash the dark gray line stays where the dash started, its front half used up as the character passes over it, and drawn over the other lines. The others switch to what the character can do out of the dash at its speed, in front of it only, so a jump late in the dash still lands inside them: cyan a short hop, magenta a full hop and teal a wavedash, as in a run below.
+In a dash the orange line stays where the dash started, its front half used up as the character passes over it, and drawn over the other lines. The others switch to what the character can do out of the dash at its speed, in front of it only, so a jump late in the dash still lands inside them: cyan a short hop, magenta a full hop and teal a wavedash, as in a run below.
 
 In a run they switch to what the character can do out of the run at its speed, in front of it only:
 
@@ -31,7 +31,7 @@ Each hop's line runs from its shortest landing (fast falling on the first frame 
 
 The floors are the stage's own, read live, moving platforms included. A hop can't fall through a platform in Melee, so the floor under one shows its hop lines only past the platform's edges.
 
-On the ground the lines are where the character stands. In the air they don't move, and after it lands they wait until it can act again, so a wavedash slides across them. A dash holds its dark gray line where it started and eats the front half up to the character, keeping the back half since it can still dash back, while its other lines follow the character. A run's lines follow the character. A jump or wavedash out of a dash or run keeps the lines where it pressed jump. Getting hit or teching hides them until the character is on the ground again.
+On the ground the lines are where the character stands. In the air they don't move, and after it lands they wait until it can act again, so a wavedash slides across them. A dash holds its orange line where it started and eats the front half up to the character, keeping the back half since it can still dash back, while its other lines follow the character. A run's lines follow the character. A jump or wavedash out of a dash or run keeps the lines where it pressed jump. Getting hit or teching hides them until the character is on the ground again.
 
 Ice Climbers' lines are Popo's. Nana, the bosses and other characters outside the cast get none, and so does a character that's KO'd or on the revival platform.
 
@@ -47,7 +47,7 @@ Ice Climbers' lines are Popo's. Nana, the bosses and other characters outside th
 ## How they work
 
 - **Hook:** `802F390C`, the first instruction (`mflr r0`) of InitHUD. Only StartMelee calls it (`8016E8BC`), unconditionally, once per match, after the stage, camera and players are set up, and no other code here or in Slippi's own set touches it. Each code runs the whole original from `802F3910`, then forgets the last match's lines and creates one GObj for the match with a GX link 5 draw, and returns to StartMelee, which doesn't use the return value.
-- **Drawing:** on the match camera's second pass, for each port's main fighter (Fighter_GetSubcharGObj, `8003418C`, never Nana) that's shown, one batch of `GX_LINES`: floor by floor, the lines from the farthest-reaching, then their ticks, or none when there's nothing to draw. "Yours" online is the local port only: Slippi's in-game scene (major 8, minor 2) with its online data buffer (`R13 - 0x49E4`), whose first byte is the local port. Offline, it's a human, a port PlayerBlock_LoadSlotType (`8003241C`) gives 0. The You code shows yours, the Opponents code every other port, and the All code every port.
+- **Drawing:** on the match camera's second pass, for each port's main fighter (Fighter_GetSubcharGObj, `8003418C`, never Nana) that's shown, two batches of `GX_LINES`: the lines' black outline, 6 pixels wide and a little longer at each end, then the lines, 3 pixels wide. Each is floor by floor, the lines from the farthest-reaching, then their ticks, or none when there's nothing to draw. "Yours" online is the local port only: Slippi's in-game scene (major 8, minor 2) with its online data buffer (`R13 - 0x49E4`), whose first byte is the local port. Offline, it's a human, a port PlayerBlock_LoadSlotType (`8003241C`) gives 0. The You code shows yours, the Opponents code every other port, and the All code every port.
 - **Floors:** the stage's collision through the game's own pointers, each enabled floor line (Line_CheckIfEnabled, `80054ED8`), so the codes follow moving platforms and Pokémon Stadium's transformations.
 - **Placing them:** `ThreatLines_Track` in the shared header, from the fighter's state and the floor line it stands on: landing lag (Landing, LandingFallSpecial and LandingAir until they can act), a dash, run or jumpsquat out of them, and knockback and techs. A port that stops being shown, another fighter in the slot, a KO and a new match all start its lines over.
 - **The ranges:** each frame the header flies each hop's farthest and shortest flight and the drop to every floor's height, with the character's own attributes and a small table from [scripts/threat_ranges.py](../../scripts/threat_ranges.py), which steps through each character's dash and takeoff with its attributes from the vanilla ISO. In a run it flies the run's short hop from the character's ground speed, searches every frame of a short and full hop for the farthest double jump, and works out the wavedash, with PlCo's friction and air dodge values. In a dash it flies the short and full hop from the dash's ground speed the same way, and works out the wavedash.

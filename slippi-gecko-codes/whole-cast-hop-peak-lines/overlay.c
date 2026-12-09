@@ -1,19 +1,21 @@
 /* Standalone Slippi NTSC 1.02 Hop Peak Lines for the whole cast: Grabs-ercise's
  * Hop Peak Lines (its Jump Lines submenu), in its default colors. On the six
  * legal stages, for each fighter that's yours (online, the local player's;
- * offline, every human's), it draws two lines over the main floor and each
- * platform: orange at the top of the character at a short hop's peak, teal at
- * a full hop's. For Fox and Falco they're where the highest laser each hop can
- * shoot flies, as in the events. Like the events, each is darker over the main
+ * offline, every human's), it draws two dashed lines over the main floor and
+ * each platform: orange at the top of the character at a short hop's peak,
+ * teal at a full hop's. For Fox and Falco they're where the highest laser each
+ * hop can shoot flies, as in the events. Like the events, each is darker over the main
  * floor and lighter over the top platform (src/laser_lines.h's ShadedColor).
  * The main floor's and top platform's lines run from blast zone to blast zone,
  * and a side platform's from its side's blast zone to the middle, from its
  * live collision line, as the Fox and Falco Hop Peak Lines codes draw them.
+ * The dashes are src/peak_dashes.h's, as in the events.
  * tables.h, which scripts/whole_cast_hop_peak_lines.py writes from the ISO,
  * has the heights and the stages. No Training Mode exports; it only reads
  * game state and draws. */
 #include "../../MexTK/mex.h"
 #include "tables.h"
+#include "../../src/peak_dashes.h"
 
 #define GObjCreate ((GOBJ *(*)(int, int, int))0x803901F0)
 #define GObjAddGXLink ((void (*)(GOBJ *, void *, int, int))0x8039069C)
@@ -132,9 +134,9 @@ static void vertex(float x, float y, unsigned rgba) {
 }
 
 /* Each character that's yours, once, in port order (two humans on the same
- * character share its lines), then on a legal stage each one's two lines over
- * each floor, in one GX_LINES batch. Every frame, so Zelda's and Sheik's swap
- * when they transform. */
+ * character share its lines), then on a legal stage each one's two dashed
+ * lines over each floor, in one GX_LINES batch. Every frame, so Zelda's and
+ * Sheik's swap when they transform. */
 static void draw(GOBJ *gobj, int pass) {
     if (pass != 2) return; /* The match camera draws three passes: the lines once. */
     int kinds[PORTS], count = 0;
@@ -152,16 +154,14 @@ static void draw(GOBJ *gobj, int pass) {
     while (at < countof(hop_stages) && hop_stages[at].id != id) ++at;
     if (at == countof(hop_stages)) return; /* Not a legal stage: the platform lines aren't known. */
     Floor list[FLOORS];
-    int n = floors(&hop_stages[at], list);
-    begin(n * count * 4);
+    int n = floors(&hop_stages[at], list), vertices = 0;
+    for (int f = 0; f < n; ++f) vertices += count * 2 * PeakDashes(list[f].left, list[f].right, 0, 0, 0);
+    begin(vertices);
     for (int f = 0; f < n; ++f) {
         unsigned colors[2] = {shaded(0, list[f].shade), shaded(1, list[f].shade)};
         for (int k = 0; k < count; ++k)
-            for (int hop = 0; hop < 2; ++hop) {
-                float y = list[f].y + hop_heights[kinds[k]][hop];
-                vertex(list[f].left, y, colors[hop]);
-                vertex(list[f].right, y, colors[hop]);
-            }
+            for (int hop = 0; hop < 2; ++hop)
+                PeakDashes(list[f].left, list[f].right, list[f].y + hop_heights[kinds[k]][hop], colors[hop], vertex);
     }
 }
 

@@ -36,12 +36,14 @@ DOC = ROOT / "docs/THREAT-RANGE-LINES.md"
 FIFO = 0xCC008000
 GX_LINES = 0xA8
 FLAG, COUNT, WIDTH, REBIRTHWAIT, ROY, ALPHA, BLAST_ZONES, LIVE, FLAG_YOU, FLOORS = range(10)
-GROUND_INDEX, ATTR, GROUND_SPEED = 29, 30, 31
+GROUND_INDEX, ATTR, GROUND_SPEED, OUTLINE_WIDTH = 29, 30, 31, 32
 DASH, SH, FH, DROP, DJ, WD = range(6)
 LINES = 6
 SH_FAR, SH_NEAR, FH_FAR, FH_NEAR, DROP_FAR = range(5)
-# A dark gray, then the OSD palette (OSD_PaletteColor): Cyan, Magenta, Green, Magenta, Teal.
-PALETTE = [0x606060, 0x00FFFF, 0xFF50FF, 0x8DFF6E, 0xFF50FF, 0x00B4A0]
+# The OSD palette (OSD_PaletteColor): Orange, Cyan, Magenta, Green, Magenta, Teal.
+PALETTE = [0xFF9628, 0x00FFFF, 0xFF50FF, 0x8DFF6E, 0xFF50FF, 0x00B4A0]
+OUTLINE = (0, 0, 0, 230)  # ThreatOutline: black at THREAT_LINE_ALPHA.
+REACH = 0.25  # THREAT_OUTLINE_REACH: how far the outline goes past each piece's ends.
 MARIO, FOX, FALCON, PEACH, POPO, NANA, GANONDORF, GAW = 0, 1, 2, 9, 10, 11, 25, 24
 KIRBY, NESS, YOSHI, JIGGLYPUFF, MEWTWO, MARTH = 4, 8, 14, 15, 16, 18
 # Whose double jump has no line: their table rows have dj_frames 0.
@@ -421,6 +423,16 @@ class Machine(NativeMachine):
         return (None if land >= 1e29 else land), f32(self.fn("TestFly", ply, flight, bits(h), 1))
 
     def draws(self, render_pass=2):
+        """Each fighter's lines' GXBegin as (shape, line width, depth compare, depth update,
+        vertices), after checking the outline batch drawn just before each (outlined())."""
+        batches = self.batches(render_pass)
+        assert len(batches) % 2 == 0, "each fighter's lines come after their outline"
+        for outline, lines in zip(batches[::2], batches[1::2]):
+            assert outline[:4] == (GX_LINES, 36, 0, 0), outline[:4]
+            assert outline_matches(outline[4], lines[4])
+        return batches[1::2]
+
+    def batches(self, render_pass=2):
         """Each GXBegin's (shape, line width, depth compare, depth update, vertices)."""
         self.fifo = []
         self.fn("TestStageGX", render_pass)
@@ -437,6 +449,31 @@ class Machine(NativeMachine):
             out.append((shape, width, compare, update, vertices))
         assert not stream, "every vertex belongs to a GXBegin"
         return out
+
+
+def outlined(vertices):
+    """ThreatLines_Piece's outline of GX_LINES vertices' (x, y): each piece REACH longer at
+    each end, along it."""
+    out = []
+    for a, b in zip(vertices[::2], vertices[1::2]):
+        (x0, y0), (x1, y1) = a[:2], b[:2]
+        if x0 == x1:
+            d = REACH if y1 > y0 else -REACH
+            y0, y1 = y0 - d, y1 + d
+        else:
+            d = REACH if x1 > x0 else -REACH
+            rise = (y1 - y0) / (x1 - x0) * d
+            x0, y0, x1, y1 = x0 - d, y0 - rise, x1 + d, y1 + rise
+        out += [(x0, y0), (x1, y1)]
+    return out
+
+
+def outline_matches(outline, lines, black=OUTLINE):
+    """Whether outline's vertices, (x, y, ..., color), are lines' outlined() in black, to
+    within single precision."""
+    return len(outline) == len(lines) and all(
+        abs(g[0] - w[0]) < 1e-3 and abs(g[1] - w[1]) < 1e-3 and g[-1] == black
+        for g, w in zip(outline, outlined(lines)))
 
 
 def segments(draw, line, ticks=False):
@@ -489,11 +526,12 @@ class ThreatLineTests(unittest.TestCase):
         self.assertEqual((f32(m.fn("TestConstant", 0)), f32(m.fn("TestConstant", 1))), (3.0, 1.5))
         import threat_ranges as tr
         self.assertEqual(f32(m.fn("TestConstant", 2)), tr.WD_COS)
+        self.assertEqual((m.info(OUTLINE_WIDTH), f32(m.fn("TestConstant", 3))), (36, REACH))
 
     def test_the_colors_are_premultiplied(self):
-        for line in range(LINES):
-            c = self.m.fn("TestColor", line)
-            self.assertEqual((c >> 24, c >> 16 & 255, c >> 8 & 255, c & 255), color(line))
+        for line in range(-1, LINES):
+            c = self.m.fn("TestColor", line) & 0xFFFFFFFF
+            self.assertEqual((c >> 24, c >> 16 & 255, c >> 8 & 255, c & 255), OUTLINE if line < 0 else color(line))
 
     def test_the_probe_s_table_is_the_header_s(self):
         rows = header_table()
@@ -583,6 +621,25 @@ class ThreatLineTests(unittest.TestCase):
         on_floor = [v[3] for v in vertices if v[1] == 0]
         firsts = list(dict.fromkeys(on_floor))
         self.assertEqual(firsts, [color(FH), color(SH), color(DASH)])  # Fox: FH 53.4, SH 37.6, dash 21.8.
+
+    def test_the_lines_draw_over_a_wider_black_outline_that_goes_round_their_ends(self):
+        m = self.m
+        m.lines(FLAT)
+        m.fighter(0, FOX, -10, 0)
+        outline, lines = m.batches()
+        self.assertEqual(outline[:4], (GX_LINES, 36, 0, 0))
+        self.assertEqual(lines[:4], (GX_LINES, 18, 0, 0))
+        self.assertEqual({v[3] for v in outline[4]}, {OUTLINE})
+        self.assertEqual(len(outline[4]), len(lines[4]))
+        pieces = [((a[0], a[1]), (b[0], b[1])) for a, b in zip(outline[4][::2], outline[4][1::2])]
+        dash = single(header_table()[FOX][1][0])
+        # The dash out to the right, a quarter unit longer each way, and its far tick up, a
+        # quarter longer at the top and the bottom.
+        self.assertIn(((-10 - REACH, 0), (single(single(-10 + dash) + REACH), 0)), pieces)
+        self.assertIn(((single(-10 + dash), -REACH), (single(-10 + dash), 3 + REACH)), pieces)
+        # A hop's start tick goes down: the outline reaches past its bottom too.
+        lo = self.reach(FOX, "sh", 0)[0]
+        self.assertIn(((single(-10 + lo), REACH), (single(-10 + lo), -1.5 - REACH)), pieces)
 
     def test_a_line_over_a_join_between_floor_lines_is_drawn_on_both_with_one_end_tick(self):
         m = self.m
@@ -1317,7 +1374,7 @@ class ThreatLineTests(unittest.TestCase):
 
     def test_a_run_s_lines_fit_in_a_frame(self):
         """Every fighter running at once on the Battlefield-like stage: the GX pass, planning and
-        drawing all six, finishes within 1.5 million instructions (a frame is about 8 million
+        drawing all six, each its outline and then its lines, finishes within 1.5 million instructions (a frame is about 8 million
         cycles; each runner is about 120,000 to 200,000, standing about 30,000)."""
         m = self.m
         m.fn("TestSet", 0, 1 << m.info(FLAG) | 1 << m.info(FLAG_YOU))
@@ -1326,7 +1383,7 @@ class ThreatLineTests(unittest.TestCase):
             m.fighter(ply, kind, x, 0, state=RUN, speed=m.rows[kind]["attrs"]["dash_max_velocity"], cpu=True)
         m.fifo = []
         m.call(m.symbols["TestStageGX"], 2, count=1500000)
-        self.assertEqual(m.fn("TestBegins"), 6)
+        self.assertEqual(m.fn("TestBegins"), 12)
 
 
 if __name__ == "__main__":

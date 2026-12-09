@@ -28,6 +28,8 @@ from unicorn import (Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CO
 from unicorn import ppc_const as reg
 
 import test_hop_peak_lines_gecko as fox_falco  # noqa: E402  The Fox and Falco codes' tests and fixtures.
+from peak_dashes import dashed, dashes  # noqa: E402
+groups = fox_falco.groups
 
 _spec = importlib.util.spec_from_file_location('whole_cast_hop_peak_lines', ROOT / 'scripts/whole_cast_hop_peak_lines.py')
 numbers = importlib.util.module_from_spec(_spec)
@@ -146,6 +148,11 @@ def floors(stage, lines, enabled, blast):
 
 
 def expected(kinds, stage, lines, enabled, blast):
+    """expected_lines' dashes (src/peak_dashes.h)."""
+    return dashed(expected_lines(kinds, stage, lines, enabled, blast))
+
+
+def expected_lines(kinds, stage, lines, enabled, blast):
     """Each floor's lines: each kind's short hop, then full hop, shaded for the floor."""
     return [(left, right, f32(y + HEIGHTS[kind][hop]), COLORS[which][hop])
             for left, right, y, which in floors(stage, lines, enabled, blast)
@@ -270,7 +277,7 @@ class Machine:
         assert self.cpu.reg_read(reg.UC_PPC_REG_PC) == STOP
 
     def draw(self, pass_number=2):
-        """The draw callback. Returns its lines, each (left x, right x, y, color), or None."""
+        """The draw callback. Returns its lines' dashes, each (left x, right x, y, color), or None."""
         saved = {n: 0x81000000 + n for n in range(14, 32)}
         saved_fpr = {n: float_double(n + 0.25) for n in range(14, 32)}
         for n, value in saved.items():
@@ -451,7 +458,7 @@ class DrawTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 m.fighter(0, kind)
                 lines = m.draw()
-                self.assertEqual(len(lines), 8)
+                self.assertEqual(len(groups(lines)), 8)
                 self.assertLines(lines, [kind])
 
     def test_marth_on_battlefield_by_hand(self):
@@ -460,12 +467,12 @@ class DrawTests(unittest.TestCase):
         m.fighter(2, MARTH)
         got = [(round(l, 3), round(r, 3), round(y, 3), color) for l, r, y, color in m.draw()]
         dark, base, light = COLORS[DARK], COLORS[BASE], COLORS[LIGHT]
-        self.assertEqual(got, [
+        self.assertEqual(got, dashed([
             (-224, 224, 31.110, dark[0]), (-224, 224, 52.151, dark[1]),     # the main floor, darker
             (-224, 0, 58.310, base[0]), (-224, 0, 79.351, base[1]),         # the left platform, to the middle
             (-224, 224, 85.510, light[0]), (-224, 224, 106.551, light[1]),  # the top one, across, lighter
             (0, 224, 58.310, base[0]), (0, 224, 79.351, base[1]),           # the right one, from the middle
-        ])
+        ]))
 
     def test_fox_and_falco_are_where_their_own_codes_draw(self):
         # The same floors and heights as the Fox and Falco Hop Peak Lines codes, in the events' shades.
@@ -491,17 +498,17 @@ class DrawTests(unittest.TestCase):
                 lines = m.draw()
                 self.assertEqual(sorted(args[0] for args in m.named('GrColl_CheckIfLineEnabled')),
                                  sorted(STAGES[stage][1]))
-                self.assertEqual(len(lines), 2 * counts[stage])
+                self.assertEqual(len(groups(lines)), 2 * counts[stage])
                 self.assertLines(lines, [DK])
 
     def test_dream_lands_side_lines_read_apart(self):
         m = self.m
         m.fighter(0, PIKACHU)
         m.set_stage(28)
-        lines = m.draw()
+        lines = groups(m.draw())
         left, right = lines[2], lines[4]  # Lines 0 (left) and 1 (right), in the table's order.
-        self.assertEqual((left[:2], right[:2]), ((-255, 0), (0, 255)))
-        self.assertAlmostEqual(right[2] - left[2], 30.2425 - 30.1421, places=4)
+        self.assertEqual((left[0], right[0]), (dashes(-255, 0), dashes(0, 255)))
+        self.assertAlmostEqual(right[1] - left[1], 30.2425 - 30.1421, places=4)
 
     def test_fountains_lines_follow_its_side_platforms_and_go_while_one_is_sunk(self):
         m = self.m
@@ -512,13 +519,13 @@ class DrawTests(unittest.TestCase):
                 m.move(0, (-49.5, left), (-21.0, left))
                 m.move(1, (49.5, right), (21.0, right))
                 lines = m.draw()
-                self.assertEqual([line[2] for line in lines[2:4]], [f32(left + h) for h in HEIGHTS[ROY]])
+                self.assertEqual([line[1] for line in groups(lines)[2:4]], [f32(left + h) for h in HEIGHTS[ROY]])
                 self.assertLines(lines, [ROY])
         # Hidden, the game leaves a side platform 0.375 up, inside the stage: no lines.
         m.move(1, (49.5, 0.375), (21.0, 0.375))
         lines = m.draw()
         self.assertLines(lines, [ROY])
-        self.assertEqual(len(lines), 6)
+        self.assertEqual(len(groups(lines)), 6)
 
     def test_a_platform_the_game_turns_off_has_no_lines(self):
         m = self.m
@@ -527,12 +534,12 @@ class DrawTests(unittest.TestCase):
         m.enabled = set()
         lines = m.draw()
         self.assertLines(lines, [PUFF])
-        self.assertEqual(len(lines), 2)
+        self.assertEqual(len(groups(lines)), 2)
         m.set_stage(31)
         m.enabled = {2, 4}
         lines = m.draw()
         self.assertLines(lines, [PUFF])
-        self.assertEqual(len(lines), 6)
+        self.assertEqual(len(groups(lines)), 6)
 
     def test_the_lines_reach_the_live_blast_zones(self):
         m = self.m
@@ -540,7 +547,8 @@ class DrawTests(unittest.TestCase):
         m.set_stage(8)
         m.blast = (-160.25, 190.5)
         lines = m.draw()
-        self.assertEqual({(l, r) for l, r, _, _ in lines}, {(-160.25, 190.5), (-160.25, 0), (0, 190.5)})
+        self.assertEqual({(l, r) for l, r, _, _ in lines},
+                         set(dashes(-160.25, 190.5)) | set(dashes(-160.25, 0)) | set(dashes(0, 190.5)))
         self.assertEqual((len(m.named('Stage_GetBlastzoneLeft')), len(m.named('Stage_GetBlastzoneRight'))), (1, 1))
 
     def test_only_yours(self):
@@ -576,7 +584,7 @@ class DrawTests(unittest.TestCase):
         for port, kind in enumerate((MARIO, FOX, FALCON, DK, KIRBY, ROY)):  # Six humans, six characters.
             m.fighter(port, kind)
         lines = m.draw()
-        self.assertEqual(len(lines), 4 * 6 * 2)
+        self.assertEqual(len(groups(lines)), 4 * 6 * 2)
         self.assertLines(lines, [MARIO, FOX, FALCON, DK, KIRBY, ROY])
 
     def test_zelda_turning_into_sheik(self):

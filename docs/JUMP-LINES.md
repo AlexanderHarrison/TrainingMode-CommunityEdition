@@ -6,7 +6,7 @@ Target Practice's **Hop Peak Lines** and **Double Jump Height**, for any charact
 
 **Jump Lines** sits on the main page above **Counter Position**. It opens four rows:
 
-- **Hop Peak Lines** (Off / On): a short hop's and a full hop's line over the main floor and each platform.
+- **Hop Peak Lines** (Off / On): a short hop's and a full hop's dashed line over the main floor and each platform.
 - **Short Hop Line Color** and **Full Hop Line Color**: each hop's color, one of the 15 OSD colors (White to Lavender). Orange and Teal by default. The lines are that color over the side platforms, darker over the main floor and lighter over the top platform.
 - **Double Jump Height** (Off / On): a red line at your next jump in the air's peak, from where you are now.
 
@@ -57,7 +57,7 @@ The pose matters as much as the jump: a character's top over its feet changes th
 
 ## Drawing
 
-- **Hop Peak Lines** go over the main floor at the middle and each platform `FindPlatform` finds, from the live lines each frame, as Target Practice's do (`DrawFloorLines`): the main floor's and top platform's from blast zone to blast zone, a side platform's from its side's blast zone to the middle, Fountain's riding its side platforms and going while one is sunk. One `GX_LINES` batch, 2 pixels wide at alpha 230 premultiplied, with no depth test.
+- **Hop Peak Lines** go over the main floor at the middle and each platform `FindPlatform` finds, from the live lines each frame, as Target Practice's do (`DrawFloorLines`): the main floor's and top platform's from blast zone to blast zone, a side platform's from its side's blast zone to the middle, Fountain's riding its side platforms and going while one is sunk. Dashed, as Target Practice's are (`PeakDashes`, in `src/peak_dashes.h`). One `GX_LINES` batch, 2 pixels wide at alpha 230 premultiplied, with no depth test.
 - **Double Jump Height** is one red line from blast zone to blast zone at your position plus the next jump's height, drawn after the hop lines, in the same width and alpha. Grabs-ercise's lines are its own gobj's GX link (`MATCHGX_EFFECT`, priority 255, as Target Practice's), on pass 2 only, once your heights are known.
 - **Measured per kind:** `JumpLines_Measure` measures again whenever your kind changes, so Zelda's and Sheik's lines swap when they transform.
 

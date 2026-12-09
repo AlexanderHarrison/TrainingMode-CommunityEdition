@@ -402,8 +402,9 @@ static void ThreatLines_Forget(void) {
 }
 static void threat_vertex(float x, float y, GXColor color) { GFX_AddVtx(x, y, 0, color); }
 static ThreatPlan threat_plan; /* One fighter's at a time. */
-/* Each port's main fighter's lines, one GX_LINES batch each with no depth
- * test (ThreatLines_Emit): human players' with you (Threat Lines (You)), and
+/* Each port's main fighter's lines, with no depth test (ThreatLines_Emit):
+ * a GX_LINES batch of their black outline, then one of the lines over it.
+ * Human players' with you (Threat Lines (You)), and
  * everyone else's with opponents (Threat Lines (Opps)). A port that isn't
  * drawn forgets its lines. */
 static void ThreatLines_Draw(bool you, bool opponents) {
@@ -417,10 +418,12 @@ static void ThreatLines_Draw(bool you, bool opponents) {
         }
         if (!ThreatLines_Track(a, fighter, serial)) continue;
         ThreatLines_Plan(a, fighter->userdata, &threat_plan);
-        int count = ThreatLines_Emit(a, &threat_plan, 0);
+        int count = ThreatLines_Emit(a, &threat_plan, 0, false);
         if (!count) continue; /* Nothing on any floor, like on a stage with none in reach. */
+        begin(count, GX_LINES, THREAT_OUTLINE_WIDTH);
+        ThreatLines_Emit(a, &threat_plan, threat_vertex, true);
         begin(count, GX_LINES, THREAT_LINE_WIDTH);
-        ThreatLines_Emit(a, &threat_plan, threat_vertex);
+        ThreatLines_Emit(a, &threat_plan, threat_vertex, false);
     }
 }
 static void RandallTimer_GX(GOBJ *gobj, int pass) {

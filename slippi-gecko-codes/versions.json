@@ -9,15 +9,15 @@
   "hitbox-trails/hitbox-trails-instant.txt": {"version": 1, "sha256": "67fa763ddad67697"},
   "hitbox-trails/hitbox-trails-very-fast-translucent.txt": {"version": 1, "sha256": "e0f57d3c4ed2014e"},
   "hitbox-trails/hitbox-trails-very-fast.txt": {"version": 1, "sha256": "fb999d5e65792e61"},
-  "hop-peak-lines/falco-hop-peak-lines.txt": {"version": 1, "sha256": "52ab0e79d10ec08c"},
-  "hop-peak-lines/fox-hop-peak-lines.txt": {"version": 1, "sha256": "7599dc6efdc687c1"},
+  "hop-peak-lines/falco-hop-peak-lines.txt": {"version": 2, "sha256": "24087709727b390e"},
+  "hop-peak-lines/fox-hop-peak-lines.txt": {"version": 2, "sha256": "3f14bcb2ca7c4f45"},
   "invincibility-overlay/invincibility-overlay.txt": {"version": 1, "sha256": "5055a07cd8bd2649"},
   "invincibility-stoplight/invincibility-stoplight.txt": {"version": 1, "sha256": "147688c2098c04b1"},
   "randall-overlay/randall-overlay.txt": {"version": 1, "sha256": "b48adc7b21e046eb"},
   "randall-timer-minimap/randall-timer-minimap.txt": {"version": 1, "sha256": "2e6ab779df5bc96c"},
-  "threat-range-lines/threat-range-lines-all.txt": {"version": 6, "sha256": "b9129b06f4700f96"},
-  "threat-range-lines/threat-range-lines-opponents.txt": {"version": 4, "sha256": "2f1c0d040939868b"},
-  "threat-range-lines/threat-range-lines-you.txt": {"version": 6, "sha256": "4183120286413d49"},
+  "threat-range-lines/threat-range-lines-all.txt": {"version": 7, "sha256": "c8bd6e789b21538e"},
+  "threat-range-lines/threat-range-lines-opponents.txt": {"version": 5, "sha256": "c0fcc0f9aa2bcd89"},
+  "threat-range-lines/threat-range-lines-you.txt": {"version": 7, "sha256": "0a0f5d80d3d99e8f"},
   "up-b-overlay/drmario-up-b-overlay.txt": {"version": 1, "sha256": "641a98132e56ef78"},
   "up-b-overlay/falco-all-up-b-overlay.txt": {"version": 1, "sha256": "d199a982ffd3c7fb"},
   "up-b-overlay/falco-b0xx-up-b-overlay.txt": {"version": 1, "sha256": "6be9c25e7c465024"},
@@ -46,5 +46,5 @@
   "up-b-overlay/sheik-up-b-overlay.txt": {"version": 1, "sha256": "a4de132f3a4b65e0"},
   "up-b-overlay/zelda-b0xx-up-b-overlay.txt": {"version": 1, "sha256": "719adf113ed346c9"},
   "up-b-overlay/zelda-up-b-overlay.txt": {"version": 1, "sha256": "e7ce8da92dbcadad"},
-  "whole-cast-hop-peak-lines/whole-cast-hop-peak-lines.txt": {"version": 1, "sha256": "8517baef8bb08abe"}
+  "whole-cast-hop-peak-lines/whole-cast-hop-peak-lines.txt": {"version": 2, "sha256": "a75f6fffe14e13d0"}
 }

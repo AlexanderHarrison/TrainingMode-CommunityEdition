@@ -13,6 +13,7 @@ import subprocess
 import unittest
 import test_settings as fixtures
 from test_lowlaser import load_probe
+from peak_dashes import dashes, vertices as dash_vertices
 from test_techchase import plco_common, iso_file, dat_roots
 from unicorn import ppc_const as reg
 
@@ -2514,8 +2515,14 @@ OPTKIND_MENU, OPTKIND_STRING, OPTKIND_TOGGLE = 0, 1, 5
 MATCHGX_EFFECT = 7
 # Battlefield's floors in the probe, as the lines go over them: the main floor from blast zone to blast
 # zone (dark), the left platform to the middle (base), the top one across (light), the right one from the
-# middle (base).
+# middle (base). The Hop Peak Lines over them are dashed (src/peak_dashes.h).
 BLAST = (-224, 224)
+BATTLEFIELD_LINES = [(BLAST[0], BLAST[1]), (BLAST[0], 0), (BLAST[0], BLAST[1]), (0, BLAST[1])]
+
+
+def hop_vertices():
+    """How many vertices both hops' dashed lines over Battlefield's floors take."""
+    return 2 * dash_vertices(BATTLEFIELD_LINES)
 
 
 def jump_tops_measured():
@@ -2709,14 +2716,15 @@ class GrabJumpLineTests(unittest.TestCase):
                 p = self.start(kind, lines=1, colors=(2, 13))
                 hops = [p.height(5), p.height(6)]
                 batches, vertices = p.draw()
-                self.assertEqual(batches, [(self.tt.GX_LINES, 16, 12, 1)])
+                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(), 12, 1)])
                 floors = [(BLAST[0], BLAST[1], 0, self.tt.DARK), (BLAST[0], 0, 27.2, self.tt.BASE),
                           (BLAST[0], BLAST[1], 54.4, self.tt.LIGHT), (0, BLAST[1], 27.2, self.tt.BASE)]
                 want = []
                 for left, right, y, shade in floors:
                     for hop, color in zip(hops, (2, 13)):
                         rgba = self.tt.line_color(color, shade)
-                        want += [(left, y + hop, rgba), (right, y + hop, rgba)]
+                        for s, e in dashes(left, right):
+                            want += [(s, y + hop, rgba), (e, y + hop, rgba)]
                 self.assertEqual(len(vertices), len(want))
                 for (x, y, z, rgba), (wx, wy, wrgba) in zip(vertices, want):
                     self.assertAlmostEqual(x, wx, delta=.002)
@@ -2725,16 +2733,17 @@ class GrabJumpLineTests(unittest.TestCase):
         # A color out of range draws the default, Orange or Teal.
         p = self.start(lines=1, colors=(15, 99))
         _, vertices = p.draw()
-        self.assertEqual((vertices[0][3], vertices[2][3]),
+        first_fh = 2 * len(dashes(*BLAST))  # The main floor's full hop line comes after its short hop's dashes.
+        self.assertEqual((vertices[0][3], vertices[first_fh][3]),
                          (self.tt.line_color(self.tt.ORANGE, self.tt.DARK), self.tt.line_color(self.tt.TEAL, self.tt.DARK)))
 
     def test_the_rows_draw_at_once_and_only_what_they_say(self):
         p = self.start()
         self.assertEqual(p.draw(), ([], []))
         p.lines_menu(0, 1)
-        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, 16, 12, 1)])
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 1)])
         p.lines_menu(3, 1)
-        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, 16, 12, 1), (self.tt.GX_LINES, 2, 12, 1)])  # Hops, then this.
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 1), (self.tt.GX_LINES, 2, 12, 1)])  # Hops, then this.
         p.lines_menu(0, 0)
         self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, 2, 12, 1)])
         # Behind the paused menu too, but on no other pass.

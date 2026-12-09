@@ -804,7 +804,7 @@ static void DrawPop(struct pop *pop) {
 // Lowest Laser Lines in its row's color: the value less one, 0 being Off.
 static void DrawLowLines(int value) {
     int color = value - 1;
-    DrawFloorLines(1, &low_laser, &color);
+    DrawFloorLines(1, &low_laser, &color, false);
 }
 static void Targets_GX(GOBJ *gobj, int pass) {
     if (pass != 2) return;

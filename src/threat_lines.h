@@ -1,9 +1,9 @@
 #ifndef THREAT_LINES_H
 #define THREAT_LINES_H
 /* Threat Range Lines (T11), a global overlay: colored lines on the floors
- * around each fighter, as far as its burst movement reaches on each. Dark gray
- * is its dash, cyan a short hop out of a dash, magenta a full hop out of a dash and
- * green a platform drop. Each hop's line runs from its shortest landing (a fast
+ * around each fighter, as far as its burst movement reaches on each. Orange is
+ * its dash, cyan a short hop out of a dash, magenta a full hop out of a dash and
+ * green a platform drop, each over a black outline so it shows on any stage. Each hop's line runs from its shortest landing (a fast
  * fall on the first frame it can, holding back) to its farthest (no fast fall,
  * holding forward), with a short tick down where it starts and a taller one up
  * where it ends; a line that reaches back to the fighter has no start tick. Each
@@ -98,16 +98,17 @@ static const ThreatChar ThreatChars[FTKIND_ROY + 1] = {
     {18.900003f, 6.5800004f, 1.335f, 3.6171963f, 2.4755774f, 35.0f, 5.4616528f, 50.0f}, // Ganondorf
     {22.330002f, 5.56f, 1.2f, 3.4718525f, 3.594687f, 45.0f, 4.3501315f, 50.0f}, // Roy
 };
-/* A dark gray for the dash (darker than the OSD palette's Gray), then the OSD
- * palette's Cyan, Magenta, Green, Magenta again (a run's double jump takes the
- * full hop's place) and Teal (OSD_PaletteColor), premultiplied at
- * THREAT_LINE_ALPHA as GFX_AddVtx expects. */
+/* The OSD palette's Orange, Cyan, Magenta, Green, Magenta again (a run's
+ * double jump takes the full hop's place) and Teal (OSD_PaletteColor),
+ * premultiplied at THREAT_LINE_ALPHA as GFX_AddVtx expects, and the outline's
+ * black under them. */
 #define THREAT_LINE_ALPHA 230
 #define THREAT_COLOR(rgb) {(u8)(((rgb) >> 16 & 255) * THREAT_LINE_ALPHA / 255),     (u8)(((rgb) >> 8 & 255) * THREAT_LINE_ALPHA / 255), (u8)(((rgb) & 255) * THREAT_LINE_ALPHA / 255), THREAT_LINE_ALPHA}
 static const GXColor ThreatColors[THREAT_LINE_COUNT] = {
-    THREAT_COLOR(0x606060), THREAT_COLOR(0x00FFFF), THREAT_COLOR(0xFF50FF), THREAT_COLOR(0x8DFF6E),
+    THREAT_COLOR(0xFF9628), THREAT_COLOR(0x00FFFF), THREAT_COLOR(0xFF50FF), THREAT_COLOR(0x8DFF6E),
     THREAT_COLOR(0xFF50FF), THREAT_COLOR(0x00B4A0),
 };
+static const GXColor ThreatOutline = THREAT_COLOR(0x000000);
 
 /* The flights: each hop's farthest (drifting forward, no fast fall) and
  * shortest (holding back, fast falling the first frame it can), and the drop's
@@ -693,19 +694,43 @@ static inline float ThreatLines_FloorY(const ThreatFloor *f, float x) {
     return f->y0 + (f->y1 - f->y0) * (x - f->x0) / (f->x1 - f->x0);
 }
 #define THREAT_LINE_WIDTH 18  /* 3 pixels, in sixths. */
+#define THREAT_OUTLINE_WIDTH 36 /* The outline: 6 pixels, so 1.5 past each side of a line. */
+#define THREAT_OUTLINE_REACH 0.25f /* How far it reaches past each piece's ends: about 1.5 pixels on Battlefield. */
 #define THREAT_TICK 3.f       /* How far each line's far end rises above it. */
 #define THREAT_START_TICK 1.5f /* How far a line's start drops below it. */
-static inline int ThreatLines_Vertex(void (*vertex)(float x, float y, GXColor color), float x, float y, GXColor color) {
-    if (vertex) vertex(x, y, color);
-    return 1;
+/* One piece of a line, (x0, y0) to (x1, y1), as two vertices to vertex (if
+ * any). With outline it's ThreatOutline, and THREAT_OUTLINE_REACH longer at
+ * each end along the piece, so the outline goes round the ends too. */
+static inline int ThreatLines_Piece(void (*vertex)(float x, float y, GXColor color), float x0, float y0, float x1,
+                                    float y1, GXColor color, bool outline) {
+    if (!vertex) return 2;
+    if (outline) {
+        color = ThreatOutline;
+        if (x0 == x1) {
+            float d = y1 > y0 ? THREAT_OUTLINE_REACH : -THREAT_OUTLINE_REACH;
+            y0 -= d;
+            y1 += d;
+        } else {
+            float d = x1 > x0 ? THREAT_OUTLINE_REACH : -THREAT_OUTLINE_REACH, rise = (y1 - y0) / (x1 - x0) * d;
+            x0 -= d;
+            y0 -= rise;
+            x1 += d;
+            y1 += rise;
+        }
+    }
+    vertex(x0, y0, color);
+    vertex(x1, y1, color);
+    return 2;
 }
 /* Line m from s to e on floor f, cut to the floor's ends and around the floors
  * that catch it first, left to right; side is the way it goes out (1 right),
  * so its far end is e going right and s going left. Without ticks, each piece's
  * ends; with them, a far end that's left whole rises THREAT_TICK, and with
- * start, a near end left whole drops THREAT_START_TICK. */
+ * start, a near end left whole drops THREAT_START_TICK. With outline, each
+ * piece's outline (ThreatLines_Piece). */
 static inline int ThreatLines_Stretch(const ThreatPlan *p, const ThreatFloor *f, int m, float s, float e, int side,
-                                      bool start, bool ticks, void (*vertex)(float x, float y, GXColor color)) {
+                                      bool start, bool ticks, void (*vertex)(float x, float y, GXColor color),
+                                      bool outline) {
     GXColor color = ThreatColors[m];
     float far = side > 0 ? e : s, near = side > 0 ? s : e;
     int count = 0;
@@ -729,18 +754,16 @@ static inline int ThreatLines_Stretch(const ThreatPlan *p, const ThreatFloor *f,
             if (ThreatLines_Catches(p, g, f, m) && g->x0 > at && g->x0 < next) next = g->x0;
         }
         if (!ticks) {
-            count += ThreatLines_Vertex(vertex, at, ThreatLines_FloorY(f, at), color);
-            count += ThreatLines_Vertex(vertex, next, ThreatLines_FloorY(f, next), color);
+            count += ThreatLines_Piece(vertex, at, ThreatLines_FloorY(f, at), next, ThreatLines_FloorY(f, next), color,
+                                       outline);
         } else {
             if (far == at || far == next) {
                 float y = ThreatLines_FloorY(f, far);
-                count += ThreatLines_Vertex(vertex, far, y, color);
-                count += ThreatLines_Vertex(vertex, far, y + THREAT_TICK, color);
+                count += ThreatLines_Piece(vertex, far, y, far, y + THREAT_TICK, color, outline);
             }
             if (start && (near == at || near == next)) {
                 float y = ThreatLines_FloorY(f, near);
-                count += ThreatLines_Vertex(vertex, near, y, color);
-                count += ThreatLines_Vertex(vertex, near, y - THREAT_START_TICK, color);
+                count += ThreatLines_Piece(vertex, near, y, near, y - THREAT_START_TICK, color, outline);
             }
         }
         at = next;
@@ -749,13 +772,17 @@ static inline int ThreatLines_Stretch(const ThreatPlan *p, const ThreatFloor *f,
 }
 /* A planned fighter's lines as GX_LINES vertices to vertex(x, y, color), and
  * how many; with no vertex, only how many, for GXBegin (0: nothing to draw).
+ * With outline, their outline instead: the same pieces, black and a little
+ * longer, to draw THREAT_OUTLINE_WIDTH wide before the lines, with as many
+ * vertices.
  * Floor by floor, the lines from the farthest reaching, each side left then
  * right, then the dash's over them all, then all their ticks in the same order
  * so a tick shows over every line. A run's and a dash's lines are only ahead
  * (dir), each with its start tick, however far back it starts. The dash line
  * starts at dash_x, and a dash's front half (dir) at eaten, with no start tick
  * past the line's start. */
-static inline int ThreatLines_Emit(const ThreatAnchor *a, const ThreatPlan *p, void (*vertex)(float x, float y, GXColor color)) {
+static inline int ThreatLines_Emit(const ThreatAnchor *a, const ThreatPlan *p, void (*vertex)(float x, float y, GXColor color),
+                                   bool outline) {
     int count = 0;
     for (int ticks = 0; ticks < 2; ++ticks)
         for (int dash = 0; dash < 2; ++dash)
@@ -784,7 +811,7 @@ static inline int ThreatLines_Emit(const ThreatAnchor *a, const ThreatPlan *p, v
                         }
                         if (near >= f->hi[m]) continue;
                         float s = side > 0 ? x + near : x - f->hi[m], e = side > 0 ? x + f->hi[m] : x - near;
-                        count += ThreatLines_Stretch(p, f, m, s, e, side, start, ticks, vertex);
+                        count += ThreatLines_Stretch(p, f, m, s, e, side, start, ticks, vertex, outline);
                     }
                 }
             }

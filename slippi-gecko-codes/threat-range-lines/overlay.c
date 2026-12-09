@@ -2,10 +2,11 @@
  * (You), with -DOPPONENTS its Threat Lines (Opps), or with -DALL both.
  * For each fighter that's yours (online, the local player's; offline, every
  * human's), or every other fighter, or every fighter, it draws colored lines
- * on the floors around it, as far as its dash (dark gray), and its short hop
+ * on the floors around it, as far as its dash (orange), and its short hop
  * (cyan) and full hop (magenta) out of a dash, reach on each, and below a
  * platform it stands on its drop through it (green); in a run, its short hop
- * (cyan), double jump (magenta) and wavedash (teal) out of the run.
+ * (cyan), double jump (magenta) and wavedash (teal) out of the run. Each is
+ * drawn over a black outline, so it shows on any stage.
  * src/threat_lines.h, which Training Mode draws them with, has the flights and
  * places them: where the fighter stands, held in the air, through landing lag
  * and while it dashes, following it in a run, and hidden in knockback and
@@ -56,15 +57,15 @@ static int shown(int port) { return yours(port); }
 #endif
 #endif
 
-/* Training Mode's stage overlay begin for lines, with depth testing off so
- * nothing hides them. */
-static void begin(int count) {
+/* Training Mode's stage overlay begin for lines width wide, with depth
+ * testing off so nothing hides them. */
+static void begin(int count, int width) {
     Mtx mtx;
     ClearVtxDesc();
     SetCurrentMtx(0);
     CObjViewingMtx(CObjCurrent(), mtx);
     LoadPosMtxImm(mtx, 0);
-    SetLineWidth(THREAT_LINE_WIDTH, 5);
+    SetLineWidth(width, 5);
     SetupRenderMode(0x68000002);
     SetZMode(GX_DISABLE, GX_ALWAYS, GX_DISABLE);
     SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
@@ -85,8 +86,8 @@ static void vertex(float x, float y, GXColor color) {
     gx_pipe->d.U8 = color.a;
 }
 
-/* Each port's main fighter's lines, one GX_LINES batch each, as Training
- * Mode's ThreatLines_Draw. A port that isn't drawn forgets its lines. There's
+/* Each port's main fighter's lines, their outline's GX_LINES batch and then
+ * theirs, as Training Mode's ThreatLines_Draw. A port that isn't drawn forgets its lines. There's
  * no savestate serial outside Training Mode. The plan is on the stack: a
  * static one's zeros would be part of the code. */
 static void draw(GOBJ *gobj, int pass) {
@@ -101,10 +102,12 @@ static void draw(GOBJ *gobj, int pass) {
         }
         if (!ThreatLines_Track(a, fighter, 0)) continue;
         ThreatLines_Plan(a, fighter->userdata, &plan);
-        int count = ThreatLines_Emit(a, &plan, 0);
+        int count = ThreatLines_Emit(a, &plan, 0, 0);
         if (!count) continue; /* Nothing on any floor, like on a stage with none in reach. */
-        begin(count);
-        ThreatLines_Emit(a, &plan, vertex);
+        begin(count, THREAT_OUTLINE_WIDTH);
+        ThreatLines_Emit(a, &plan, vertex, 1);
+        begin(count, THREAT_LINE_WIDTH);
+        ThreatLines_Emit(a, &plan, vertex, 0);
     }
 }
 

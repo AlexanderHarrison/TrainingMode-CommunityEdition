@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "build/test-deps"))
 from unicorn import (Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE,
                      UC_HOOK_MEM_WRITE)
 from unicorn import ppc_const as reg
+from peak_dashes import dashed, dashes, vertices
 
 _spec = importlib.util.spec_from_file_location('hop_peak_lines', ROOT / 'scripts/hop_peak_lines.py')
 numbers = importlib.util.module_from_spec(_spec)
@@ -257,7 +258,7 @@ class Machine:
             assert self.cpu.reg_read(gpr(n)) == value, f'r{n} preserved'
 
     def drawn(self):
-        """The one GXBegin batch's (shape, width, count) and its lines, each
+        """The one GXBegin batch's (shape, width, count) and its lines' dashes, each
         (left x, right x, y, color), or None."""
         begins, widths = self.named('GXBegin'), self.named('HSD_StateSetLineWidth')
         if not begins:
@@ -277,7 +278,24 @@ class Machine:
         return (begins[0][0], widths[0][0], begins[0][2]), lines
 
 
+def groups(pieces):
+    """Dashes (left x, right x, y, color) back as lines: each run of them at one y in one
+    color as (its dashes, y, color)."""
+    out = []
+    for s, e, y, color in pieces:
+        if out and out[-1][1:] == (y, color):
+            out[-1][0].append((s, e))
+        else:
+            out.append(([(s, e)], y, color))
+    return out
+
+
 def expected(name, stage, lines, enabled, blast):
+    """expected_lines' dashes."""
+    return dashed(expected_lines(name, stage, lines, enabled, blast))
+
+
+def expected_lines(name, stage, lines, enabled, blast):
     """The main floor's two lines across, then each enabled platform's, in the
     code's stage order, on its side of the middle, unless it's sunk."""
     short, full = heights(name)
@@ -409,9 +427,8 @@ class DrawTests(unittest.TestCase):
                     self.assertEqual(sorted(args[0] for args in m.named('GrColl_CheckIfLineEnabled')),
                                      sorted(STAGES[stage][1]))
                     self.assertTrue(all(args[:3] == (0, 7, 0) for args in m.named('HSD_StateSetZMode')))
-                    wanted = expected(name, stage, m.lines, m.enabled, m.blast)
-                    self.assertEqual(len(wanted), 2 * counts[stage])
-                    self.assertLines(m.drawn(), wanted)
+                    self.assertEqual(len(expected_lines(name, stage, m.lines, m.enabled, m.blast)), 2 * counts[stage])
+                    self.assertLines(m.drawn(), expected(name, stage, m.lines, m.enabled, m.blast))
 
     def test_fox_on_battlefield_by_hand(self):
         # Fox's short hop rises 2.1 on its first frame (no gravity) and then 8.55, and his
@@ -422,14 +439,18 @@ class DrawTests(unittest.TestCase):
         m.set_stage(31)
         m.draw('Fox')
         (_, _, count), lines = m.drawn()
-        self.assertEqual(count, 16)
-        got = [(round(l, 3), round(r, 3), round(y, 3), color) for l, r, y, color in lines]
-        self.assertEqual(got, [
+        wanted = dashed([
             (-224, 224, 20.197, ORANGE), (-224, 224, 40.827, TEAL),        # the main floor
             (-224, 0, 47.397, ORANGE), (-224, 0, 68.027, TEAL),            # the left platform, to the middle
             (-224, 224, 74.597, ORANGE), (-224, 224, 95.227, TEAL),        # the top one, across
             (0, 224, 47.397, ORANGE), (0, 224, 68.027, TEAL),              # the right one, from the middle
         ])
+        self.assertEqual(count, 2 * len(wanted))
+        got = [(round(l, 3), round(r, 3), round(y, 3), color) for l, r, y, color in lines]
+        self.assertEqual(got, wanted)
+        # Dashes 4 long from every multiple of 6, cut to the line: the blast zone at -224 is in a
+        # gap, so the main floor's first dash is -222 to -218, and its last is cut at 224.
+        self.assertEqual((lines[0][:2], lines[1][:2], lines[74][:2]), ((-222, -218), (-216, -212), (222, 224)))
 
     def test_falco_on_final_destination_by_hand(self):
         # Falco's short hop peaks at 11.58 on airborne frame 12, too soon for any B but the first, which
@@ -440,19 +461,19 @@ class DrawTests(unittest.TestCase):
         m.set_stage(32)
         m.draw('Falco')
         (_, _, count), lines = m.drawn()
-        self.assertEqual(count, 4)
-        self.assertEqual([(l, r, round(y, 3), c) for l, r, y, c in lines],
-                         [(-246, 246, 20.76, ORANGE), (-246, 246, 60.82, TEAL)])
+        wanted = dashed([(-246, 246, 20.76, ORANGE), (-246, 246, 60.82, TEAL)])
+        self.assertEqual(count, 2 * len(wanted))
+        self.assertEqual([(l, r, round(y, 3), c) for l, r, y, c in lines], wanted)
 
     def test_dream_lands_side_lines_read_apart(self):
         m = self.m
         m.add_player(0, CODES['Fox'][0])
         m.set_stage(28)
         m.draw('Fox')
-        lines = m.drawn()[1]
+        lines = groups(m.drawn()[1])
         left, right = lines[2], lines[4]  # Lines 0 (left) and 1 (right), in the code's order.
-        self.assertEqual((left[:2], right[:2]), ((-255, 0), (0, 255)))
-        self.assertAlmostEqual(right[2] - left[2], 30.2425 - 30.1421, places=4)
+        self.assertEqual((left[0], right[0]), (dashes(-255, 0), dashes(0, 255)))
+        self.assertAlmostEqual(right[1] - left[1], 30.2425 - 30.1421, places=4)
 
     def test_fountains_lines_follow_its_side_platforms_and_go_while_one_is_sunk(self):
         m = self.m
@@ -463,14 +484,14 @@ class DrawTests(unittest.TestCase):
                 m.move(0, (-49.5, left), (-21.0, left))
                 m.move(1, (49.5, right), (21.0, right))
                 m.draw('Fox')
-                wanted = expected('Fox', 2, m.lines, m.enabled, m.blast)
+                wanted = expected_lines('Fox', 2, m.lines, m.enabled, m.blast)
                 self.assertEqual([w[2] for w in wanted[2:4]], [f32(left + h) for h in heights('Fox')])
-                self.assertLines(m.drawn(), wanted)
+                self.assertLines(m.drawn(), dashed(wanted))
         # Hidden, the game leaves a side platform 0.375 up, inside the stage: no lines.
         m.move(1, (49.5, 0.375), (21.0, 0.375))
         m.draw('Fox')
         self.assertLines(m.drawn(), expected('Fox', 2, m.lines, m.enabled, m.blast))
-        self.assertEqual(len(m.drawn()[1]), 6)
+        self.assertEqual(len(groups(m.drawn()[1])), 6)
 
     def test_a_platform_the_game_turns_off_has_no_lines(self):
         m = self.m
@@ -480,13 +501,13 @@ class DrawTests(unittest.TestCase):
         m.enabled = set()
         m.draw('Falco')
         self.assertLines(m.drawn(), expected('Falco', 3, m.lines, m.enabled, m.blast))
-        self.assertEqual(len(m.drawn()[1]), 2)
+        self.assertEqual(len(groups(m.drawn()[1])), 2)
         # One at a time, on Battlefield.
         m.set_stage(31)
         m.enabled = {2, 4}
         m.draw('Falco')
         self.assertLines(m.drawn(), expected('Falco', 31, m.lines, m.enabled, m.blast))
-        self.assertEqual(len(m.drawn()[1]), 6)
+        self.assertEqual(len(groups(m.drawn()[1])), 6)
 
     def test_the_lines_reach_the_live_blast_zones(self):
         m = self.m
@@ -495,7 +516,11 @@ class DrawTests(unittest.TestCase):
         m.blast = (-160.25, 190.5)
         m.draw('Fox')
         lines = m.drawn()[1]
-        self.assertEqual({(l, r) for l, r, _, _ in lines}, {(-160.25, 190.5), (-160.25, 0), (0, 190.5)})
+        self.assertEqual({(l, r) for l, r, _, _ in lines},
+                         set(dashes(-160.25, 190.5)) | set(dashes(-160.25, 0)) | set(dashes(0, 190.5)))
+        # -160.25 is inside the dash from -162, so the first is cut there; 190.5 is in the gap after
+        # the one from 186, so the last ends at 190.
+        self.assertEqual((lines[0][0], lines[-1][1]), (-160.25, 190))
 
     def test_both_codes_draw_their_own_heights(self):
         m = self.m

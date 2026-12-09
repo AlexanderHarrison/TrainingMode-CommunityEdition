@@ -41,7 +41,7 @@ STOP, R13, FIFO = 0x80004000, 0x804DB6A0, 0xCC008000
 SCENE, ONLINE_PTR, ONLINE = 0x80479D30, R13 - 0x49E4, 0x80B10000
 LINES_GOBJ, CAMERA = 0x80E00000, 0x80D00000
 FIGHTER_GOBJ, FIGHTER = 0x80C00000, 0x80A00000
-GX_LINES, WIDTH = 0xA8, 18
+GX_LINES, WIDTH, OUTLINE_WIDTH = 0xA8, 18, 36
 # FighterData (MexTK's fighter.h): kind, state, position, air state, and the dead flag's word and bit.
 FT_KIND, FT_STATE, FT_X, FT_Y, FT_AIR, FT_DEAD, DEAD_BIT, FT_SIZE = 0x4, 0x10, 0xB0, 0xB4, 0xE0, 0x221C, 0x40, 0x2530
 # Facing, the state's frame, state_var1 (a landing's allow_interrupt), the normal landing lag, the
@@ -97,7 +97,14 @@ def float_double(value):
 
 
 def rgba(line):
-    r, g, b, a = tl.color(line)
+    return rgba_of(tl.color(line))
+
+
+def rgba_of(color):
+    """An (r, g, b, a) or a word's color as a word."""
+    if isinstance(color, int):
+        color = (color >> 24, color >> 16 & 255, color >> 8 & 255, color & 255)
+    r, g, b, a = color
     return r << 24 | g << 16 | b << 8 | a
 
 
@@ -250,7 +257,9 @@ class Machine:
         self.cpu.emu_start(HOOK, STOP, count=200000)
         assert self.cpu.reg_read(reg.UC_PPC_REG_PC) == STOP
 
-    def draw(self, pass_number=2):
+    def draw(self, pass_number=2, outlines=False):
+        """Each fighter's lines as batches(), after checking the outline drawn just before
+        them; with outlines, both, outline first."""
         saved = {n: 0x81000000 + n for n in range(14, 32)}
         saved_fpr = {n: float_double(n + 0.25) for n in range(14, 32)}
         for n, value in saved.items():
@@ -269,12 +278,16 @@ class Machine:
             assert self.cpu.reg_read(gpr(n)) == value, f'r{n} preserved'
         for n, value in saved_fpr.items():
             assert self.cpu.reg_read(fpr(n)) == value, f'f{n} preserved'
-        return self.batches()
+        batches = self.batches()
+        for outline, lines in zip(batches[::2], batches[1::2]):
+            assert tl.outline_matches(outline, lines, rgba_of(tl.OUTLINE))
+        return batches if outlines else batches[1::2]
 
     def batches(self):
         """Each GXBegin's vertices, (x, y, color), after checking the batch's state."""
         begins = self.named('GXBegin')
-        assert [a[:2] for a in self.named('HSD_StateSetLineWidth')] == [(WIDTH, 5)] * len(begins)
+        assert [a[:2] for a in self.named('HSD_StateSetLineWidth')] == [(OUTLINE_WIDTH, 5), (WIDTH, 5)] * (len(begins) // 2)
+        assert len(begins) % 2 == 0, "each fighter's outline, then its lines"
         assert [a[:3] for a in self.named('HSD_StateSetZMode')] == [(0, 7, 0)] * len(begins), 'depth testing off'
         sizes = [size for size, _ in self.fifo]
         assert sizes == [4, 4, 4, 1, 1, 1, 1] * (len(sizes) // 7) and len(sizes) % 7 == 0
@@ -675,9 +688,11 @@ class SameAsTrainingModeTests(unittest.TestCase):
                 cpu = port == 1
                 iso.fighter(port, kind, x, y, air=air, state=state, cpu=cpu, **(more[0] if more else {}))
                 gecko.fighter(port, kind, x, y, air=air, state=state, cpu=cpu, **(more[0] if more else {}))
+            iso.draws()  # Checks the overlay's outlines.
             want = [[(vx, vy, int.from_bytes(bytes(c), 'big')) for vx, vy, _, c in vertices]
-                    for *_, vertices in iso.draws()]
-            self.assertEqual(gecko.draw(), want, step)
+                    for *_, vertices in iso.batches()]
+            self.assertEqual(gecko.draw(outlines=True), want, step)
+        want = want[1::2]
         return len(want)
 
     def test_you_is_threat_lines_you(self):

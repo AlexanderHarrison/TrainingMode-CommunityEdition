@@ -2,7 +2,7 @@
 
 A standalone version of the **Hop Peak Lines** from Tyro Edition's Grabs-ercise (its Jump Lines submenu), for vanilla NTSC 1.02 Melee, including Slippi netplay. One code covers the whole cast: whoever you play, on the six legal stages.
 
-Over the main floor and each platform it draws two lines for your character: **orange** at the top of your character at a short hop's peak, and **teal** at a full hop's. For **Fox** and **Falco** they're where the highest laser each hop can shoot flies instead, as in the events and the [Fox and Falco Hop Peak Lines](../hop-peak-lines/README.md) codes. So you can see how high each hop takes you, and what it can reach on the platforms above.
+Over the main floor and each platform it draws two dashed lines for your character: **orange** at the top of your character at a short hop's peak, and **teal** at a full hop's. For **Fox** and **Falco** they're where the highest laser each hop can shoot flies instead, as in the events and the [Fox and Falco Hop Peak Lines](../hop-peak-lines/README.md) codes. So you can see how high each hop takes you, and what it can reach on the platforms above.
 
 It only draws: it reads the stage's collision lines and the fighters, and never changes game state, so it can't cause a desync. Your opponent doesn't need it.
 

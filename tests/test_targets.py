@@ -1,5 +1,6 @@
 """Execute the production Target Practice event against the ISO's fighters and stages."""
 from collections import Counter
+from itertools import groupby
 from pathlib import Path
 import re
 import struct
@@ -8,6 +9,7 @@ import sys
 import unittest
 import test_settings as fixtures
 from test_lowlaser import LEGAL, load_probe
+from peak_dashes import dashed, dashes, vertices as dash_vertices
 from unicorn import UC_HOOK_MEM_WRITE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -669,6 +671,12 @@ class TargetPlacementTests(unittest.TestCase):
 BLAST = (-224, 224)  # The probe's blast zones.
 
 
+def peak_vertices(floors):
+    """How many vertices the Hop Peak Lines' dashes over floors (left, right, ...) take: two
+    lines a floor."""
+    return 2 * dash_vertices(floors)
+
+
 def peak_floors(lines):
     """(left x, right x, y, shade) of each floor's lines, in drawing order: the main floor
     at the middle (dark), then FindPlatform's left, top (light) and right platforms, a side
@@ -724,9 +732,10 @@ class TargetPeakLineTests(unittest.TestCase):
         return [(a[0], b[0], a[1], a[3]) for a, b in zip(vertices[::2], vertices[1::2])]
 
     def assertLines(self, got, floors, kind, colors=(ORANGE, TEAL)):
+        """got is each hop's dashed line over each floor (src/peak_dashes.h)."""
         sh, fh = self.peaks(kind)
-        wanted = [(left, right, y + h, line_color(color, shade))
-                  for left, right, y, shade in floors for h, color in zip((sh, fh), colors)]
+        wanted = dashed([(left, right, y + h, line_color(color, shade))
+                         for left, right, y, shade in floors for h, color in zip((sh, fh), colors)])
         self.assertEqual(len(got), len(wanted))
         for g, w in zip(got, wanted):
             self.assertAlmostEqual(g[0], w[0], delta=.001)
@@ -762,7 +771,7 @@ class TargetPeakLineTests(unittest.TestCase):
                     batches, vertices = m.draw()
                     floors = peak_floors(m.lines)
                     self.assertEqual(len(floors), counts.get(filename, 4))
-                    self.assertEqual(batches, [(GX_LINES, 4 * len(floors), 12, 1)])  # Over everything.
+                    self.assertEqual(batches, [(GX_LINES, peak_vertices(floors), 12, 1)])  # Over everything.
                     self.assertTrue(all(v[2] == 0 for v in vertices))
                     self.assertLines(self.lines(vertices), floors, kind)
 
@@ -774,7 +783,10 @@ class TargetPeakLineTests(unittest.TestCase):
                   (0, 224, 30.2425, BASE)]
         self.assertLines(got, floors, FOX)
         # The right platform's lines sit 0.1 over the left's, on their own half.
-        self.assertAlmostEqual(got[6][2] - got[2][2], 30.2425 - 30.1421, delta=.001)
+        side = [g for g in got if g[3] == line_color(ORANGE, BASE)]
+        left, right = [g[2] for g in side if g[1] <= 0], [g[2] for g in side if g[0] >= 0]
+        self.assertEqual((len(set(left)), len(set(right))), (1, 1))
+        self.assertAlmostEqual(right[0] - left[0], 30.2425 - 30.1421, delta=.001)
 
     def test_fountains_lines_follow_its_side_platforms_and_go_while_one_is_sunk(self):
         m = self.start(FOX, 'GrIz.dat', GRKINDEXT_IZUMI)
@@ -789,9 +801,9 @@ class TargetPeakLineTests(unittest.TestCase):
         # Hidden, the game leaves the left one 0.375 up, inside the stage: its lines go.
         m.m.call('TestTargetsMoveLine', 0, 375, 375)
         batches, vertices = m.draw()
-        self.assertEqual(batches, [(GX_LINES, 12, 12, 1)])
-        self.assertLines(self.lines(vertices), [(-224, 224, main, DARK), (-224, 224, 42.75, LIGHT),
-                                                (0, 224, 22.125, BASE)], FOX)
+        floors = [(-224, 224, main, DARK), (-224, 224, 42.75, LIGHT), (0, 224, 22.125, BASE)]
+        self.assertEqual(batches, [(GX_LINES, peak_vertices(floors), 12, 1)])
+        self.assertLines(self.lines(vertices), floors, FOX)
 
     def test_each_hop_has_a_color_darker_over_the_floor_and_lighter_over_the_top(self):
         # By hand: Orange FF9628 and Teal 00B4A0 at 230/255 over the side platforms, 3/5 of each
@@ -805,7 +817,7 @@ class TargetPeakLineTests(unittest.TestCase):
         floors = peak_floors(m.lines)
         self.assertEqual([f[3] for f in floors], [DARK, BASE, LIGHT, BASE])
         self.assertLines(self.lines(vertices), floors, FOX)
-        self.assertEqual([v[3] for v in vertices[::2]],
+        self.assertEqual([color for color, _ in groupby(v[3] for v in vertices[::2])],
                          [line_color(c, s) for s in (DARK, BASE, LIGHT, BASE) for c in (ORANGE, TEAL)])
 
     def test_the_color_rows_offer_the_osd_palette_save_and_recolor_at_once(self):
@@ -832,8 +844,8 @@ class TargetPeakLineTests(unittest.TestCase):
         m = self.start(FOX)
         m.m.call('TestTargetsBlast', -230500, 198250)
         got = self.lines(m.draw()[1])
-        self.assertEqual([(round(l, 3), round(r, 3)) for l, r, _, _ in got],
-                         [(-230.5, 198.25)] * 2 + [(-230.5, 0)] * 2 + [(-230.5, 198.25)] * 2 + [(0, 198.25)] * 2)
+        lines = [(-230.5, 198.25)] * 2 + [(-230.5, 0)] * 2 + [(-230.5, 198.25)] * 2 + [(0, 198.25)] * 2
+        self.assertEqual([(round(l, 3), round(r, 3)) for l, r, _, _ in got], [d for l, r in lines for d in dashes(l, r)])
 
     def test_the_row_saves_and_the_lines_show_at_once(self):
         m = self.start(lines=0)
@@ -841,7 +853,7 @@ class TargetPeakLineTests(unittest.TestCase):
         self.assertEqual(m.draw(), ([], []))
         m.choose(OPT_LINES, 1)
         self.assertEqual((m.info(37), m.info(4), m.info(29)), (1, 0, 0))  # Saved; no retry or restart.
-        self.assertEqual(m.draw()[0], [(GX_LINES, 16, 12, 1)])
+        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1)])
         m.choose(OPT_LINES, 0)
         self.assertEqual((m.info(37), m.draw()), (0, ([], [])))
         # A saved On loads into the row, its value and the menu's copy alike.
@@ -860,14 +872,14 @@ class TargetPeakLineTests(unittest.TestCase):
         m.you(control=0); m.think()
         for pass_ in (0, 1, 3):
             self.assertEqual(m.draw(pass_), ([], []))
-        self.assertEqual(m.draw()[0], [(GX_LINES, 12, 12, 1)])
+        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices([(-224, 224), (-224, 0), (0, 224)]), 12, 1)])
 
     def test_the_lines_go_under_the_targets(self):
         m = self.start()
         m.you(); m.think()
         self.assertEqual(len(m.targets()), 1)
         batches, _ = m.draw()
-        self.assertEqual(batches[0], (GX_LINES, 16, 12, 1))
+        self.assertEqual(batches[0], (GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1))
         self.assertGreater(len(batches), 1)  # The target, drawn after.
 
     def low(self, kind):
@@ -937,7 +949,8 @@ class TargetPeakLineTests(unittest.TestCase):
     def test_lowest_laser_lines_and_hop_peak_lines_are_their_own_rows(self):
         m = self.start(lines=1, low_line=0)
         m.choose(OPT_LOW_LINE, 5)  # Yellow.
-        self.assertEqual(m.draw()[0], [(GX_LINES, 16, 12, 1), (GX_LINES, 8, 12, 1)])  # Peak lines, then these.
+        peaks = peak_vertices(peak_floors(m.lines))
+        self.assertEqual(m.draw()[0], [(GX_LINES, peaks, 12, 1), (GX_LINES, 8, 12, 1)])  # Peak lines, then these.
         m.choose(OPT_LINES, 0)
         floors = peak_floors(m.lines)
         batches, vertices = m.draw()
@@ -947,7 +960,7 @@ class TargetPeakLineTests(unittest.TestCase):
         m.choose(OPT_SH_COLOR, 0); m.choose(OPT_FH_COLOR, 1)
         self.assertLowLines(self.lines(m.draw()[1]), floors, FOX, 4)
         m.choose(OPT_LINES, 1)
-        self.assertLines(self.lines(m.draw()[1][:16]), floors, FOX, (0, 1))
+        self.assertLines(self.lines(m.draw()[1][:peaks]), floors, FOX, (0, 1))
 
     def test_lowest_laser_lines_wait_for_the_fighters_first_frame_and_draw_on_one_pass(self):
         m = TargetsMachine(FOX, self.fighters[FOX].attr)
@@ -965,7 +978,8 @@ class TargetPeakLineTests(unittest.TestCase):
         m.air()  # In the air with the double jump left.
         m.place(30, 40)
         batches, _ = m.draw()
-        self.assertEqual(batches[:3], [(GX_LINES, 16, 12, 1), (GX_LINES, 8, 12, 1), (GX_LINES, 2, 12, 1)])
+        self.assertEqual(batches[:3], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), (GX_LINES, 8, 12, 1),
+                                       (GX_LINES, 2, 12, 1)])
         self.assertGreater(len(batches), 3)  # Then the target.
 
 
@@ -1156,7 +1170,8 @@ class TargetDoubleJumpTests(unittest.TestCase):
         m = self.start(lines=1)
         m.place(30, 40)
         batches, _ = m.draw()
-        self.assertEqual(batches[:2], [(GX_LINES, 12, 12, 1), (GX_LINES, 2, 12, 1)])  # Lines, then this line,
+        self.assertEqual(batches[:2], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1),
+                                       (GX_LINES, 2, 12, 1)])  # Lines, then this line,
         self.assertGreater(len(batches), 2)  # then the target.
 
 

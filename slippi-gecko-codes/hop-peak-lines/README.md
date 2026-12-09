@@ -2,7 +2,7 @@
 
 Standalone versions of the **Hop Peak Lines** from Tyro Edition's Target Practice event, for vanilla NTSC 1.02 Melee, including Slippi netplay. There's one code for Fox and one for Falco. Each one draws its character's lines on the six legal stages while that character is in the match (any port). Enable the one for the character you play, or both.
 
-Over the main floor and each platform, a code draws two lines: **orange** where the highest laser a short hop can shoot flies, and **teal** where a full hop's does. That's the laser shot at the jump's peak (for Falco's short hop, as near it as a laser gets). A laser shot on the way up or down goes lower.
+Over the main floor and each platform, a code draws two dashed lines: **orange** where the highest laser a short hop can shoot flies, and **teal** where a full hop's does. That's the laser shot at the jump's peak (for Falco's short hop, as near it as a laser gets). A laser shot on the way up or down goes lower.
 
 They only draw: they read the stage's collision lines and which characters are playing, and never change game state, so they can't cause a desync. Your opponent doesn't need them.
 
