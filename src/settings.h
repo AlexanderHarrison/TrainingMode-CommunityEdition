@@ -72,10 +72,10 @@
 #define TM_GLOBAL_THREAT_LINES_NAME "Threat Lines (Opps)"
 #define TM_GLOBAL_THREAT_LINES_YOU_ROW 42 /* and only human players'. */
 #define TM_GLOBAL_THREAT_LINES_YOU_NAME "Threat Lines (You)"
-/* Editor-only logical rows 43..47, one per TMLine: the line colors, the
+/* Editor-only logical rows 43..48, one per TMLine: the line colors, the
  * Global Overlays & Gameplay page's legend in its bottom-right corner. */
 #define TM_GLOBAL_LINE_COLOR_ROW 43
-#define TM_GLOBAL_LINE_COLOR_NAMES "Double Jump Lines", "Full Hop Lines", "Short Hop Lines", "Dash Lines", "Wavedash Lines"
+#define TM_GLOBAL_LINE_COLOR_NAMES "Double Jump Lines", "Full Hop Lines", "Short Hop Lines", "Dash Lines", "Wavedash Lines",     "Drop-Through Lines"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -239,15 +239,17 @@ uint32_t Events_NameColor(unsigned page, unsigned event);
  * TM_COLOR_WHITE + the value. The full hop's and short hop's are Target
  * Practice's saved Hop Peak Lines colors (TM_TARGETS_FH_COLOR,
  * TM_TARGETS_SH_COLOR), which Grabs-ercise's Jump Lines share. The double
- * jump's, the dash's and the wavedash's are the global flags word's byte 1 low
- * nibble, byte 1 high nibble and byte 2 low nibble (no version bump), each
- * stored as its distance from its default, so the word's zeros read as the
- * defaults, and a stored 15 reads as the default too. The platform drop's
- * green isn't one. */
-enum TMLine { TM_LINE_DOUBLE_JUMP, TM_LINE_FULL_HOP, TM_LINE_SHORT_HOP, TM_LINE_DASH, TM_LINE_WAVEDASH, TM_LINE_COUNT };
+ * jump's, the dash's, the wavedash's and the platform drop's are the global
+ * flags word's byte 1 low nibble, byte 1 high nibble, byte 2 low nibble and
+ * byte 2 high nibble (no version bump), each stored as its distance from its
+ * default, so the word's zeros read as the defaults, and a stored 15 reads as
+ * the default too. Append-only: the legend's rows are its order. */
+enum TMLine { TM_LINE_DOUBLE_JUMP, TM_LINE_FULL_HOP, TM_LINE_SHORT_HOP, TM_LINE_DASH, TM_LINE_WAVEDASH, TM_LINE_DROP,
+              TM_LINE_COUNT };
 #define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)
 #define TM_LINE_DASH_DEFAULT (TM_COLOR_CYAN - TM_COLOR_WHITE)
 #define TM_LINE_WAVEDASH_DEFAULT (TM_COLOR_MAGENTA - TM_COLOR_WHITE)
+#define TM_LINE_DROP_DEFAULT (TM_COLOR_GREEN - TM_COLOR_WHITE)
 
 /* Stable preference IDs, independent of either event's menu row order. */
 enum TMLedgedashPreference {
@@ -563,7 +565,7 @@ enum TMTargetsPreference { TM_TARGETS_BEST, TM_TARGETS_FREE_PRACTICE, TM_TARGETS
 static inline unsigned TM_LineDefault(unsigned line) {
     return line == TM_LINE_DOUBLE_JUMP ? TM_LINE_DOUBLE_JUMP_DEFAULT : line == TM_LINE_FULL_HOP ? TM_TARGETS_FH_COLOR_DEFAULT :
         line == TM_LINE_SHORT_HOP ? TM_TARGETS_SH_COLOR_DEFAULT : line == TM_LINE_DASH ? TM_LINE_DASH_DEFAULT :
-        TM_LINE_WAVEDASH_DEFAULT;
+        line == TM_LINE_WAVEDASH ? TM_LINE_WAVEDASH_DEFAULT : TM_LINE_DROP_DEFAULT;
 }
 /* Lowest Laser Lines: 0 Off, else line color value - 1 (White 1..Lavender 15). */
 #define TM_TARGETS_LOW_LINE_COUNT (TM_TARGETS_COLOR_COUNT + 1)

@@ -4,7 +4,7 @@
  * around each fighter, as far as its burst movement reaches on each. Cyan is
  * its dash, orange a short hop out of a dash, teal a full hop out of a dash and
  * green a platform drop, each over a black outline so it shows on any stage.
- * All but the drop's are the Global Overlays page's line colors (TMLine), which
+ * Each is the Global Overlays page's line color for it (TMLine), which
  * Training Mode passes to ThreatLines_Emit; the Gecko codes draw the defaults
  * (ThreatColors). Each hop's line runs from its shortest landing (a fast
  * fall on the first frame it can, holding back) to its farthest (no fast fall,
@@ -106,7 +106,7 @@ static const ThreatChar ThreatChars[FTKIND_ROY + 1] = {
 /* The lines' default colors, the OSD palette's (OSD_PaletteColor) Cyan,
  * Orange, Teal, Green, Red and Magenta, premultiplied at THREAT_LINE_ALPHA as
  * GFX_AddVtx expects, and the outline's black under them. Training Mode draws
- * each line but the drop in its line color instead (TMLine). */
+ * each line in its line color instead (TMLine). */
 #define THREAT_LINE_ALPHA 230
 #define THREAT_COLOR(rgb) {(u8)(((rgb) >> 16 & 255) * THREAT_LINE_ALPHA / 255),     (u8)(((rgb) >> 8 & 255) * THREAT_LINE_ALPHA / 255), (u8)(((rgb) & 255) * THREAT_LINE_ALPHA / 255), THREAT_LINE_ALPHA}
 static const GXColor ThreatColors[THREAT_LINE_COUNT] = {

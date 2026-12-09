@@ -9,7 +9,7 @@ With both On, every fighter gets them. Lines for more than one fighter are hard 
 
 [Three Slippi Gecko codes](../slippi-gecko-codes/threat-range-lines/README.md) draw the same lines in vanilla Melee, netplay and replays: one for your character (online, only yours), one for your opponents' (everyone else's) and one for every character.
 
-They draw colored lines on the floors around a fighter, as far as its burst movement reaches on each. Every line has a black outline, so it shows whatever its color, on a bright stage like Dream Land or a dark one like Battlefield. The colors here are the defaults: each line but the drop's takes its color from the [line colors](#line-colors) at the bottom right of the Global Overlays & Gameplay page, which the Hop Peak Lines and Double Jump Height share:
+They draw colored lines on the floors around a fighter, as far as its burst movement reaches on each. Every line has a black outline, so it shows whatever its color, on a bright stage like Dream Land or a dark one like Battlefield. The colors here are the defaults: each line takes its color from the [line colors](#line-colors) at the bottom right of the Global Overlays & Gameplay page, which the Hop Peak Lines and Double Jump Height share:
 
 | Line | Color | Where |
 | --- | --- | --- |
@@ -176,7 +176,7 @@ Threat Lines (Opps) is `TM_FLAG_THREAT_LINES` (field 11, index 18), logical row 
 
 ## Line colors
 
-The Global Overlays & Gameplay page ends with a legend in its bottom-right corner, under a blank row: **Double Jump Lines**, **Full Hop Lines**, **Short Hop Lines**, **Dash Lines** and **Wavedash Lines**, each written in its color. A steps a row through the OSD palette's 15 colors (White to Lavender, with no Off) and B steps back; the rows have no On/Off box. Each color is that line's everywhere Training Mode draws it, so the lines read the same in every overlay and event, and how they're drawn tells where they are:
+The Global Overlays & Gameplay page ends with a legend in its bottom-right corner, under a blank row: **Double Jump Lines**, **Full Hop Lines**, **Short Hop Lines**, **Dash Lines**, **Wavedash Lines** and **Drop-Through Lines**, each written in its color. A steps a row through the OSD palette's 15 colors (White to Lavender, with no Off) and B steps back; the rows have no On/Off box. Each color is that line's everywhere Training Mode draws it, so the lines read the same in every overlay and event, and how they're drawn tells where they are:
 
 | Line | Default | Solid, on the floors | Dashed, a hop's peak in the air | Dotted, a double jump's peak |
 | --- | --- | --- | --- | --- |
@@ -185,8 +185,9 @@ The Global Overlays & Gameplay page ends with a legend in its bottom-right corne
 | Short Hop | Orange | Threat Range Lines' short hop | Hop Peak Lines' short hop, short dashes close together | |
 | Dash | Cyan | Threat Range Lines' dash | | |
 | Wavedash | Magenta | Threat Range Lines' wavedash | | |
+| Drop-Through | Green | Threat Range Lines' platform drop | | |
 
-The platform drop's green isn't one. The full hop's and short hop's rows are the same settings as Target Practice's Hop Peak Lines colors (`TM_TARGETS_FH_COLOR`, `TM_TARGETS_SH_COLOR`), which Grabs-ercise's Jump Lines share, so picking one in an event changes the row here too. The other three are new (T11): the global flags word's byte 1 low nibble (double jump), byte 1 high nibble (dash) and byte 2 low nibble (wavedash), each stored as its distance from its default, so the word's zeros read as the defaults, with no version bump. The setting is `TM_SETTING_LINE_COLOR` (field 60), indexed by `TMLine`, its value the color less one (`TM_COLOR_WHITE` + the value), and the rows are logical rows 43 to 47 (`TM_GLOBAL_LINE_COLOR_ROW` + the line), which the native exit save leaves alone. The Gecko codes can't read the save, so they always draw the defaults.
+The full hop's and short hop's rows are the same settings as Target Practice's Hop Peak Lines colors (`TM_TARGETS_FH_COLOR`, `TM_TARGETS_SH_COLOR`), which Grabs-ercise's Jump Lines share, so picking one in an event changes the row here too. The other four are new (T11): the global flags word's byte 1 low nibble (double jump), byte 1 high nibble (dash), byte 2 low nibble (wavedash) and byte 2 high nibble (drop-through), each stored as its distance from its default, so the word's zeros read as the defaults, with no version bump. The setting is `TM_SETTING_LINE_COLOR` (field 60), indexed by `TMLine`, its value the color less one (`TM_COLOR_WHITE` + the value), and the rows are logical rows 43 to 48 (`TM_GLOBAL_LINE_COLOR_ROW` + the line), which the native exit save leaves alone. The Gecko codes can't read the save, so they always draw the defaults.
 
 ## Tests
 
@@ -199,7 +200,7 @@ The platform drop's green isn't one. The full hop's and short hop's rows are the
 - a wavedash and a waveland sliding across the lines until they can act, each landing's lag, Mr. Game & Watch's own landings, starting in landing lag, a dash holding its line and eating its front half while its short hop, full hop and wavedash follow ahead with their ticks, the dash line drawn over the rest, a dash to the left, a dash back and a dash out of a turn starting over, a jump out of a dash keeping where it pressed jump, every character's dash plan and lines against the mirror (at top speed, to the left, and still sliding back), and each hop's front end within 1.5 units of the full model on every dash frame;
 - a run switching to its lines and following the fighter, only ahead with a start tick on each, to the left, RunBrake and TurnRun going the way the speed does, a jump or wavedash out of a run keeping where it pressed jump, starting in a run, no double jump line in a run for anyone (and the table still giving the six special double jumps no length), every character's run plan and lines against the mirror, the run flights (both hops) against the script's bit for bit across speeds, negative too, and heights, the run's short hop within 1.5 units of the full model, and six runners fitting in 1.5 million instructions.
 
-It also checks that each line but the drop is drawn in its line color, the defaults and picked ones.
+It also checks that each line is drawn in its line color, the defaults and picked ones.
 
 `tests/test_threat_range_lines_gecko.py` runs the three Gecko codes, and checks each draws the same vertices as this overlay through the same moves (see [their README](../slippi-gecko-codes/threat-range-lines/README.md#tests)). `tests/test_settings_extension.py` and `tests/test_score_storage.py` cover the save, the line colors' nibbles and their sharing with Target Practice's colors included, and `tests/test_settings.py` the editor rows, the legend's too: each name in its color, A and B stepping through the colors, and the native exit save leaving them alone.
 

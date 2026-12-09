@@ -403,17 +403,13 @@ static void ThreatLines_Forget(void) {
 static void threat_vertex(float x, float y, GXColor color) { GFX_AddVtx(x, y, 0, color); }
 static ThreatPlan threat_plan; /* One fighter's at a time. */
 /* Each line's color: its line color (TMLine), premultiplied as ThreatColors
- * is, but the platform drop's green, which isn't one. */
+ * is. */
 static void ThreatLines_Colors(GXColor *colors) {
     static const u8 lines[THREAT_LINE_COUNT] = {
         [THREAT_DASH] = TM_LINE_DASH, [THREAT_SH] = TM_LINE_SHORT_HOP, [THREAT_FH] = TM_LINE_FULL_HOP,
-        [THREAT_DJ] = TM_LINE_DOUBLE_JUMP, [THREAT_WD] = TM_LINE_WAVEDASH,
+        [THREAT_DROP] = TM_LINE_DROP, [THREAT_DJ] = TM_LINE_DOUBLE_JUMP, [THREAT_WD] = TM_LINE_WAVEDASH,
     };
     for (int m = 0; m < THREAT_LINE_COUNT; ++m) {
-        if (m == THREAT_DROP) {
-            colors[m] = ThreatColors[m];
-            continue;
-        }
         u32 rgba = OSD_PaletteColor(TM_COLOR_WHITE + Settings_Get(TM_SETTING_LINE_COLOR, lines[m]));
         colors[m] = (GXColor){(rgba >> 24) * THREAT_LINE_ALPHA / 255, (rgba >> 16 & 255) * THREAT_LINE_ALPHA / 255,
                               (rgba >> 8 & 255) * THREAT_LINE_ALPHA / 255, THREAT_LINE_ALPHA};

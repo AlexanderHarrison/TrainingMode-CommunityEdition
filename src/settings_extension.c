@@ -587,10 +587,11 @@ static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
  * Threat Range Lines (T11) is its byte 0 bit 0, its human players' version
  * bit 1, and Escape ICs Grab's Escape DI bit 2 (T11, neither with a version
  * bump: every record that owns the word zeroed it), each Off as 0. The double
- * jump's, the dash's and the wavedash's line colors (T11, no version bump
- * either) are byte 1's low nibble, its high nibble and byte 2's low nibble,
- * each stored as its distance from its default (TMLine). The other 17 bits
- * are free: byte 0's bits 3..7 for On/Offs, byte 2's high nibble and byte 3. */
+ * jump's, the dash's, the wavedash's and the platform drop's line colors (T11,
+ * no version bump either) are byte 1's low nibble, its high nibble, byte 2's
+ * low nibble and its high nibble, each stored as its distance from its default
+ * (TMLine). The other 13 bits are free: byte 0's bits 3..7 for On/Offs, and
+ * byte 3. */
 static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SIZE; }
 #define THREAT_LINES_BIT 0x01u
 #define THREAT_LINES_YOU_BIT 0x02u
@@ -604,17 +605,18 @@ static unsigned global_bit(unsigned field,unsigned index) {
 /* A line color kept in the global flags word, or 0 for any other setting. */
 static int global_line(unsigned field,unsigned index) {
     return field==TM_SETTING_LINE_COLOR &&
-        (index==TM_LINE_DOUBLE_JUMP || index==TM_LINE_DASH || index==TM_LINE_WAVEDASH);
+        (index==TM_LINE_DOUBLE_JUMP || index==TM_LINE_DASH || index==TM_LINE_WAVEDASH || index==TM_LINE_DROP);
 }
-static uint8_t *line_byte(uint8_t *r,unsigned line) { return &globals(r)[line==TM_LINE_WAVEDASH?2:1]; }
-static unsigned line_shift(unsigned line) { return line==TM_LINE_DASH?4:0; }
+static uint8_t *line_byte(uint8_t *r,unsigned line) { return &globals(r)[line==TM_LINE_WAVEDASH || line==TM_LINE_DROP?2:1]; }
+static unsigned line_shift(unsigned line) { return line==TM_LINE_DASH || line==TM_LINE_DROP?4:0; }
 /* The hops' line colors are Target Practice's Hop Peak Lines colors. */
 static int hop_line(unsigned field,unsigned index) {
     return field==TM_SETTING_LINE_COLOR && (index==TM_LINE_FULL_HOP || index==TM_LINE_SHORT_HOP);
 }
 static unsigned hop_line_index(unsigned index) { return index==TM_LINE_FULL_HOP?TM_TARGETS_FH_COLOR:TM_TARGETS_SH_COLOR; }
 typedef char TMExtension_LineColors[(TM_TARGETS_COLOR_COUNT==15 && TM_LINE_DOUBLE_JUMP_DEFAULT<TM_TARGETS_COLOR_COUNT &&
-    TM_LINE_DASH_DEFAULT<TM_TARGETS_COLOR_COUNT && TM_LINE_WAVEDASH_DEFAULT<TM_TARGETS_COLOR_COUNT) ? 1 : -1];
+    TM_LINE_DASH_DEFAULT<TM_TARGETS_COLOR_COUNT && TM_LINE_WAVEDASH_DEFAULT<TM_TARGETS_COLOR_COUNT &&
+    TM_LINE_DROP_DEFAULT<TM_TARGETS_COLOR_COUNT && TM_LINE_COUNT==6) ? 1 : -1];
 /* Byte 8: A-Smash Release palette in bits 0..2, Randall Overlay in bit 3,
  * Act OoAttack palette in bits 4..6 (version 14). Don't Reset Timers takes bit
  * 7 without a version bump: every record zeroed byte 8 and no writer set it. */
