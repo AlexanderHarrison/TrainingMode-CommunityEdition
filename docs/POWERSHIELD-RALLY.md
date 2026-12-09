@@ -7,7 +7,7 @@ The character select is the training one, with Falco the only choice for you and
 The pause menu contains:
 
 - **Change Characters:** your costume (Falco only) and the CPU, anyone but Ice Climbers (Nana would act on her own) and Yoshi (his shield and its reflector are his own). A restarts the match with them, skipping the character select, as the shared fighter swap does ([notes/MID-EVENT-CHARACTER-STAGE-SWAP.md](../notes/MID-EVENT-CHARACTER-STAGE-SWAP.md)).
-- **Your Side:** Left (default) or Right. The CPU takes the other side, and both go back to their spots facing each other.
+- **Your Side:** Left (default) or Right. The CPU takes the other side, and both go back to their spots facing each other. D-pad left or right (out of the pause menu) picks that side the same way, and pressing the side you're already on puts you both back on your spots.
 - **Event OSDs**, **Suppress Global OSDs** and **Laser Recovery Cue:** Powershield Training's, below. On, Off and On.
 - **Help:** how the rally works and what the CPU can't do.
 - **Exit:** back to the event select. The exit combo does the same.
@@ -35,4 +35,4 @@ It presses only from Wait, so a laser that arrives while it's still letting go o
 
 ## Tests
 
-[tests/test_psrally.py](../tests/test_psrally.py) runs the event as PowerPC code against [tests/psrally_probe.c](../tests/psrally_probe.c)'s model of the laser's frame, the CPU's Wait IASA and the hit check's reflector and shield. It shoots lasers at Falco's speed and three reflections' speeds, at heights from near the floor to over Marth's head and at every phase, and checks each is reflected on the press frame. It also checks the learned pose offset, both sides, the inputs, the readouts, Change Characters and Exit. They don't replace Dolphin: the real shield pose, the reflector's position and how a reflected laser comes back are only modeled.
+[tests/test_psrally.py](../tests/test_psrally.py) runs the event as PowerPC code against [tests/psrally_probe.c](../tests/psrally_probe.c)'s model of the laser's frame, the CPU's Wait IASA and the hit check's reflector and shield. It shoots lasers at Falco's speed and three reflections' speeds, at heights from near the floor to over Marth's head and at every phase, and checks each is reflected on the press frame. It also checks the learned pose offset, both sides, the D-pad's side shortcut, the inputs, the readouts, Change Characters and Exit. They don't replace Dolphin: the real shield pose, the reflector's position and how a reflected laser comes back are only modeled.

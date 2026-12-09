@@ -248,6 +248,9 @@ void TestRallyPose(int dx, int dy) { pose_dx = dx / 1000.f; pose_dy = dy / 1000.
 void TestRallyState(int which, int state) { ft[which].state_id = state; }
 void TestRallyDead(int which) { ft[which].flags.dead = 1; }
 void TestRallyPause(int value) { paused = value ? 2 : 0; menu_data.mode = value ? MenuMode_Paused : 0; }
+/* Your buttons newly pressed for one frame. */
+void TestRallyPress(int buttons) { ft[0].input.down = buttons; TestRallyRun(1); ft[0].input.down = 0; }
+void TestRallyMove(int which, int x) { ft[which].phys.pos.X = x / 1000.f; }
 void TestRallySetRow(int row, int value) {
     Options_Main[row].val_prev = Options_Main[row].val;
     Options_Main[row].val = value;
@@ -341,6 +344,8 @@ int TestRallyInfo(int key) {
     case 36: return ft[1].grab.vuln;
     case 37: return ft[1].flags.nudge_disable;
     case 38: return text_count;
+    case 39: return Options_Main[OPT_SIDE].val;
+    case 40: return Options_Main[OPT_SIDE].val_prev;
     }
     return -999999;
 }

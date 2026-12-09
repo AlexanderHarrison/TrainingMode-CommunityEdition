@@ -119,7 +119,7 @@ This section summarizes implemented Tyro-specific changes, newest version first.
         - Pick the enemy's percent (**Frozen %** or **Rising %**), **Reset If Hitstun Ends** and the distance (all Passing Practice CPU Partner's saved settings), which side the lower port starts on, each player's facing, where the enemy hangs (**Enemy Spot**, **Enemy Height**) and **Friendly Fire** (on by default, as in doubles). Either player's D-pad sets their own side (left/right) and facing (down).
     - **Powershield Powershielded Laser** (Character-specific Tech, Falco only): shoot a laser and the CPU powershields it back at you, so you can practice powershielding your own laser coming back. Gotta do something for the falcbros to get into 20XX.
         - It's on Final Destination with you and Marth across from each other. The character select only has Falco for you and Marth locked in as the CPU, and **Change Characters** in the pause menu changes your costume or the CPU (anyone but Ice Climbers and Yoshi).
-        - **Your Side** switches which side you and the CPU start on.
+        - **Your Side** switches which side you and the CPU start on, and D-pad left or right picks it without the pause menu, as in Powershield Training.
         - Powershield Training's **Act out of Laser** and **Powershield** OSDs and its **Laser Recovery Cue**, for you. Nothing is saved yet.
         - The CPU only powershields from standing, so a laser that gets there while it's still letting go of its last shield gets through (not tested in Dolphin yet).
 - **Globals and all events**

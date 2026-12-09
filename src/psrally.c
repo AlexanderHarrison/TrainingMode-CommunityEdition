@@ -88,7 +88,8 @@ static EventOption Options_Main[] = {
      .desc = {"Change your costume or the CPU: anyone but Ice", "Climbers or Yoshi. Restarts the match."}},
     {.kind = OPTKIND_STRING, .name = "Your Side", .value_num = countof(side_names), .values = side_names,
      .OnChange = ChangeSide,
-     .desc = {"Which side of the stage you start on. The CPU starts", "on the other, and both go back to their spots."}},
+     .desc = {"Which side of the stage you start on. The CPU starts", "on the other, and both go back to their spots.",
+              "D-Pad left/right picks a side."}},
     {.kind = OPTKIND_TOGGLE, .name = "Event OSDs", .val = 1,
      .desc = {"Show Act out of Laser and Powershield side by side.",
               "Powershield (s): the number in parentheses counts",
@@ -286,6 +287,14 @@ void Event_Think(GOBJ *event) {
     if (!human || !cpu) return;
     FighterData *hmn = human->userdata, *ft = cpu->userdata;
     if (!data->placed || hmn->flags.dead || ft->flags.dead) PlaceFighters();
+    /* D-pad left or right puts you on that side, as Your Side does, and
+     * both go back to their spots even if it's the side you're on. */
+    int down = hmn->input.down;
+    if (down & (HSD_BUTTON_DPAD_LEFT | HSD_BUTTON_DPAD_RIGHT)) {
+        Options_Main[OPT_SIDE].val = Options_Main[OPT_SIDE].val_prev =
+            down & HSD_BUTTON_DPAD_LEFT ? SIDE_LEFT : SIDE_RIGHT;
+        PlaceFighters();
+    }
     hmn->shield.health = 60;
     ThinkCPU(data, cpu);
 }

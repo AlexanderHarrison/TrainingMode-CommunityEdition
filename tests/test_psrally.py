@@ -13,6 +13,7 @@ PAD_R, PAD_LR_ANY = 0x20, 0x80000000
 CKIND_FOX, CKIND_MARTH, CKIND_FALCO = 2, 9, 20
 OPT_SIDE, OPT_OSDS, OPT_CUE = 1, 2, 4
 ASID_WAIT, ASID_SQUAT, ASID_GUARDREFLECT = 14, 39, 182
+DPAD_LEFT, DPAD_RIGHT, DPAD_DOWN, DPAD_UP = 1, 2, 4, 8
 
 
 def build():
@@ -55,6 +56,28 @@ class RallyTests(unittest.TestCase):
         self.assertEqual([self.info(k) for k in range(4)], [60000, -1, -60000, 1])
         self.m.call('TestRallySetRow', OPT_SIDE, 0)
         self.assertEqual([self.info(k) for k in range(4)], [-60000, 1, 60000, -1])
+
+    def test_the_d_pad_picks_your_side_and_puts_you_both_back(self):
+        self.m.call('TestRallyRun', 1)
+        self.m.call('TestRallyPress', DPAD_RIGHT)
+        self.assertEqual([self.info(k) for k in range(4)], [60000, -1, -60000, 1])
+        self.assertEqual((self.info(39), self.info(40)), (1, 1))
+        # The side you're on: back to the spots.
+        self.m.call('TestRallyMove', 0, 10000)
+        self.m.call('TestRallyMove', 1, 20000)
+        self.m.call('TestRallyPress', DPAD_RIGHT)
+        self.assertEqual([self.info(k) for k in range(4)], [60000, -1, -60000, 1])
+        self.m.call('TestRallyPress', DPAD_LEFT)
+        self.assertEqual([self.info(k) for k in range(4)], [-60000, 1, 60000, -1])
+        self.assertEqual((self.info(39), self.info(40)), (0, 0))
+        # Up and down do nothing, and nothing while paused.
+        self.m.call('TestRallyMove', 0, 10000)
+        before = self.info(34)
+        self.m.call('TestRallyPress', DPAD_UP | DPAD_DOWN)
+        self.m.call('TestRallyPause', 1)
+        self.m.call('TestRallyPress', DPAD_RIGHT)
+        self.m.call('TestRallyPause', 0)
+        self.assertEqual((self.info(0), self.info(34), self.info(39)), (10000, before, 0))
 
     def test_the_cpu_powershields_each_laser_on_the_frame_its_reflector_meets_it(self):
         # Falco's 5.0 laser and each reflection's 0.7 times slower one, at
