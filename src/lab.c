@@ -4552,6 +4552,37 @@ void Memcard_Wait()
         blr2();
     }
 }
+
+void Record_ApplyRecording(u8 *recbuf) {
+    ParsedExportData_v2 ed = ExportData_Import(recbuf);
+
+    for (u32 event_idx = 0; event_idx < ed.event_count; ++event_idx) {
+        u32 event = ed.events[event_idx];
+        u32 event_offset = ed.event_offsets[event_idx];
+        OSReport("apply event %u\n", event);
+        ExportData_ApplyEvent(ed.event_data_stream + event_offset, event);
+    }
+
+    ExportData_Free(&ed);
+}
+
+void Record_FileLoad(int entrynum) {
+    DVDFileInfo info;
+    if (!DVDFastOpen(entrynum, &info)) {
+        OSReport("failed to open recording file!\n");
+        return;
+    }
+    int size = info.length;
+    DVDClose(&info);
+
+    u8 *buf = HSD_MemAlloc(size);
+    int ret = File_ReadSync(entrynum, 0, buf, size, 0x21, 1);
+    if (ret != 0) {
+        Record_ApplyRecording(buf);
+    }
+    HSD_Free(buf);
+}
+
 void Record_MemcardLoad(int slot, int file_no)
 {
     // search card for this save file
@@ -4617,18 +4648,8 @@ void Record_MemcardLoad(int slot, int file_no)
         }
 
         // if file loaded successfully
-        if (memcard_status == 0)
-        {
-            ParsedExportData_v2 ed = ExportData_Import(memcard_save.data);
-
-            for (u32 event_idx = 0; event_idx < ed.event_count; ++event_idx) {
-                u32 event = ed.events[event_idx];
-                u32 event_offset = ed.event_offsets[event_idx];
-                OSReport("apply event %u\n", event);
-                ExportData_ApplyEvent(ed.event_data_stream + event_offset, event);
-            }
-
-            ExportData_Free(&ed);
+        if (memcard_status == 0) {
+            Record_ApplyRecording(memcard_save.data);
         }
 
         HSD_Free(memcard_save.data);
@@ -6718,9 +6739,13 @@ void Event_Init(GOBJ *gobj)
     cpu_data->team = 1;
 
     // check to immediately load recording
-    if (*onload_fileno != -1)
-    {
-        Record_MemcardLoad(*onload_slot, *onload_fileno);
+    if (*onload_fileno != -1) {
+        if (*onload_slot == -1) {
+            Record_FileLoad(*onload_fileno);
+        } else {
+            Record_MemcardLoad(*onload_slot, *onload_fileno);
+        }
+
         LabOptions_Record[OPTREC_SAVE_LOAD] = Record_Load;
 
         // When we load rwing savestates, we don't want infinite shields by default. This would cause desyncs galore.

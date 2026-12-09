@@ -373,6 +373,7 @@ void Record_ChangeMirroredPlayback(GOBJ *menu_gobj, int value);
 void Record_ChangeSlot(GOBJ *menu_gobj, int value);
 void Record_MemcardSave(GOBJ *menu_gobj);
 void Record_MemcardLoad(int slot, int file_no);
+void Record_FileLoad(int entrynum);
 void Record_InitState(GOBJ *menu_gobj);
 void Record_ResaveState(GOBJ *menu_gobj);
 void Record_PruneState(GOBJ *menu_gobj);
@@ -505,11 +506,15 @@ enum ImportConfirmKind
     CFRM_DEL,
     CFRM_ERR,
 };
+enum {
+    RECTYPE_CARD,
+    RECTYPE_FILE,
+};
 typedef struct FileInfo
 {
-    char *file_name; // pointer to file name array
-    int file_size;    // number of files on card
-    int file_no;      // index of this file on the card
+    u32 type;        // RECTYPE - what a waste of bits
+    int file_no;     // index of this file on the card (CARD) / entrynum (FILE)
+    char file_name[CARD_FILENAME_MAX];
 } FileInfo;
 typedef struct ImportData
 {
@@ -518,7 +523,7 @@ typedef struct ImportData
     u8 menu_state;
     u8 cursor;
     u8 memcard_inserted[2];     // memcard inserted bools
-    u16 memcard_slot;           // selected slot
+    s16 memcard_slot;           // selected slot
     JOBJ *memcard_jobj[2];
     JOBJ *screenshot_jobj;
     JOBJ *scroll_jobj;

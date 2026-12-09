@@ -12,6 +12,7 @@ static EventDesc *event_desc;
 
 // Every export version starts with the metadata, so this is agnostic to version.
 ExportMetadata *GetExportMetadataFromCard(int slot, char *fileName, void *buffer);
+ExportMetadata *GetExportMetadataFromFile(int entrynum, void *buffer);
 
 int CSS_ID(int ext_id);
 int GetSelectedFighterIdOnCssForHmn();
@@ -45,11 +46,6 @@ void OnCSSLoad(HSD_Archive *archive)
 
     // allocate filename array
     import_data.file_info = calloc(CARD_MAX_FILE * sizeof(FileInfo)); // allocate 128 entries
-    // allocate filename buffers
-    for (int i = 0; i < CARD_MAX_FILE; i++)
-    {
-        import_data.file_info[i].file_name = calloc(CARD_FILENAME_MAX);
-    }
 
     // alloc file metadata array
     import_data.metadata = calloc(IMPORT_FILESPERPAGE * sizeof(ExportMetadata));
@@ -69,6 +65,7 @@ void OnCSSLoad(HSD_Archive *archive)
 
 void Read_Recordings()
 {
+
     // search card for save files
     import_data.file_num = 0;
     import_data.hidden_file_num = 0;
@@ -77,7 +74,45 @@ void Read_Recordings()
 
     int hmnCSSId = CSS_ID(GetSelectedFighterIdOnCssForHmn());
 
-    if (CARDProbeEx(slot, &memSize, &sectorSize) == CARD_RESULT_READY)
+    void *buffer = calloc(CARD_READ_SIZE);
+
+    // search tmrec folder
+    // I would LOVE to use DVDReadDir here, but alas melee doesn't seem to use it, so it wasn't linked in.
+    // That would allow us to just read everything in the dir, instead we have to use this stupid name scheme convention.
+    if (slot == -1) {
+        char filepath[CARD_FILENAME_MAX] = "TMREC/0000.recdata";
+
+        for (u32 i = 0; i < 10000; ++i) {
+            u32 d0 = i / 1000;
+            u32 d1 = (i % 1000) / 100;
+            u32 d2 = (i % 100) / 10;
+            u32 d3 = i % 10;
+            filepath[6] = '0' + d0;
+            filepath[7] = '0' + d1;
+            filepath[8] = '0' + d2;
+            filepath[9] = '0' + d3;
+            int entrynum = DVDConvertPathToEntrynum(filepath);
+            if (entrynum < 0) break;
+
+            if (hmnCSSId != -1)
+            {
+                ExportMetadata *metadata = GetExportMetadataFromFile(entrynum, buffer);
+
+                if (CSS_ID(metadata->hmn) != hmnCSSId && CSS_ID(metadata->cpu) != hmnCSSId)
+                {
+                    import_data.hidden_file_num++;
+                    continue;
+                }
+            }
+
+            FileInfo *info = &import_data.file_info[import_data.file_num++];
+            info->type = RECTYPE_FILE;
+            memcpy(info->file_name, filepath, sizeof(filepath));
+            info->file_no = entrynum;
+        }
+    }
+
+    else if (CARDProbeEx(slot, &memSize, &sectorSize) == CARD_RESULT_READY)
     {
         // mount card
         stc_memcard_work->is_done = 0;
@@ -94,8 +129,6 @@ void Read_Recordings()
                 s32 byteNotUsed, filesNotUsed;
                 if (CARDFreeBlocks(slot, &byteNotUsed, &filesNotUsed) == CARD_RESULT_READY)
                 {
-                    void *buffer = calloc(CARD_READ_SIZE);
-
                     // search for files with name TMREC
                     for (int i = 0; i < CARD_MAX_FILE; i++)
                     {
@@ -121,14 +154,11 @@ void Read_Recordings()
                             }
                         }
 
-                        import_data.file_info[import_data.file_num].file_size = card_stat.length;                                      // save file size
-                        import_data.file_info[import_data.file_num].file_no = i;                                                       // save file no
-                        memcpy(import_data.file_info[import_data.file_num].file_name, card_stat.fileName, sizeof(card_stat.fileName)); // save file name
-                        import_data.file_num++;                                                                                        // increment file amount
+                        FileInfo *info = &import_data.file_info[import_data.file_num++];
+                        info->type = RECTYPE_CARD;
+                        memcpy(info->file_name, card_stat.fileName, sizeof(card_stat.fileName));
+                        info->file_no = i;
                     }
-
-                    // free temp read buffer
-                    HSD_Free(buffer);
                 }
             }
 
@@ -136,6 +166,9 @@ void Read_Recordings()
             stc_memcard_work->is_done = 0;
         }
     }
+
+    // free temp read buffer
+    HSD_Free(buffer);
 }
 
 // Button Functions
@@ -256,15 +289,69 @@ void Hazards_Button_Think(GOBJ *button_gobj)
     }
 }
 
+void GXLink_DVDDiskIcon(GOBJ *gobj, int pass) {
+    // I REALLY don't want to try and modify the css dat file to add the DVD Icon.
+    // That sounds like hell. So instead, I just draw two circles here and call it a day.
+    
+    if (import_data.menu_gobj == 0) return; // no menu
+    if (import_data.menu_state != IMP_SELCARD) return; // not selecting card
+    if (pass != 2) return; // don't render multiple times
+
+    float x = 15.f;
+    float y = 0.f;
+
+    Vec2 p[33];
+    {
+        int i = 0;
+        float angle = 0;
+        while (i <= 32) {
+            p[i].X = cos(angle);
+            p[i].Y = sin(angle);
+            i += 1;
+            angle += M_TAU / 32.f;
+        }
+    }
+
+    float inner_size = 2.0f;
+    float sizes[2] = {inner_size, inner_size * 3.17f};
+
+    // draw disk
+    {
+        GXColor color = {120, 120, 120, 60};
+        event_vars->GFX_Start(33 * 2, (GFX_Params) { .size = 10, .shape = GX_TRIANGLESTRIP });
+        for (u32 i = 0; i < 33; ++i) {
+            GFX_AddVtx(x + p[i].X * sizes[0], y + p[i].Y * sizes[0], 0.f, color);
+            GFX_AddVtx(x + p[i].X * sizes[1], y + p[i].Y * sizes[1], 0.f, color);
+        }
+    }
+
+    // draw rings
+    {
+        GXColor color = {80, 80, 255, 90};
+        event_vars->GFX_Start(32 * 2 * countof(sizes), (GFX_Params) { .size = 14, .shape = GX_LINES });
+        for (u32 i = 0; i < countof(sizes); ++i) {
+            float s = sizes[i];
+            for (u32 v = 0; v < 32; ++v) {
+                GFX_AddVtx(x + p[v+0].X * s, y + p[v+0].Y * s, 0.f, color);
+                GFX_AddVtx(x + p[v+1].X * s, y + p[v+1].Y * s, 0.f, color);
+            }
+        }
+    } 
+}
+
 // Import Menu Functions
 GOBJ *Menu_Create()
 {
     // Create GOBJ
     GOBJ *menu_gobj = GObj_Create(4, 5, 0);
     GObj_AddGXLink(menu_gobj, GXLink_Common, MENUCAM_GXLINK, 128);
+    
     GObj_AddProc(menu_gobj, Menu_Think, 1);
     JOBJ *menu_jobj = JOBJ_LoadJoint(stc_import_assets->import_menu);
     GObj_AddObject(menu_gobj, R13_U8(-0x3E55), menu_jobj);
+
+    GOBJ *dvd_gobj = GObj_Create(4, 5, 0);
+    GObj_AddGXLink(dvd_gobj, GXLink_DVDDiskIcon, MENUCAM_GXLINK, 128);
 
     // save jobj pointers
     JOBJ_GetChild(menu_jobj, &import_data.memcard_jobj[0], 2, -1);
@@ -386,6 +473,13 @@ void Menu_SelCard_Init(GOBJ *menu_gobj)
     // show memcards
     JOBJ_ClearFlagsAll(import_data.memcard_jobj[0], JOBJ_HIDDEN);
     JOBJ_ClearFlagsAll(import_data.memcard_jobj[1], JOBJ_HIDDEN);
+    
+    import_data.memcard_jobj[0]->trans.X = -12.f;
+    import_data.memcard_jobj[1]->trans.X = 0.f;
+    import_data.memcard_jobj[0]->trans.Y = -1.f;
+    import_data.memcard_jobj[1]->trans.Y = -1.f;
+    JOBJ_SetMtxDirtySub(import_data.memcard_jobj[0]);
+    JOBJ_SetMtxDirtySub(import_data.memcard_jobj[1]);
 
     // create memcard text
     Text *memcard_text = Text_CreateText(SIS_ID, import_data.canvas);
@@ -395,11 +489,13 @@ void Menu_SelCard_Init(GOBJ *menu_gobj)
     memcard_text->viewport_scale.X = (menu_jobj->scale.X * 0.01) * 5;
     memcard_text->viewport_scale.Y = (menu_jobj->scale.Y * 0.01) * 5;
     import_data.option_text = memcard_text;
-    Text_AddSubtext(memcard_text, -159, 45, "Slot A");
-    Text_AddSubtext(memcard_text, 159, 45, "Slot B");
+
+    Text_AddSubtext(memcard_text, -240, 45, "Slot A");
+    Text_AddSubtext(memcard_text, 0, 45, "Slot B");
+    Text_AddSubtext(memcard_text, 240, 45, "ISO");
 
     // edit title
-    Text_SetText(import_data.title_text, 0, "Select Memory Card");
+    Text_SetText(import_data.title_text, 0, "Select Recording Source");
 
     // edit description
     Text_SetText(import_data.desc_text, 0, "");
@@ -447,16 +543,25 @@ void Menu_SelCard_Think(GOBJ *menu_gobj)
     Menu_Left_Right(down, &import_data.cursor);
 
     // highlight cursor
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 3; i++)
     {
         Text_SetColor(import_data.option_text, i, &text_white);
     }
     Text_SetColor(import_data.option_text, import_data.cursor, &text_gold);
-
-    if (import_data.memcard_inserted[import_data.cursor] == 0) {
-        Text_SetText(import_data.desc_text, 0, "No device is inserted in Slot %s.", slots_names[import_data.cursor]);
+    
+    if (import_data.cursor < 2) {
+        if (import_data.memcard_inserted[import_data.cursor] == 0) {
+            Text_SetText(import_data.desc_text, 0, "No device is inserted in Slot %s.", slots_names[import_data.cursor]);
+        } else {
+            Text_SetText(import_data.desc_text, 0, "Load recording from the memory card in Slot %s.", slots_names[import_data.cursor]);
+            int hmnFighterId = GetSelectedFighterIdOnCssForHmn();
+            if (hmnFighterId != -1) {
+                Text_SetText(import_data.desc_text, 1, "(!) Filtered to selected character on CSS.");
+                Text_SetColor(import_data.desc_text, 1, &text_gold);
+            }
+        }
     } else {
-        Text_SetText(import_data.desc_text, 0, "Load recording from the memory card in Slot %s.", slots_names[import_data.cursor]);
+        Text_SetText(import_data.desc_text, 0, "Load recordings from the ISO.");
         int hmnFighterId = GetSelectedFighterIdOnCssForHmn();
         if (hmnFighterId != -1) {
             Text_SetText(import_data.desc_text, 1, "(!) Filtered to selected character on CSS.");
@@ -471,16 +576,23 @@ void Menu_SelCard_Think(GOBJ *menu_gobj)
     }
     else if (down & HSD_BUTTON_A)
     {
+        if (import_data.cursor == 2) {
+            import_data.memcard_slot = -1;
+            SFX_PlayCommon(1);
+            Menu_SelCard_Exit(menu_gobj);
+            Menu_SelFile_Init(menu_gobj);
+        }
         // check if valid memcard inserted
-        if (import_data.memcard_inserted[import_data.cursor])
+        else if (import_data.memcard_inserted[import_data.cursor])
         {
             import_data.memcard_slot = import_data.cursor;
             SFX_PlayCommon(1);
             Menu_SelCard_Exit(menu_gobj);
             Menu_SelFile_Init(menu_gobj);
         }
-        else
+        else {
             SFX_PlayCommon(3);
+        }
     }
 }
 void Menu_SelCard_Exit(GOBJ *menu_gobj)
@@ -591,8 +703,10 @@ void Menu_SelFile_Think(GOBJ *menu_gobj)
 
     // first ensure memcard is still inserted
     s32 memSize, sectorSize;
-    if (CARDProbeEx(import_data.memcard_slot, &memSize, &sectorSize) != CARD_RESULT_READY)
-        goto EXIT;
+    if (import_data.memcard_slot >= 0) {
+        if (CARDProbeEx(import_data.memcard_slot, &memSize, &sectorSize) != CARD_RESULT_READY)
+            goto EXIT;
+    }
 
     // if no files exist
     if (import_data.file_num == 0)
@@ -832,48 +946,56 @@ int Menu_SelFile_LoadPage(GOBJ *menu_gobj, int page)
         Text_SetText(import_data.filename_text, i, "");
     }
 
-    // mount card
-    s32 memSize, sectorSize;
-    if (CARDProbeEx(slot, &memSize, &sectorSize) == CARD_RESULT_READY)
-    {
+    if (slot == -1) {
+        for (int i = 0; i < files_on_page; i++) {
+            int this_file_index = (page * IMPORT_FILESPERPAGE) + i;
+            FileInfo *info = &import_data.file_info[this_file_index];
+            ExportMetadata *metadata = GetExportMetadataFromFile(info->file_no, buffer);
+            if (!metadata)
+                continue;
+            memcpy(&import_data.metadata[i], metadata, sizeof(ExportMetadata));
+            Text_SetText(import_data.filename_text, i, metadata->filename);
+        }
+    } else {
         // mount card
-        stc_memcard_work->is_done = 0;
-        if (CARDMountAsync(slot, stc_memcard_work->work_area, 0, Memcard_RemovedCallback) == CARD_RESULT_READY)
+        s32 memSize, sectorSize;
+        if (CARDProbeEx(slot, &memSize, &sectorSize) == CARD_RESULT_READY)
         {
-            Memcard_Wait();
-
-            // check card
+            // mount card
             stc_memcard_work->is_done = 0;
-            if (CARDCheckAsync(slot, Memcard_RemovedCallback) == CARD_RESULT_READY)
+            if (CARDMountAsync(slot, stc_memcard_work->work_area, 0, Memcard_RemovedCallback) == CARD_RESULT_READY)
             {
                 Memcard_Wait();
-
-                // begin loading this page's files
-                for (int i = 0; i < files_on_page; i++)
+    
+                // check card
+                stc_memcard_work->is_done = 0;
+                if (CARDCheckAsync(slot, Memcard_RemovedCallback) == CARD_RESULT_READY)
                 {
-                    // get file info
-                    int this_file_index = (page * IMPORT_FILESPERPAGE) + i;
-                    char *file_name = import_data.file_info[this_file_index].file_name;
-                    int file_no = import_data.file_info[this_file_index].file_no;
+                    Memcard_Wait();
+    
+                    // begin loading this page's files
+                    for (int i = 0; i < files_on_page; i++)
+                    {
+                        int this_file_index = (page * IMPORT_FILESPERPAGE) + i;
+                        FileInfo *info = &import_data.file_info[this_file_index];
+                        char *file_name = info->file_name;
+                        int file_no = info->file_no;
+        
+                        CARDStat card_stat;
+                        if (CARDGetStatus(slot, file_no, &card_stat) != CARD_RESULT_READY)
+                            continue;
 
-                    // get comment from card
-                    CARDStat card_stat;
-
-                    // get status
-                    if (CARDGetStatus(slot, file_no, &card_stat) != CARD_RESULT_READY)
-                        continue;
-
-                    ExportMetadata *metadata = GetExportMetadataFromCard(slot, file_name, buffer);
-                    if (!metadata)
-                        continue;
-
-                    memcpy(&import_data.metadata[i], metadata, sizeof(ExportMetadata));
-                    Text_SetText(import_data.filename_text, i, metadata->filename);
+                        ExportMetadata *metadata = GetExportMetadataFromCard(slot, file_name, buffer);
+                        if (!metadata)
+                            continue;
+                        memcpy(&import_data.metadata[i], metadata, sizeof(ExportMetadata));
+                        Text_SetText(import_data.filename_text, i, metadata->filename);
+                    }
                 }
+                // unmount
+                CARDUnmount(slot);
+                stc_memcard_work->is_done = 0;
             }
-            // unmount
-            CARDUnmount(slot);
-            stc_memcard_work->is_done = 0;
         }
     }
 
@@ -887,6 +1009,11 @@ int Menu_SelFile_DeleteFile(GOBJ *menu_gobj, int file_index)
 {
     int result = 0;
     int slot = import_data.memcard_slot;
+
+    if (slot == -1) {
+        SFX_PlayCommon(3);
+        return result;
+    }
 
     // mount card
     s32 memSize, sectorSize;
@@ -1008,23 +1135,23 @@ void Menu_Confirm_Init(GOBJ *menu_gobj, int kind)
 
 void Menu_Left_Right(int down, u8* cursor)
 {
-    if (import_data.confirm.cursor > 1)
+    if (import_data.confirm.cursor > 2)
         assert("cursor out of bounds");
 
     // cursor movement
     if (down & (HSD_BUTTON_RIGHT | HSD_BUTTON_DPAD_RIGHT))
     {
-        if (*cursor == 0)
+        if (*cursor < 2)
         {
-            *cursor = 1;
+            *cursor += 1;
             SFX_PlayCommon(2);
         }
     }
     else if (down & (HSD_BUTTON_LEFT | HSD_BUTTON_DPAD_LEFT))
     {
-        if (*cursor == 1)
+        if (*cursor > 0)
         {
-            *cursor = 0;
+            *cursor -= 1;
             SFX_PlayCommon(2);
         }
     }
@@ -1037,13 +1164,16 @@ void Menu_Confirm_Think(GOBJ *menu_gobj)
     int down = Pad_GetRapidHeld(*stc_css_hmnport);
 
     // first ensure memcard is still inserted
-    s32 memSize, sectorSize;
-    if (CARDProbeEx(import_data.memcard_slot, &memSize, &sectorSize) != CARD_RESULT_READY)
-    {
-        Menu_Confirm_Exit(menu_gobj);
-        SFX_PlayCommon(0);
-        import_data.menu_state = IMP_SELFILE;
-        return;
+    
+    if (import_data.memcard_slot >= 0) {
+        s32 memSize, sectorSize;
+        if (CARDProbeEx(import_data.memcard_slot, &memSize, &sectorSize) != CARD_RESULT_READY)
+        {
+            Menu_Confirm_Exit(menu_gobj);
+            SFX_PlayCommon(0);
+            import_data.menu_state = IMP_SELFILE;
+            return;
+        }
     }
 
     switch (import_data.confirm.kind)
@@ -1109,7 +1239,7 @@ void Menu_Confirm_Think(GOBJ *menu_gobj)
             event_desc->stage = stage_kind;
             *onload_fileno = import_data.file_info[this_file_index].file_no;
             *onload_slot = import_data.memcard_slot;
-            
+
             // prevent sheik/zelda transformation
             for (int i = 0; i < 4; ++i)
                 stc_css_pad[i].held &= ~PAD_BUTTON_A;
@@ -1260,6 +1390,12 @@ void Memcard_Wait(void)
     {
         blr2();
     }
+}
+
+ExportMetadata *GetExportMetadataFromFile(int entrynum, void *buffer) {
+    int ret = File_ReadSync(entrynum, 0, buffer, CARD_READ_SIZE, 0x21, 1);
+    if (ret == 0) return NULL;
+    return buffer;
 }
 
 ExportMetadata *GetExportMetadataFromCard(int slot, char *fileName, void *buffer) {
