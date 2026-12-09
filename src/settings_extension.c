@@ -586,8 +586,11 @@ static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
 /* The global flags word is the 4 bytes before the colors (TM_GLOBALS_OFFSET).
  * Threat Range Lines (T11) is its byte 0 bit 0, its human players' version
  * bit 1, and Escape ICs Grab's Escape DI bit 2 (T11, neither with a version
- * bump: every record that owns the word zeroed it), each Off as 0. The other
- * 29 bits are free. */
+ * bump: every record that owns the word zeroed it), each Off as 0. The double
+ * jump's, the dash's and the wavedash's line colors (T11, no version bump
+ * either) are byte 1's low nibble, its high nibble and byte 2's low nibble,
+ * each stored as its distance from its default (TMLine). The other 17 bits
+ * are free: byte 0's bits 3..7 for On/Offs, byte 2's high nibble and byte 3. */
 static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SIZE; }
 #define THREAT_LINES_BIT 0x01u
 #define THREAT_LINES_YOU_BIT 0x02u
@@ -598,6 +601,20 @@ static unsigned global_bit(unsigned field,unsigned index) {
     return index==TM_FLAG_THREAT_LINES?THREAT_LINES_BIT:index==TM_FLAG_THREAT_LINES_YOU?THREAT_LINES_YOU_BIT:
         index==TM_FLAG_ESCAPE_IC_DI?ESCAPE_IC_DI_BIT:0;
 }
+/* A line color kept in the global flags word, or 0 for any other setting. */
+static int global_line(unsigned field,unsigned index) {
+    return field==TM_SETTING_LINE_COLOR &&
+        (index==TM_LINE_DOUBLE_JUMP || index==TM_LINE_DASH || index==TM_LINE_WAVEDASH);
+}
+static uint8_t *line_byte(uint8_t *r,unsigned line) { return &globals(r)[line==TM_LINE_WAVEDASH?2:1]; }
+static unsigned line_shift(unsigned line) { return line==TM_LINE_DASH?4:0; }
+/* The hops' line colors are Target Practice's Hop Peak Lines colors. */
+static int hop_line(unsigned field,unsigned index) {
+    return field==TM_SETTING_LINE_COLOR && (index==TM_LINE_FULL_HOP || index==TM_LINE_SHORT_HOP);
+}
+static unsigned hop_line_index(unsigned index) { return index==TM_LINE_FULL_HOP?TM_TARGETS_FH_COLOR:TM_TARGETS_SH_COLOR; }
+typedef char TMExtension_LineColors[(TM_TARGETS_COLOR_COUNT==15 && TM_LINE_DOUBLE_JUMP_DEFAULT<TM_TARGETS_COLOR_COUNT &&
+    TM_LINE_DASH_DEFAULT<TM_TARGETS_COLOR_COUNT && TM_LINE_WAVEDASH_DEFAULT<TM_TARGETS_COLOR_COUNT) ? 1 : -1];
 /* Byte 8: A-Smash Release palette in bits 0..2, Randall Overlay in bit 3,
  * Act OoAttack palette in bits 4..6 (version 14). Don't Reset Timers takes bit
  * 7 without a version bump: every record zeroed byte 8 and no writer set it. */
@@ -1028,6 +1045,13 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
         return owns_colors(r) && index<TM_EVENT_COLOR_SLOTS?event_color(r,index):TM_EVENT_COLOR_DEFAULT;
     if(global_bit(field,index))
         return supported(r)?!!(globals((uint8_t *)r)[0]&global_bit(field,index)):0;
+    if(hop_line(field,index)) return TMExtension_Read(r,TM_SETTING_TARGETS,hop_line_index(index));
+    if(global_line(field,index)) {
+        unsigned initial=TM_LineDefault(index);
+        unsigned stored=supported(r)?(*line_byte((uint8_t *)r,index)>>line_shift(index))&15:0;
+        return stored<TM_TARGETS_COLOR_COUNT?(stored+initial)%TM_TARGETS_COLOR_COUNT:initial;
+    }
+    if(field==TM_SETTING_LINE_COLOR) return 0;
     if(field==TM_SETTING_OSD_COLOR_EXTRA) {
         unsigned value=(full(r)||v15||v16||v17||v18||v19||v20||v21||v22||v23||v24||v25) && index<TM_OSD_CATEGORIES?color_extra(r,index):0;
         return value<COLOR_EXTRA_COUNT?value:0;
@@ -1178,6 +1202,8 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
     return value<p->count?value:p->initial;
 }
 int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
+    if(hop_line(field,index)) return TMExtension_Write(r,TM_SETTING_TARGETS,hop_line_index(index),value);
+    int line=global_line(field,index);
     int color=field==TM_SETTING_OSD_COLOR && index==TM_GLOBAL_ASMASH_RELEASE_ID;
     int attack=field==TM_SETTING_OSD_COLOR && index==TM_GLOBAL_ACT_OO_ATTACK_ID;
     int randall=field==TM_SETTING_FLAG && index==TM_FLAG_RANDALL;
@@ -1193,12 +1219,13 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int costume=field==TM_SETTING_COSTUME && index<2;
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !extra && !grid && !costume && !name && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat?2:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !line && !extra && !grid && !costume && !name && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat?2:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
     uint8_t globals_before=threat?globals(r)[0]:0;
+    uint8_t line_before=line?*line_byte(r,index):0;
     if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r)) TMExtension_Prepare(r);
     else if(!supported(r)) TMExtension_Init(r);
     if(color) r[8]=(r[8]&~7u)|value;
@@ -1211,6 +1238,11 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     else if(randall_timer) r[RANDALL_TIMER_BYTE]=(r[RANDALL_TIMER_BYTE]&~RANDALL_TIMER_BIT)|(value?RANDALL_TIMER_BIT:0);
     else if(translucent) r[TRAILS_TRANSLUCENT_BYTE]=(r[TRAILS_TRANSLUCENT_BYTE]&~TRAILS_TRANSLUCENT_BIT)|(value?TRAILS_TRANSLUCENT_BIT:0);
     else if(threat) globals(r)[0]=(globals(r)[0]&~threat)|(value?threat:0);
+    else if(line) {
+        unsigned shift=line_shift(index), stored=(value+TM_TARGETS_COLOR_COUNT-TM_LineDefault(index))%TM_TARGETS_COLOR_COUNT;
+        uint8_t *byte=line_byte(r,index);
+        *byte=(*byte&~(15u<<shift))|(stored<<shift);
+    }
     else if(extra) set_color_extra(r,index,value);
     else if(grid) set_grid_cell(r,index,value);
     else if(costume) r[COSTUME_OFFSET+index]=(r[COSTUME_OFFSET+index]&~COSTUME_MASK)|value;
@@ -1218,6 +1250,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     else set_preference(r,field,index,value);
     if(name && event_colors(r)[index/2]!=name_before) return 1;
     if(threat && globals(r)[0]!=globals_before) return 1;
+    if(line && *line_byte(r,index)!=line_before) return 1;
     for(unsigned i=0;i<TM_EXTENSION_SIZE;++i) if(before[i]!=r[i]) return 1;
     return 0;
 }

@@ -1,9 +1,12 @@
 #ifndef THREAT_LINES_H
 #define THREAT_LINES_H
 /* Threat Range Lines (T11), a global overlay: colored lines on the floors
- * around each fighter, as far as its burst movement reaches on each. Orange is
- * its dash, cyan a short hop out of a dash, magenta a full hop out of a dash and
- * green a platform drop, each over a black outline so it shows on any stage. Each hop's line runs from its shortest landing (a fast
+ * around each fighter, as far as its burst movement reaches on each. Cyan is
+ * its dash, orange a short hop out of a dash, teal a full hop out of a dash and
+ * green a platform drop, each over a black outline so it shows on any stage.
+ * All but the drop's are the Global Overlays page's line colors (TMLine), which
+ * Training Mode passes to ThreatLines_Emit; the Gecko codes draw the defaults
+ * (ThreatColors). Each hop's line runs from its shortest landing (a fast
  * fall on the first frame it can, holding back) to its farthest (no fast fall,
  * holding forward), with a short tick down where it starts and a taller one up
  * where it ends; a line that reaches back to the fighter has no start tick. Each
@@ -13,12 +16,12 @@
  *
  * In a run (ThreatLines_PlanRun) they follow the fighter instead, ahead of it
  * only, and show what it can do from the run at its speed now: a short hop
- * (cyan), a short or full hop and a double jump (magenta), and a wavedash
- * (teal, on its own floor). Each runs from landing as far back as it can
+ * (orange), a short or full hop and a double jump (red), and a wavedash
+ * (magenta, on its own floor). Each runs from landing as far back as it can
  * (holding back) to as far forward (holding forward), which can be behind the
  * fighter, with the start tick at the back end. In a dash the hops and the
  * wavedash follow it the same way, at the dash's speed, with the full hop
- * (magenta) in the double jump's place, so a jump late in the dash still
+ * (teal) in the double jump's place, so a jump late in the dash still
  * lands inside them; the dash's own line stays where it started.
  *
  * Floors (ThreatLines_Plan): every enabled floor line of the stage. The one the
@@ -98,15 +101,15 @@ static const ThreatChar ThreatChars[FTKIND_ROY + 1] = {
     {18.900003f, 6.5800004f, 1.335f, 3.6171963f, 2.4755774f, 35.0f, 5.4616528f, 50.0f}, // Ganondorf
     {22.330002f, 5.56f, 1.2f, 3.4718525f, 3.594687f, 45.0f, 4.3501315f, 50.0f}, // Roy
 };
-/* The OSD palette's Orange, Cyan, Magenta, Green, Magenta again (a run's
- * double jump takes the full hop's place) and Teal (OSD_PaletteColor),
- * premultiplied at THREAT_LINE_ALPHA as GFX_AddVtx expects, and the outline's
- * black under them. */
+/* The lines' default colors, the OSD palette's (OSD_PaletteColor) Cyan,
+ * Orange, Teal, Green, Red and Magenta, premultiplied at THREAT_LINE_ALPHA as
+ * GFX_AddVtx expects, and the outline's black under them. Training Mode draws
+ * each line but the drop in its line color instead (TMLine). */
 #define THREAT_LINE_ALPHA 230
 #define THREAT_COLOR(rgb) {(u8)(((rgb) >> 16 & 255) * THREAT_LINE_ALPHA / 255),     (u8)(((rgb) >> 8 & 255) * THREAT_LINE_ALPHA / 255), (u8)(((rgb) & 255) * THREAT_LINE_ALPHA / 255), THREAT_LINE_ALPHA}
 static const GXColor ThreatColors[THREAT_LINE_COUNT] = {
-    THREAT_COLOR(0xFF9628), THREAT_COLOR(0x00FFFF), THREAT_COLOR(0xFF50FF), THREAT_COLOR(0x8DFF6E),
-    THREAT_COLOR(0xFF50FF), THREAT_COLOR(0x00B4A0),
+    THREAT_COLOR(0x00FFFF), THREAT_COLOR(0xFF9628), THREAT_COLOR(0x00B4A0), THREAT_COLOR(0x8DFF6E),
+    THREAT_COLOR(0xFF4646), THREAT_COLOR(0xFF50FF),
 };
 static const GXColor ThreatOutline = THREAT_COLOR(0x000000);
 
@@ -722,16 +725,16 @@ static inline int ThreatLines_Piece(void (*vertex)(float x, float y, GXColor col
     vertex(x1, y1, color);
     return 2;
 }
-/* Line m from s to e on floor f, cut to the floor's ends and around the floors
- * that catch it first, left to right; side is the way it goes out (1 right),
+/* Line m from s to e on floor f, in colors[m], cut to the floor's ends and
+ * around the floors that catch it first, left to right; side is the way it goes out (1 right),
  * so its far end is e going right and s going left. Without ticks, each piece's
  * ends; with them, a far end that's left whole rises THREAT_TICK, and with
  * start, a near end left whole drops THREAT_START_TICK. With outline, each
  * piece's outline (ThreatLines_Piece). */
 static inline int ThreatLines_Stretch(const ThreatPlan *p, const ThreatFloor *f, int m, float s, float e, int side,
                                       bool start, bool ticks, void (*vertex)(float x, float y, GXColor color),
-                                      bool outline) {
-    GXColor color = ThreatColors[m];
+                                      const GXColor *colors, bool outline) {
+    GXColor color = colors[m];
     float far = side > 0 ? e : s, near = side > 0 ? s : e;
     int count = 0;
     if (s < f->x0) s = f->x0;
@@ -770,8 +773,8 @@ static inline int ThreatLines_Stretch(const ThreatPlan *p, const ThreatFloor *f,
     }
     return count;
 }
-/* A planned fighter's lines as GX_LINES vertices to vertex(x, y, color), and
- * how many; with no vertex, only how many, for GXBegin (0: nothing to draw).
+/* A planned fighter's lines as GX_LINES vertices to vertex(x, y, color), line
+ * m in colors[m] (ThreatColors, or the line colors), and how many; with no vertex, only how many, for GXBegin (0: nothing to draw).
  * With outline, their outline instead: the same pieces, black and a little
  * longer, to draw THREAT_OUTLINE_WIDTH wide before the lines, with as many
  * vertices.
@@ -782,7 +785,7 @@ static inline int ThreatLines_Stretch(const ThreatPlan *p, const ThreatFloor *f,
  * starts at dash_x, and a dash's front half (dir) at eaten, with no start tick
  * past the line's start. */
 static inline int ThreatLines_Emit(const ThreatAnchor *a, const ThreatPlan *p, void (*vertex)(float x, float y, GXColor color),
-                                   bool outline) {
+                                   const GXColor *colors, bool outline) {
     int count = 0;
     for (int ticks = 0; ticks < 2; ++ticks)
         for (int dash = 0; dash < 2; ++dash)
@@ -811,7 +814,7 @@ static inline int ThreatLines_Emit(const ThreatAnchor *a, const ThreatPlan *p, v
                         }
                         if (near >= f->hi[m]) continue;
                         float s = side > 0 ? x + near : x - f->hi[m], e = side > 0 ? x + f->hi[m] : x - near;
-                        count += ThreatLines_Stretch(p, f, m, s, e, side, start, ticks, vertex, outline);
+                        count += ThreatLines_Stretch(p, f, m, s, e, side, start, ticks, vertex, colors, outline);
                     }
                 }
             }

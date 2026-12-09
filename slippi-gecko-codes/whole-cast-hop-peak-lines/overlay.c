@@ -2,8 +2,9 @@
  * Hop Peak Lines (its Jump Lines submenu), in its default colors. On the six
  * legal stages, for each fighter that's yours (online, the local player's;
  * offline, every human's), it draws two dashed lines over the main floor and
- * each platform: orange at the top of the character at a short hop's peak,
- * teal at a full hop's. For Fox and Falco they're where the highest laser each
+ * each platform: orange at the top of the character at a short hop's peak, in
+ * short dashes close together, and teal at a full hop's, in long dashes far
+ * apart. For Fox and Falco they're where the highest laser each
  * hop can shoot flies, as in the events. Like the events, each is darker over the main
  * floor and lighter over the top platform (src/laser_lines.h's ShadedColor).
  * The main floor's and top platform's lines run from blast zone to blast zone,
@@ -155,13 +156,16 @@ static void draw(GOBJ *gobj, int pass) {
     if (at == countof(hop_stages)) return; /* Not a legal stage: the platform lines aren't known. */
     Floor list[FLOORS];
     int n = floors(&hop_stages[at], list), vertices = 0;
-    for (int f = 0; f < n; ++f) vertices += count * 2 * PeakDashes(list[f].left, list[f].right, 0, 0, 0);
+    const PeakPattern *patterns[2] = {&PeakShortHop, &PeakFullHop};
+    for (int f = 0; f < n; ++f)
+        for (int hop = 0; hop < 2; ++hop) vertices += count * PeakDashes(list[f].left, list[f].right, 0, patterns[hop], 0, 0);
     begin(vertices);
     for (int f = 0; f < n; ++f) {
         unsigned colors[2] = {shaded(0, list[f].shade), shaded(1, list[f].shade)};
         for (int k = 0; k < count; ++k)
             for (int hop = 0; hop < 2; ++hop)
-                PeakDashes(list[f].left, list[f].right, list[f].y + hop_heights[kinds[k]][hop], colors[hop], vertex);
+                PeakDashes(list[f].left, list[f].right, list[f].y + hop_heights[kinds[k]][hop], patterns[hop], colors[hop],
+                           vertex);
     }
 }
 

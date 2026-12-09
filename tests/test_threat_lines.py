@@ -40,8 +40,15 @@ GROUND_INDEX, ATTR, GROUND_SPEED, OUTLINE_WIDTH = 29, 30, 31, 32
 DASH, SH, FH, DROP, DJ, WD = range(6)
 LINES = 6
 SH_FAR, SH_NEAR, FH_FAR, FH_NEAR, DROP_FAR = range(5)
-# The OSD palette (OSD_PaletteColor): Orange, Cyan, Magenta, Green, Magenta, Teal.
-PALETTE = [0xFF9628, 0x00FFFF, 0xFF50FF, 0x8DFF6E, 0xFF50FF, 0x00B4A0]
+# The OSD palette (OSD_PaletteColor): Cyan, Orange, Teal, Green, Red, Magenta, the line colors'
+# defaults (ThreatColors).
+PALETTE = [0x00FFFF, 0xFF9628, 0x00B4A0, 0x8DFF6E, 0xFF4646, 0xFF50FF]
+# The line colors (TMLine), by the TestSet line color they're set with, and each line's.
+LINE_DOUBLE_JUMP, LINE_FULL_HOP, LINE_SHORT_HOP, LINE_DASH, LINE_WAVEDASH = range(5)
+LINE_OF = {DASH: LINE_DASH, SH: LINE_SHORT_HOP, FH: LINE_FULL_HOP, DJ: LINE_DOUBLE_JUMP, WD: LINE_WAVEDASH}
+# The OSD palette's White..Lavender, the line colors' values (osd_style.c).
+LINE_COLORS = [0xFFFFFF, 0xFF4646, 0x8DFF6E, 0x4691FF, 0xFFF000, 0x00FFFF, 0xFF50FF, 0xFF9628, 0xFF8CC8,
+               0xA064FF, 0x00B4A0, 0xC8FF32, 0xA0A0A0, 0x78C8FF, 0xC8A0FF]
 OUTLINE = (0, 0, 0, 230)  # ThreatOutline: black at THREAT_LINE_ALPHA.
 REACH = 0.25  # THREAT_OUTLINE_REACH: how far the outline goes past each piece's ends.
 MARIO, FOX, FALCON, PEACH, POPO, NANA, GANONDORF, GAW = 0, 1, 2, 9, 10, 11, 25, 24
@@ -112,9 +119,12 @@ def header_table():
     return [(name, [float(v) for v in values]) for *values, name in rows]
 
 
-def color(line):
-    rgb = PALETTE[line]
+def premultiplied(rgb):
     return tuple(c * 230 // 255 for c in (rgb >> 16, rgb >> 8 & 255, rgb & 255)) + (230,)
+
+
+def color(line):
+    return premultiplied(PALETTE[line])
 
 
 ISO_DATA = None
@@ -612,6 +622,26 @@ class ThreatLineTests(unittest.TestCase):
         # The dash starts at the fighter: no start tick, only the far ones.
         self.assertEqual(len(segments(draw, DASH, ticks=True)), 2)
         self.assertEqual(segments(draw, DROP), [])  # No platform under it to drop through.
+
+    def test_each_line_but_the_drop_is_drawn_in_its_line_color(self):
+        m = self.m
+        m.lines(FLAT)
+        m.fighter(0, FOX, -10, 0)
+        # The defaults: cyan dash, orange short hop, teal full hop.
+        self.assertEqual(set(v[3] for v in m.draws()[0][4]), {color(DASH), color(SH), color(FH)})
+        picks = {LINE_DASH: 14, LINE_SHORT_HOP: 0, LINE_FULL_HOP: 3, LINE_DOUBLE_JUMP: 8, LINE_WAVEDASH: 11}
+        for line, value in picks.items():
+            m.fn("TestSet", 5, line << 8 | value)
+        self.assertEqual(set(v[3] for v in m.draws()[0][4]),
+                         {premultiplied(LINE_COLORS[picks[LINE_OF[line]]]) for line in (DASH, SH, FH)})
+        # In a run, the double jump's and the wavedash's.
+        m.fighter(0, FOX, 20, 0, state=RUN, facing=1, speed=2.0)
+        self.assertEqual(set(v[3] for v in m.draws()[0][4]),
+                         {premultiplied(LINE_COLORS[picks[LINE_OF[line]]]) for line in (SH, DJ, WD)})
+        # The platform drop keeps its green.
+        m.lines(STAGE)
+        m.fighter(0, FOX, -40, 27.2)
+        self.assertIn(color(DROP), set(v[3] for v in m.draws()[0][4]))
 
     def test_the_longest_line_on_a_floor_is_drawn_first(self):
         m = self.m

@@ -9,7 +9,7 @@ import sys
 import unittest
 import test_settings as fixtures
 from test_lowlaser import LEGAL, load_probe
-from peak_dashes import dashed, dashes, vertices as dash_vertices
+from peak_dashes import DOTS, FULL_HOP, HOPS, SHORT_HOP, dashed, dashes, vertices as dash_vertices
 from unicorn import UC_HOOK_MEM_WRITE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,8 +42,9 @@ def line_color(value, shade):
     return tuple(v * 230 // 255 for v in rgb) + (230,)
 
 
-# Double Jump Height: the red line, premultiplied, from blast zone to blast zone.
-DJ_RED = (230, 30, 30, 230)
+# Double Jump Height: the dotted red line, premultiplied, from blast zone to blast zone: the
+# Global Overlays page's Double Jump Lines color, red (line color 1) unless picked otherwise.
+DJ_RED = line_color(1, BASE)
 # Action states, as MexTK numbers them (Melee's own), and Fox's and Falco's
 # specials after the common 341 (the decomp's ftFox_MotionState).
 ASID_DEADDOWN, ASID_REBIRTHWAIT, ASID_JUMPF, ASID_JUMPB, ASID_FALL = 0, 13, 25, 26, 29
@@ -673,8 +674,8 @@ BLAST = (-224, 224)  # The probe's blast zones.
 
 def peak_vertices(floors):
     """How many vertices the Hop Peak Lines' dashes over floors (left, right, ...) take: two
-    lines a floor."""
-    return 2 * dash_vertices(floors)
+    lines a floor, the short hop's and the full hop's."""
+    return dash_vertices(floors, (SHORT_HOP,)) + dash_vertices(floors, (FULL_HOP,))
 
 
 def peak_floors(lines):
@@ -845,7 +846,8 @@ class TargetPeakLineTests(unittest.TestCase):
         m.m.call('TestTargetsBlast', -230500, 198250)
         got = self.lines(m.draw()[1])
         lines = [(-230.5, 198.25)] * 2 + [(-230.5, 0)] * 2 + [(-230.5, 198.25)] * 2 + [(0, 198.25)] * 2
-        self.assertEqual([(round(l, 3), round(r, 3)) for l, r, _, _ in got], [d for l, r in lines for d in dashes(l, r)])
+        self.assertEqual([(round(l, 3), round(r, 3)) for l, r, _, _ in got],
+                         [d for i, (l, r) in enumerate(lines) for d in dashes(l, r, HOPS[i % 2])])
 
     def test_the_row_saves_and_the_lines_show_at_once(self):
         m = self.start(lines=0)
@@ -979,7 +981,7 @@ class TargetPeakLineTests(unittest.TestCase):
         m.place(30, 40)
         batches, _ = m.draw()
         self.assertEqual(batches[:3], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), (GX_LINES, 8, 12, 1),
-                                       (GX_LINES, 2, 12, 1)])
+                                       (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 1)])
         self.assertGreater(len(batches), 3)  # Then the target.
 
 
@@ -1009,15 +1011,18 @@ class TargetDoubleJumpTests(unittest.TestCase):
         """Where a laser shot at the peak of a double jump from `feet` flies."""
         return feet + self.rise(kind) + self.fighters[kind].constants()['air']
 
-    def assertLine(self, m, y, blast=BLAST):
-        """One red line at y, from blast zone to blast zone."""
+    def assertLine(self, m, y, blast=BLAST, color=DJ_RED):
+        """One dotted red line at y, from blast zone to blast zone (src/peak_dashes.h's PeakDots)."""
         batches, vertices = m.draw()
-        self.assertEqual(batches, [(GX_LINES, 2, 12, 1)])  # Over everything.
-        self.assertEqual([v[3] for v in vertices], [DJ_RED, DJ_RED])
-        for v, end in zip(vertices, blast):
-            self.assertAlmostEqual(v[0], end, delta=.002)
-            self.assertAlmostEqual(v[1], y, delta=.002)
-            self.assertEqual(v[2], 0)
+        dots = dashes(*blast, DOTS)
+        self.assertEqual(batches, [(GX_LINES, 2 * len(dots), 12, 1)])  # Over everything.
+        self.assertEqual({v[3] for v in vertices}, {color})
+        for (a, b), (s, e) in zip(zip(vertices[::2], vertices[1::2]), dots):
+            self.assertAlmostEqual(a[0], s, delta=.002)
+            self.assertAlmostEqual(b[0], e, delta=.002)
+            for v in (a, b):
+                self.assertAlmostEqual(v[1], y, delta=.002)
+                self.assertEqual(v[2], 0)
 
     def assertNoLine(self, m):
         self.assertEqual((m.info(57), m.draw()), (0, ([], [])))
@@ -1043,6 +1048,21 @@ class TargetDoubleJumpTests(unittest.TestCase):
                     m.air(facing=facing)
                     self.assertLine(m, self.laser(kind, 20))
                     self.assertLine(m, 20 + by_hand)
+
+    def test_it_is_densely_dotted_in_the_double_jump_lines_color(self):
+        # Dots half a unit long from every multiple of 1.5: -224 is in the gap after the dot from
+        # -225, so the first starts at -223.5, and the last, from 223.5, ends at 224.
+        m = self.start()
+        _, vertices = m.draw()
+        self.assertEqual(len(vertices), 2 * 299)
+        self.assertEqual([round(v[0], 3) for v in vertices[:4] + vertices[-2:]],
+                         [-223.5, -223, -222, -221.5, 223.5, 224])
+        # The Global Overlays page's Double Jump Lines color, here Lavender (14).
+        m.m.call('TestTargetsLineColor', 0, 14)
+        self.assertLine(m, self.laser(FOX, 20), color=line_color(14, BASE))
+        # Blast zones far out: the dots go no farther than 1200 from the middle.
+        m.m.call('TestTargetsBlast', -5000000, 3000000)
+        self.assertLine(m, self.laser(FOX, 20), (-1200, 1200), line_color(14, BASE))
 
     def test_it_follows_the_fighter_every_frame_and_reaches_the_blast_zones(self):
         m = self.start()
@@ -1171,7 +1191,7 @@ class TargetDoubleJumpTests(unittest.TestCase):
         m.place(30, 40)
         batches, _ = m.draw()
         self.assertEqual(batches[:2], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1),
-                                       (GX_LINES, 2, 12, 1)])  # Lines, then this line,
+                                       (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 1)])  # Lines, then this line,
         self.assertGreater(len(batches), 2)  # then the target.
 
 

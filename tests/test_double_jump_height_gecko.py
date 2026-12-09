@@ -23,6 +23,9 @@ from unicorn import (Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CO
                      UC_HOOK_MEM_WRITE)
 from unicorn import ppc_const as reg
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from peak_dashes import DOTS, dashes  # noqa: E402
+
 _spec = importlib.util.spec_from_file_location('double_jump_height', ROOT / 'scripts/double_jump_height.py')
 numbers = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(numbers)
@@ -36,7 +39,8 @@ TRACKING_SIZE = 6 * 12
 # data buffer through r13, its first byte the local player's port.
 SCENE, ODB_POINTER, ODB = 0x80479D30, R13 - 0x49E4, 0x80E90000
 GX_LINES, WIDTH = 0xA8, 12
-RED = 0xE61E1EE6  # DoubleJumpRed, premultiplied.
+RED = 0xE63F3FE6  # The OSD palette's red, FF4646, premultiplied at alpha 230: TM_LINE_DOUBLE_JUMP_DEFAULT.
+REACH = 1200.0  # JUMP_LINES_DOTS_REACH: the dots go no farther out from the middle.
 NATIVES = {
     0x803901F0: 'GObj_Create', 0x80390B68: 'GObj_AddUserData', 0x8038FD54: 'GObj_AddProc',
     0x8039069C: 'GObj_AddGXLink', 0x8037F1E4: 'HSD_MemAlloc', 0x80034110: 'Player_GetEntity',
@@ -263,7 +267,8 @@ class Machine:
         self.run(self.track_proc, GOBJ)
 
     def draw(self, pass_number=2):
-        """The draw callback. Returns its lines, each (left x, right x, y, color), or None."""
+        """The draw callback. Returns its lines, each (left x, right x, y, color), or None.
+        Each line must be the dots (PeakDots) of the blast zones, no farther out than REACH."""
         self.run(self.draw_link, GOBJ, pass_number)
         begins, widths = self.named('GXBegin'), self.named('HSD_StateSetLineWidth')
         if not begins:
@@ -277,10 +282,18 @@ class Machine:
         vertices = [(*struct.unpack(">3f", struct.pack(">3I", *words[i:i + 3])), words[i + 3])
                     for i in range(0, len(words), 4)]
         assert len(vertices) == begins[0][2], 'every vertex in the batch'
+        left, right = max(f32(self.blast[0]), -REACH), min(f32(self.blast[1]), REACH)
+        dots = dashes(left, right, DOTS)
+        assert dots and len(vertices) % (2 * len(dots)) == 0, 'whole lines of dots'
         lines = []
-        for a, b in zip(vertices[::2], vertices[1::2]):
-            assert (a[1], a[3]) == (b[1], b[3]) and a[2] == b[2] == 0.0, (a, b)  # Level, one color, z 0.
-            lines.append((a[0], b[0], a[1], a[3]))
+        for at in range(0, len(vertices), 2 * len(dots)):
+            pieces = []
+            for a, b in zip(vertices[at:at + 2 * len(dots):2], vertices[at + 1:at + 2 * len(dots):2]):
+                assert (a[1], a[3]) == (b[1], b[3]) and a[2] == b[2] == 0.0, (a, b)  # Level, one color, z 0.
+                pieces.append((a[0], b[0], a[1], a[3]))
+            assert [p[:2] for p in pieces] == dots, 'the dots of the line'
+            assert len({p[2:] for p in pieces}) == 1, 'one height and color'
+            lines.append((left, right, *pieces[0][2:]))
         return lines
 
     def frame(self):
@@ -457,8 +470,19 @@ class LineTests(unittest.TestCase):
 
     def test_the_rules_and_drawing_are_the_events(self):
         source = (ROOT / 'src/jump_lines.h').read_text()
-        self.assertIn('static const GXColor DoubleJumpRed = {230, 30, 30, 230};', source)
-        self.assertEqual(RED, int.from_bytes(bytes([230, 30, 30, 230]), 'big'))
+        # Red unless picked otherwise, base shade (ShadedColor): LineColors' red at alpha 230.
+        self.assertIn('if (color < 0 || color >= TM_TARGETS_COLOR_COUNT) color = TM_LINE_DOUBLE_JUMP_DEFAULT;', source)
+        self.assertIn('#define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)',
+                      (ROOT / 'src/settings.h').read_text())
+        self.assertIn('{255, 255, 255}, {255, 70, 70},', (ROOT / 'src/laser_lines.h').read_text())
+        self.assertIn('GXColor c = ShadedColor(color, SHADE_BASE);', source)
+        self.assertEqual(RED, int.from_bytes(bytes([255 * 230 // 255, 70 * 230 // 255, 70 * 230 // 255, 230]), 'big'))
+        # The dots, as far out.
+        self.assertIn('PeakDashes(left, right, y, &PeakDots, ', source)
+        self.assertIn('#define JUMP_LINES_DOTS_REACH 1200.f', source)
+        dots = (ROOT / 'src/peak_dashes.h').read_text()
+        self.assertIn('#define PEAK_DOT .5f', dots)
+        self.assertIn('#define PEAK_DOT_EVERY 1.5f', dots)
         self.assertIn('#define JUMP_LINES_MULTI 5', source)
         self.assertIn('#define MULTI_JUMP_FIRST 341', source)
         self.assertIn('.size = PEAK_LINE_WIDTH, .no_depth = true', source)
@@ -614,6 +638,18 @@ class LineTests(unittest.TestCase):
                 m.fighter(0, MARTH, y=0.0, used=2, state=FALL)
                 self.assertIsNone(m.frame())  # Nothing held from before.
 
+    def test_the_line_is_densely_dotted_by_hand(self):
+        # Dots half a unit long from every multiple of 1.5, cut to the blast zones: -224 is in the
+        # gap after the dot from -225, so the first starts at -223.5, and the last, from 223.5,
+        # ends at 224. 299 dots, two vertices each.
+        m = self.m
+        m.fighter(0, MARTH, y=0.0)
+        m.frame()
+        words = [value for _, value in m.fifo]
+        xs = [struct.unpack('>f', struct.pack('>I', words[i]))[0] for i in range(0, len(words), 4)]
+        self.assertEqual(m.named('GXBegin')[0][2], 2 * 299)
+        self.assertEqual((xs[:4], xs[-2:]), ([-223.5, -223.0, -222.0, -221.5], [223.5, 224.0]))
+
     def test_drawing_skips_other_passes_and_reaches_the_live_blast_zones(self):
         m = self.m
         m.fighter(0, MARTH, y=0.0)
@@ -623,6 +659,10 @@ class LineTests(unittest.TestCase):
         m.blast = (-175.7, 173.6)
         self.assertEqual(m.frame(), [(f32(-175.7), f32(173.6), self.line(MARTH, 0.0), RED)])
         self.assertEqual((len(m.named('Stage_GetBlastzoneLeft')), len(m.named('Stage_GetBlastzoneRight'))), (1, 1))
+        # Far-off blast zones: the dots stop REACH out, so the batch stays small.
+        m.blast = (-5000.0, 3000.0)
+        self.assertEqual(m.frame(), [(-REACH, REACH, self.line(MARTH, 0.0), RED)])
+        self.assertEqual(m.named('GXBegin')[0][2], 2 * len(dashes(-REACH, REACH, DOTS)))
         # Nothing to draw: no GX setup at all.
         m.set(0, air=0)
         self.assertIsNone(m.frame())

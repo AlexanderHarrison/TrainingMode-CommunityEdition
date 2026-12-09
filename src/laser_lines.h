@@ -80,22 +80,24 @@ static inline void PeakVertex(float x, float y, unsigned rgba) {
     GFX_AddVtx(x, y, 0, (GXColor){rgba >> 24, rgba >> 16, rgba >> 8, rgba});
 }
 /* `lines` lines over each floor in one GX_LINES batch, line i at heights[i]
- * above it in line color colors[i], shaded for the floor, and dashed
- * (PeakDashes) with dashed. 2 pixels wide, with no depth test so the stage
- * never hides them. */
-static inline void DrawFloorLines(int lines, const float *heights, const int *colors, bool dashed) {
+ * above it in line color colors[i], shaded for the floor, and dashed in
+ * patterns[i] (PeakDashes) if there are patterns. 2 pixels wide, with no depth
+ * test so the stage never hides them. */
+static inline void DrawFloorLines(int lines, const float *heights, const int *colors,
+                                  const PeakPattern *const *patterns) {
     PeakFloor floors[PEAK_FLOORS];
     int count = PeakFloors(floors), vertices = 0;
     if (!count) return;
     for (int f = 0; f < count; ++f)
-        vertices += lines * (dashed ? PeakDashes(floors[f].left, floors[f].right, 0, 0, 0) : 2);
+        for (int i = 0; i < lines; ++i)
+            vertices += patterns ? PeakDashes(floors[f].left, floors[f].right, 0, patterns[i], 0, 0) : 2;
     event_vars->GFX_Start(vertices, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
     for (int f = 0; f < count; ++f)
         for (int i = 0; i < lines; ++i) {
             float y = floors[f].y + heights[i];
             GXColor color = ShadedColor(colors[i], floors[f].shade);
-            if (dashed) {
-                PeakDashes(floors[f].left, floors[f].right, y,
+            if (patterns) {
+                PeakDashes(floors[f].left, floors[f].right, y, patterns[i],
                            (unsigned)color.r << 24 | color.g << 16 | color.b << 8 | color.a, PeakVertex);
             } else {
                 GFX_AddVtx(floors[f].left, y, 0, color);
@@ -107,7 +109,7 @@ static inline void DrawFloorLines(int lines, const float *heights, const int *co
  * `value`. */
 static inline void DrawLowestLaserLines(FighterData *ft, int value) {
     float height = LowestLaser(BlasterOf(ft));
-    DrawFloorLines(1, &height, &value, false);
+    DrawFloorLines(1, &height, &value, 0);
 }
 
 #endif

@@ -12,18 +12,20 @@ They only read the game and draw, so they can't cause a desync. Your opponent do
 
 ## What they draw
 
-- **Orange:** the dash, on the floor the character stands on, as far as the initial dash goes before it would become a run.
-- **Cyan:** a short hop out of a dash, on every floor it can land on.
-- **Magenta:** a full hop out of a dash, on every floor it can land on.
+- **Cyan:** the dash, on the floor the character stands on, as far as the initial dash goes before it would become a run.
+- **Orange:** a short hop out of a dash, on every floor it can land on.
+- **Teal:** a full hop out of a dash, on every floor it can land on.
 - **Green:** a drop through the platform the character stands on, drifting forward, on the floors below it.
 
-In a dash the orange line stays where the dash started, its front half used up as the character passes over it, and drawn over the other lines. The others switch to what the character can do out of the dash at its speed, in front of it only, so a jump late in the dash still lands inside them: cyan a short hop, magenta a full hop and teal a wavedash, as in a run below.
+In a dash the cyan line stays where the dash started, its front half used up as the character passes over it, and drawn over the other lines. The others switch to what the character can do out of the dash at its speed, in front of it only, so a jump late in the dash still lands inside them: orange a short hop, teal a full hop and magenta a wavedash, as in a run below.
 
 In a run they switch to what the character can do out of the run at its speed, in front of it only:
 
-- **Cyan:** a short hop, on every floor it can land on.
-- **Magenta:** a short or full hop and a double jump on whichever frame goes farthest, on every floor it can land on. Not for Kirby, Jigglypuff, Ness, Peach, Yoshi or Mewtwo, whose double jumps aren't the usual one.
-- **Teal:** a wavedash at the shallowest angle, on the floor it's running on.
+- **Orange:** a short hop, on every floor it can land on.
+- **Red:** a short or full hop and a double jump on whichever frame goes farthest, on every floor it can land on. Not for Kirby, Jigglypuff, Ness, Peach, Yoshi or Mewtwo, whose double jumps aren't the usual one.
+- **Magenta:** a wavedash at the shallowest angle, on the floor it's running on.
+
+These are Training Mode's default line colors, which its Global Settings let you change. The codes can't read those, so they always use the defaults. They're the same colors as the [Hop Peak Lines](../hop-peak-lines/README.md) (orange short hop, teal full hop) and the [Double Jump Height](../double-jump-height/README.md) line (red), so a hop's line on the floor matches its peak line in the air.
 
 Each (in a dash too) runs from as far back as it can land (holding back) to as far forward, measured from where it would press jump, so it can start behind the character, with the short tick down at the back end.
 
@@ -31,7 +33,7 @@ Each hop's line runs from its shortest landing (fast falling on the first frame 
 
 The floors are the stage's own, read live, moving platforms included. A hop can't fall through a platform in Melee, so the floor under one shows its hop lines only past the platform's edges.
 
-On the ground the lines are where the character stands. In the air they don't move, and after it lands they wait until it can act again, so a wavedash slides across them. A dash holds its orange line where it started and eats the front half up to the character, keeping the back half since it can still dash back, while its other lines follow the character. A run's lines follow the character. A jump or wavedash out of a dash or run keeps the lines where it pressed jump. Getting hit or teching hides them until the character is on the ground again.
+On the ground the lines are where the character stands. In the air they don't move, and after it lands they wait until it can act again, so a wavedash slides across them. A dash holds its cyan line where it started and eats the front half up to the character, keeping the back half since it can still dash back, while its other lines follow the character. A run's lines follow the character. A jump or wavedash out of a dash or run keeps the lines where it pressed jump. Getting hit or teching hides them until the character is on the ground again.
 
 Ice Climbers' lines are Popo's. Nana, the bosses and other characters outside the cast get none, and so does a character that's KO'd or on the revival platform.
 

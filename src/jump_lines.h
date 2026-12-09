@@ -193,24 +193,35 @@ static inline int JumpLines_HopColor(int value, int hop) {
 }
 /* Hop Peak Lines: each hop's dashed line over each floor (DrawFloorLines, in
  * laser_lines.h), in its row's color, darker over the main floor and lighter
- * over the top platform. */
+ * over the top platform; the short hop's dashes short and close together, the
+ * full hop's long and far apart (peak_dashes.h). */
 static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, int full_color) {
     int colors[2] = {JumpLines_HopColor(short_color, 0), JumpLines_HopColor(full_color, 1)};
-    DrawFloorLines(2, lines->hops, colors, true);
+    const PeakPattern *patterns[2] = {&PeakShortHop, &PeakFullHop};
+    DrawFloorLines(2, lines->hops, colors, patterns);
 }
-// Double Jump Height's red, at alpha 230, premultiplied as the floor lines are.
-static const GXColor DoubleJumpRed = {230, 30, 30, 230};
-/* Double Jump Height: a red line from blast zone to blast zone, as the main
- * floor's Hop Peak Lines go, live while the jump can come and held once it
- * has. One GX_LINES batch, 2 pixels wide, with no depth test. */
-static inline void JumpLines_DrawDoubleJump(const JumpLines *lines, const FighterData *ft) {
+/* How far out from the middle Double Jump Height's dots go at most, whatever
+ * the blast zones: a multiple of PEAK_DOT_EVERY, past every legal stage's. */
+#define JUMP_LINES_DOTS_REACH 1200.f
+/* Double Jump Height: a densely dotted line (PeakDots) from blast zone to blast
+ * zone, as the main floor's Hop Peak Lines go, live while the jump can come
+ * and held once it has, in line color `color` (the Global Overlays page's
+ * Double Jump Lines, TM_LINE_DOUBLE_JUMP: red unless picked otherwise). One
+ * GX_LINES batch, 2 pixels wide, with no depth test. */
+static inline void JumpLines_DrawDoubleJump(const JumpLines *lines, const FighterData *ft, int color) {
     float y;
     if (JumpLines_Ready(ft)) y = JumpLines_DoubleJumpLine(lines, ft);
     else if (lines->frozen) y = lines->held;
     else return;
-    event_vars->GFX_Start(2, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
-    GFX_AddVtx(Stage_GetBlastzoneLeft(), y, 0, DoubleJumpRed);
-    GFX_AddVtx(Stage_GetBlastzoneRight(), y, 0, DoubleJumpRed);
+    if (color < 0 || color >= TM_TARGETS_COLOR_COUNT) color = TM_LINE_DOUBLE_JUMP_DEFAULT;
+    float left = Stage_GetBlastzoneLeft(), right = Stage_GetBlastzoneRight();
+    if (left < -JUMP_LINES_DOTS_REACH) left = -JUMP_LINES_DOTS_REACH;
+    if (right > JUMP_LINES_DOTS_REACH) right = JUMP_LINES_DOTS_REACH;
+    GXColor c = ShadedColor(color, SHADE_BASE);
+    int count = PeakDashes(left, right, y, &PeakDots, 0, 0);
+    if (!count) return;
+    event_vars->GFX_Start(count, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
+    PeakDashes(left, right, y, &PeakDots, (unsigned)c.r << 24 | c.g << 16 | c.b << 8 | c.a, PeakVertex);
 }
 
 #endif

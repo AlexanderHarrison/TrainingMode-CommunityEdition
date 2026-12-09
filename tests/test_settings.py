@@ -25,10 +25,11 @@ EDITOR = [
     # Overlay (25) and Stoplight (36), and Threat Lines (Opps) (41) and (You)
     # (42), then after a gap Infinite Shields (23). The right column, after the
     # column break, has the stage overlays (Blast Zones 35, Randall Overlay 31
-    # and Randall Timer Minimap 38), then after gaps Don't Reset Timers (34) and
-    # development builds' Disable Dev Debug Menu (37); the settings ELF is
-    # built with TM_DEBUG.
-    [2,4,39,7,17,11,25,36,41,42,255,23,255,255,255, 35,31,38,255,34,255,37] + [255] * 7,
+    # and Randall Timer Minimap 38), then after gaps Don't Reset Timers (34),
+    # development builds' Disable Dev Debug Menu (37), and in the bottom-right
+    # corner the line colors' legend (43..47: Double Jump, Full Hop, Short Hop,
+    # Dash and Wavedash Lines); the settings ELF is built with TM_DEBUG.
+    [2,4,39,7,17,11,25,36,41,42,255,23,255,255,255, 35,31,38,255,34,255,37,255,255,43,44,45,46,47],
     # Fixed Grid OSD Positions: page one's OSD rows, then JC Shine (32) and Reset All (33).
     [0,1,20,19,5,8,30,255,3,16,27,18,28,255,255, 9,10,24,12,255,21,22,255,26,13,14,255,32,33],
 ]
@@ -3216,7 +3217,8 @@ class OSDEditorTests(unittest.TestCase):
 
     def test_every_setting_has_exactly_one_row_and_all_osds_are_on_page_one(self):
         rows = [id for page in EDITOR[:2] for id in page if id != 255]
-        self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 41, 42]))
+        self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 41, 42,
+                                                     43, 44, 45, 46, 47]))
         self.assertTrue(set(IDS + [30, 27]) <= set(EDITOR[0]))
         # The positions page keeps every OSD row where page one has it.
         self.assertEqual(EDITOR[2][:27], EDITOR[0][:27])
@@ -3227,10 +3229,11 @@ class OSDEditorTests(unittest.TestCase):
 
     def test_overlay_page_keeps_each_section_in_one_column(self):
         character = [2, 4, 39, 7, 17, 11, 25, 36, 41, 42]
-        gameplay, stage, timers, debug = [23], [35, 31, 38], [34], [37]
+        gameplay, stage, timers, debug, legend = [23], [35, 31, 38], [34], [37], [43, 44, 45, 46, 47]
         self.assertEqual(EDITOR[1][:15], character + [255] + gameplay + [255] * 3)
-        # The column break separates sections, so the right column starts with one.
-        self.assertEqual(EDITOR[1][15:], stage + [255] + timers + [255] + debug + [255] * 7)
+        # The column break separates sections, so the right column starts with one. The line
+        # colors' legend takes the bottom-right corner.
+        self.assertEqual(EDITOR[1][15:], stage + [255] + timers + [255] + debug + [255] * 2 + legend)
         m = self.m; open_editor(m, 1)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
         for row in (10, 12, 13, 14, 18, 20): self.assertEqual(m.call("TestEditorHidden", row), 1)
@@ -3524,6 +3527,48 @@ class OSDEditorTests(unittest.TestCase):
             self.assertEqual(m.read(15, 15), 1)
         self.assertEqual(m.read(11, 6), 1)  # Run Turnaround started Off (even flag).
 
+    def test_the_line_colors_legend_fills_the_overlay_pages_bottom_right_corner(self):
+        LINE_COLOR = 60  # TM_SETTING_LINE_COLOR, by TMLine: double jump, full hop, short hop, dash, wavedash.
+        TARGETS, SH_COLOR, FH_COLOR = 53, 6, 7  # Target Practice's Hop Peak Lines colors.
+        m = self.m
+        open_editor(m, 1)
+        m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
+        self.assertEqual([m.call("TestEditorHidden", row) for row in (22, 23)], [1, 1])  # A blank row above it.
+        # Each line's name in its color: red, teal, orange, cyan and magenta by default.
+        for row, (name, color) in enumerate((("Double Jump Lines", "Red"), ("Full Hop Lines", "Teal"),
+                                             ("Short Hop Lines", "Orange"), ("Dash Lines", "Cyan"),
+                                             ("Wavedash Lines", "Magenta")), 24):
+            with self.subTest(row=row):
+                self.assertEqual(editor_row(43 + row - 24), (1, row))
+                self.assertEqual(m.call("TestEditorHidden", row), 0)
+                self.assertEqual(m.call("TestEditorBoxHidden", row), 1)  # A color, not an On/Off.
+                self.assertEqual(self.label(m, row, len(name) + 1), name + "\0")
+                self.assertEqual(self.choice(m, row), color)
+                palette = ("Off White Red Green Blue Yellow Cyan Magenta Orange Pink Purple Teal Lime Gray Sky "
+                           "Lavender").split()
+                self.assertEqual(m.call("TestEditorColor", row), m.call("OSD_PaletteColor", palette.index(color)))
+                self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [70, 90])
+        # A steps forward through the colors and B back, with no Off, wrapping around.
+        core = m.record()
+        m.call("TestEditorInput", MENU_A, 24)
+        self.assertEqual((m.call("Settings_Get", LINE_COLOR, 0), self.choice(m, 24)), (2, "Green"))
+        self.assertEqual(m.call("TestEditorColor", 24), m.call("OSD_PaletteColor", 3))
+        for _ in range(3): m.call("TestEditorInput", MENU_B, 24)
+        self.assertEqual((m.call("Settings_Get", LINE_COLOR, 0), self.choice(m, 24)), (14, "Lavender"))
+        m.call("TestEditorInput", MENU_A, 24)
+        self.assertEqual((m.call("Settings_Get", LINE_COLOR, 0), self.choice(m, 24)), (0, "White"))
+        self.assertEqual(m.record(), core)  # The extension's, not the core record's.
+        # It never toggles the hidden On/Off box, and the native exit save leaves it alone.
+        m.call("TestEditorAnimate", 24)
+        self.assertEqual(m.call("TestEditorCache", 24), 0)
+        for row, native in enumerate(PHYSICAL):
+            m.call("TestSettingsEditorWrite", native, 1 if row >= 24 else m.call("TestEditorCache", row))
+        self.assertEqual((m.call("Settings_Get", LINE_COLOR, 0), m.record()), (0, core))
+        # The hops' rows are Target Practice's colors, shared with Grabs-ercise's Jump Lines.
+        m.call("TestEditorInput", MENU_A, 26)
+        m.call("TestEditorInput", MENU_B, 25)
+        self.assertEqual((m.call("Settings_Get", TARGETS, SH_COLOR), m.call("Settings_Get", TARGETS, FH_COLOR)), (8, 9))
+
     def test_page_switch_saves_the_pending_cursor_row_and_rebinds_rows(self):
         m = self.m
         master = editor_row(6)[1]
@@ -3542,7 +3587,7 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual(self.label(m, 0, 23), "Hitbox Trails Very Fast")
         self.assertEqual(m.call("TestEditorCache", 0), 1)
         self.assertEqual(m.call("TestEditorHidden", 10), 1)  # The gap under Threat Lines (You).
-        self.assertEqual(m.call("TestEditorLabelChar", master, 0), 0)
+        self.assertEqual(self.label(m, master, 15), "Wavedash Lines\0")  # The legend takes the overrides' corner.
         # Exit saving through the native row hook now binds Global Overlays rows.
         m.call("TestSettingsEditorWrite", PHYSICAL[0], 0)
         self.assertEqual(m.read(11, 1), 0)

@@ -72,6 +72,10 @@
 #define TM_GLOBAL_THREAT_LINES_NAME "Threat Lines (Opps)"
 #define TM_GLOBAL_THREAT_LINES_YOU_ROW 42 /* and only human players'. */
 #define TM_GLOBAL_THREAT_LINES_YOU_NAME "Threat Lines (You)"
+/* Editor-only logical rows 43..47, one per TMLine: the line colors, the
+ * Global Overlays & Gameplay page's legend in its bottom-right corner. */
+#define TM_GLOBAL_LINE_COLOR_ROW 43
+#define TM_GLOBAL_LINE_COLOR_NAMES "Double Jump Lines", "Full Hop Lines", "Short Hop Lines", "Dash Lines", "Wavedash Lines"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -201,6 +205,7 @@ enum TMSettingsField {
     TM_SETTING_EVENT_COLOR, /* Index: an event on the page shown. Its name's color on the Event Select Screen (T11), saved by its color slot; see TM_EVENT_COLOR_SLOTS. */
     TM_SETTING_EVENT_COLOR_SLOT, /* Internal: the same choice by color slot (Events_ColorSlot), 4 bits each below the TYEX record (v27). Use EVENT_COLOR. */
     TM_SETTING_EVENT_NAME_COLOR, /* Runtime-only, read-only: index is an event on the page shown; the RGBA its name is drawn in, 0 for the native white (Events_NameColor). */
+    TM_SETTING_LINE_COLOR, /* Index: TMLine. A line color (T11), shared by Threat Range Lines, Hop Peak Lines and Double Jump Height; see TMLine. */
 };
 enum TMOSDLayout { TM_OSD_RECENT, TM_OSD_FIXED, TM_OSD_PANEL, TM_OSD_LAYOUT_COUNT };
 /* Event Select pages: Minigames, General Tech, Character-specific Tech and
@@ -225,6 +230,24 @@ enum TMEventListPreference { TM_EVENT_LIST_SHOWN, TM_EVENT_LIST_SELECTION, TM_EV
 #define TM_EVENT_COLOR_DEFAULT 0
 int Events_ColorSlot(unsigned page, unsigned event); /* -1 for an event with no slot. */
 uint32_t Events_NameColor(unsigned page, unsigned event);
+
+/* Line colors (T11), the Global Overlays & Gameplay page's legend: what each
+ * line in the air or on the floor means, in the same color everywhere. Lines
+ * on the floors are solid (Threat Range Lines), a hop's peak dashed (Hop Peak
+ * Lines) and a double jump's dotted (Double Jump Height). Each is a line
+ * color, one of TM_TARGETS_COLOR_COUNT: the OSD palette's White..Lavender,
+ * TM_COLOR_WHITE + the value. The full hop's and short hop's are Target
+ * Practice's saved Hop Peak Lines colors (TM_TARGETS_FH_COLOR,
+ * TM_TARGETS_SH_COLOR), which Grabs-ercise's Jump Lines share. The double
+ * jump's, the dash's and the wavedash's are the global flags word's byte 1 low
+ * nibble, byte 1 high nibble and byte 2 low nibble (no version bump), each
+ * stored as its distance from its default, so the word's zeros read as the
+ * defaults, and a stored 15 reads as the default too. The platform drop's
+ * green isn't one. */
+enum TMLine { TM_LINE_DOUBLE_JUMP, TM_LINE_FULL_HOP, TM_LINE_SHORT_HOP, TM_LINE_DASH, TM_LINE_WAVEDASH, TM_LINE_COUNT };
+#define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)
+#define TM_LINE_DASH_DEFAULT (TM_COLOR_CYAN - TM_COLOR_WHITE)
+#define TM_LINE_WAVEDASH_DEFAULT (TM_COLOR_MAGENTA - TM_COLOR_WHITE)
 
 /* Stable preference IDs, independent of either event's menu row order. */
 enum TMLedgedashPreference {
@@ -537,6 +560,11 @@ enum TMTargetsPreference { TM_TARGETS_BEST, TM_TARGETS_FREE_PRACTICE, TM_TARGETS
 #define TM_TARGETS_COLOR_COUNT (TM_COLOR_COUNT - TM_COLOR_WHITE)
 #define TM_TARGETS_SH_COLOR_DEFAULT (TM_COLOR_ORANGE - TM_COLOR_WHITE)
 #define TM_TARGETS_FH_COLOR_DEFAULT (TM_COLOR_TEAL - TM_COLOR_WHITE)
+static inline unsigned TM_LineDefault(unsigned line) {
+    return line == TM_LINE_DOUBLE_JUMP ? TM_LINE_DOUBLE_JUMP_DEFAULT : line == TM_LINE_FULL_HOP ? TM_TARGETS_FH_COLOR_DEFAULT :
+        line == TM_LINE_SHORT_HOP ? TM_TARGETS_SH_COLOR_DEFAULT : line == TM_LINE_DASH ? TM_LINE_DASH_DEFAULT :
+        TM_LINE_WAVEDASH_DEFAULT;
+}
 /* Lowest Laser Lines: 0 Off, else line color value - 1 (White 1..Lavender 15). */
 #define TM_TARGETS_LOW_LINE_COUNT (TM_TARGETS_COLOR_COUNT + 1)
 /* FH Multi Lasers as saved: Off, every combo at random, or one combo every

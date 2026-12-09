@@ -28,7 +28,7 @@ from unicorn import (Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CO
 from unicorn import ppc_const as reg
 
 import test_hop_peak_lines_gecko as fox_falco  # noqa: E402  The Fox and Falco codes' tests and fixtures.
-from peak_dashes import dashed, dashes  # noqa: E402
+from peak_dashes import HOPS, SHORT_HOP, dashed, dashes  # noqa: E402
 groups = fox_falco.groups
 
 _spec = importlib.util.spec_from_file_location('whole_cast_hop_peak_lines', ROOT / 'scripts/whole_cast_hop_peak_lines.py')
@@ -507,7 +507,7 @@ class DrawTests(unittest.TestCase):
         m.set_stage(28)
         lines = groups(m.draw())
         left, right = lines[2], lines[4]  # Lines 0 (left) and 1 (right), in the table's order.
-        self.assertEqual((left[0], right[0]), (dashes(-255, 0), dashes(0, 255)))
+        self.assertEqual((left[0], right[0]), (dashes(-255, 0, SHORT_HOP), dashes(0, 255, SHORT_HOP)))
         self.assertAlmostEqual(right[1] - left[1], 30.2425 - 30.1421, places=4)
 
     def test_fountains_lines_follow_its_side_platforms_and_go_while_one_is_sunk(self):
@@ -548,7 +548,8 @@ class DrawTests(unittest.TestCase):
         m.blast = (-160.25, 190.5)
         lines = m.draw()
         self.assertEqual({(l, r) for l, r, _, _ in lines},
-                         set(dashes(-160.25, 190.5)) | set(dashes(-160.25, 0)) | set(dashes(0, 190.5)))
+                         {d for p in HOPS for l, r in ((-160.25, 190.5), (-160.25, 0), (0, 190.5))
+                          for d in dashes(l, r, p)})
         self.assertEqual((len(m.named('Stage_GetBlastzoneLeft')), len(m.named('Stage_GetBlastzoneRight'))), (1, 1))
 
     def test_only_yours(self):

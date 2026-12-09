@@ -5,11 +5,13 @@
  * are recorded here, and the test reads the vertices from the GX FIFO writes.
  * Floats cross as their bits. */
 #include "../src/stage_overlay_game.c"
+#include "../src/osd_style.c" /* OSD_PaletteColor, for the line colors. */
 
 float cos(float x) { return 1; }
 float sin(float x) { return 0; }
 
 static unsigned test_flags; /* TM_SETTING_FLAG bits that read On. */
+static u8 test_line_colors[TM_LINE_COUNT]; /* TM_SETTING_LINE_COLOR's, the defaults unless set. */
 static unsigned test_serial;
 static float test_bottom;
 static EventVars test_event_vars;
@@ -48,6 +50,7 @@ static uint32_t test_bits(float value) {
 }
 
 uint32_t Settings_Get(unsigned field, unsigned index) {
+    if (field == TM_SETTING_LINE_COLOR) return index < TM_LINE_COUNT ? test_line_colors[index] : 0;
     return field == TM_SETTING_FLAG && index < 32 && (test_flags >> index & 1);
 }
 static unsigned TestRestoreSerial(void) { return test_serial; }
@@ -98,6 +101,7 @@ static void TestClear(void *at, unsigned size) {
 }
 int TestInit(void) {
     test_flags = 1u << TM_FLAG_THREAT_LINES;
+    for (int line = 0; line < TM_LINE_COUNT; ++line) test_line_colors[line] = TM_LineDefault(line);
     test_serial = 0;
     test_bottom = -140;
     TestClear(&test_event_vars, sizeof(test_event_vars));
@@ -140,6 +144,7 @@ void TestSet(int what, int value) {
     case 2: test_bottom = value; break;
     case 3: test_stage.line_num = value, test_stage.vert_num = value * 2; break;
     case 4: test_sub_requests = test_slot_requests = test_enabled_requests = 0; break;
+    case 5: test_line_colors[value >> 8] = value & 255; break; /* A line (TMLine) and its color. */
     }
 }
 /* Line i from (x0, y0) to (x1, y1), with vertices 2i and 2i + 1. Bit 0 of

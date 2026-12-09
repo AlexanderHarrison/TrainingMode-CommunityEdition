@@ -6,9 +6,9 @@ Target Practice's **Hop Peak Lines** and **Double Jump Height**, for any charact
 
 **Jump Lines** sits on the main page above **Counter Position**. It opens four rows:
 
-- **Hop Peak Lines** (Off / On): a short hop's and a full hop's dashed line over the main floor and each platform.
-- **Short Hop Line Color** and **Full Hop Line Color**: each hop's color, one of the 15 OSD colors (White to Lavender). Orange and Teal by default. The lines are that color over the side platforms, darker over the main floor and lighter over the top platform.
-- **Double Jump Height** (Off / On): a red line at your next jump in the air's peak, from where you are now.
+- **Hop Peak Lines** (Off / On): a short hop's and a full hop's dashed line over the main floor and each platform, a full hop's dashes longer and sparser.
+- **Short Hop Line Color** and **Full Hop Line Color**: each hop's color, one of the 15 OSD colors (White to Lavender). Orange and Teal by default. The lines are that color over the side platforms, darker over the main floor and lighter over the top platform. They're also the Global Overlays & Gameplay page's Short Hop Lines and Full Hop Lines rows, which color the Threat Range Lines' hops ([Line colors](THREAT-RANGE-LINES.md#line-colors)).
+- **Double Jump Height** (Off / On): a densely dotted line at your next jump in the air's peak, from where you are now, in the Global Overlays & Gameplay page's Double Jump Lines color (red by default).
 
 They're Target Practice's saved rows, so changing one in either event changes it in both, and they take no save bits of their own, the way Grabs-ercise's CPU Mashing is Grab Punish's ([save map](../notes/SAVE-DATA-MEMORY-MAP.md)). Grabs-ercise's **Reset Event Settings** leaves them alone. Target Practice's turns both lines off and puts the colors back, in Grabs-ercise too. None of them is greyed out: they show in timed runs and Free Practice alike, behind the paused menu too, and a change shows on the next frame drawn.
 
@@ -57,8 +57,8 @@ The pose matters as much as the jump: a character's top over its feet changes th
 
 ## Drawing
 
-- **Hop Peak Lines** go over the main floor at the middle and each platform `FindPlatform` finds, from the live lines each frame, as Target Practice's do (`DrawFloorLines`): the main floor's and top platform's from blast zone to blast zone, a side platform's from its side's blast zone to the middle, Fountain's riding its side platforms and going while one is sunk. Dashed, as Target Practice's are (`PeakDashes`, in `src/peak_dashes.h`). One `GX_LINES` batch, 2 pixels wide at alpha 230 premultiplied, with no depth test.
-- **Double Jump Height** is one red line from blast zone to blast zone at your position plus the next jump's height, drawn after the hop lines, in the same width and alpha. Grabs-ercise's lines are its own gobj's GX link (`MATCHGX_EFFECT`, priority 255, as Target Practice's), on pass 2 only, once your heights are known.
+- **Hop Peak Lines** go over the main floor at the middle and each platform `FindPlatform` finds, from the live lines each frame, as Target Practice's do (`DrawFloorLines`): the main floor's and top platform's from blast zone to blast zone, a side platform's from its side's blast zone to the middle, Fountain's riding its side platforms and going while one is sunk. Dashed, as Target Practice's are, a short hop's 3 units every 5 and a full hop's 6 every 12 (`PeakDashes`, in `src/peak_dashes.h`). One `GX_LINES` batch, 2 pixels wide at alpha 230 premultiplied, with no depth test.
+- **Double Jump Height** is one line of dots, half a unit every 1.5 (`PeakDots`), in the Double Jump Lines color, from blast zone to blast zone (no more than 1200 units from the middle) at your position plus the next jump's height, drawn after the hop lines, in the same width and alpha. Grabs-ercise's lines are its own gobj's GX link (`MATCHGX_EFFECT`, priority 255, as Target Practice's), on pass 2 only, once your heights are known.
 - **Measured per kind:** `JumpLines_Measure` measures again whenever your kind changes, so Zelda's and Sheik's lines swap when they transform.
 
 ## When the double jump line shows
@@ -79,7 +79,7 @@ The pose matters as much as the jump: a character's top over its feet changes th
 Two codes draw these lines in any match on vanilla Melee or Slippi, netplay included, for the whole cast. Each draws for each human player's character, or online only for yours, and neither has settings.
 
 - The [Whole Cast Hop Peak Lines Gecko code](../slippi-gecko-codes/whole-cast-hop-peak-lines/README.md) draws Hop Peak Lines with the same heights (`JumpTops`, and Fox's and Falco's lasers), floors and shades as the events, in the default Orange and Teal, on the six legal stages. Its platforms are fixed collision line IDs from the ISO rather than a search like `FindPlatform`'s, the same as the Fox and Falco Hop Peak Lines codes'. A change to the hop heights or the floor shades here needs the same change in the code: its test checks its table against `JumpTops` and its colors against `ShadedColor`.
-- The [Double Jump Height Gecko code](../slippi-gecko-codes/double-jump-height/README.md) draws the double jump line with the same heights, rules and red as the events, on any stage. A change to the double jump's rules or heights here needs the same change in the code (see its README); its test runs `src/jump_lines.h` beside it to check they agree.
+- The [Double Jump Height Gecko code](../slippi-gecko-codes/double-jump-height/README.md) draws the double jump line with the same heights, rules and dots as the events, in the default red, on any stage. A change to the double jump's rules or heights here needs the same change in the code (see its README); its test runs `src/jump_lines.h` beside it to check they agree.
 
 ## Tests
 

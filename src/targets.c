@@ -804,7 +804,7 @@ static void DrawPop(struct pop *pop) {
 // Lowest Laser Lines in its row's color: the value less one, 0 being Off.
 static void DrawLowLines(int value) {
     int color = value - 1;
-    DrawFloorLines(1, &low_laser, &color, false);
+    DrawFloorLines(1, &low_laser, &color, 0);
 }
 static void Targets_GX(GOBJ *gobj, int pass) {
     if (pass != 2) return;
@@ -814,7 +814,8 @@ static void Targets_GX(GOBJ *gobj, int pass) {
     int low = Options_Main[OPT_LOW_LINE].val;
     if (checked && low > 0 && low < TM_TARGETS_LOW_LINE_COUNT) DrawLowLines(low);
     GOBJ *you = Fighter_GetGObj(0);
-    if (checked && Options_Main[OPT_DOUBLE_JUMP].val && you) JumpLines_DrawDoubleJump(&jump_lines, you->userdata);
+    if (checked && Options_Main[OPT_DOUBLE_JUMP].val && you)
+        JumpLines_DrawDoubleJump(&jump_lines, you->userdata, TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_DOUBLE_JUMP));
     for (int i = 0; i < MAX_TARGETS; ++i)
         if (pops[i].age > 0) DrawPop(&pops[i]);
     for (int i = 0; i < MAX_TARGETS; ++i)

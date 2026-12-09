@@ -7,11 +7,11 @@
     # Match start (StartMelee) creates one GObj with a GX link 5 callback. Each
     # frame, while a fighter of FIGHTER_KIND is in the match on a legal stage,
     # the callback draws two dashed lines over the main floor and over each
-    # platform: orange where the highest laser of a short hop flies, teal where
-    # a full hop's does. Each dash is DASH long from a multiple of DASH_EVERY
-    # in x (src/peak_dashes.h). The main floor's and the top platform's lines
-    # run from
-    # blast zone to blast zone, and a side platform's from its side's blast zone
+    # platform: orange where the highest laser of a short hop flies, in short
+    # dashes close together, and teal where a full hop's does, in long dashes
+    # far apart. Each dash starts at a multiple of its pattern's every in x
+    # (src/peak_dashes.h). The main floor's and the top platform's lines run
+    # from blast zone to blast zone, and a side platform's from its side's blast zone
     # to the middle (x = 0), so the two sides read apart. Platforms come from
     # their live collision lines, so Fountain's lines follow its side platforms
     # and go while one is sunk into the stage, and a platform whose line the
@@ -67,13 +67,12 @@
     .set D_ZERO, 0x00
     .set D_HALF, 0x04
     .set D_SUNK, 0x08                # a platform closer than this to the main floor is sunk
-    .set D_DASH_FROM, 0x0C           # the first dash's start: a multiple of D_EVERY left of every blast zone
-    .set D_DASH, 0x10                # each dash's length (PEAK_DASH)
-    .set D_EVERY, 0x14               # and how far apart they start (PEAK_DASH_EVERY)
-    .set D_KIND, 0x18
-    .set D_COLORS, 0x1C              # the short hop's line, then the full hop's
-    .set D_HEIGHTS, 0x24             # character_data, in the same order
-    .set D_STAGES, 0x2C              # stage_data
+    .set D_DASH_FROM, 0x0C           # the first dash's start: a multiple of each pattern's every left of every blast zone
+    .set D_PATTERNS, 0x10            # the short hop's dashes, then the full hop's: each one's length, then how far apart they start
+    .set D_KIND, 0x20
+    .set D_COLORS, 0x24              # the short hop's line, then the full hop's
+    .set D_HEIGHTS, 0x2C             # character_data, in the same order
+    .set D_STAGES, 0x34              # stage_data
 
     # Draw's frame: each floor's line, then the blast zones and the main floor.
     .set FLOORS, 0x10                # 1 + PLATFORMS x (left x, right x, y)
@@ -234,12 +233,19 @@ NextPlatform:
     mr r27, r25
     addi r29, r1, FLOORS
 CountFloor:
+    li r28, 0                        # 0 the short hop's line, 4 the full hop's
+CountHop:
     lfs f1, 0x0(r29)
     lfs f2, 0x4(r29)
     li r5, 0
+    slwi r7, r28, 1
+    addi r7, r7, D_PATTERNS
+    add r7, r7, r31
     bl Dashes
-    slwi r3, r3, 1                   # two lines
     add r24, r24, r3
+    addi r28, r28, 4
+    cmpwi r28, 8
+    blt CountHop
     addi r29, r29, FLOOR_SIZE
     subic. r27, r27, 1
     bgt CountFloor
@@ -262,6 +268,9 @@ Hop:
     lfs f1, 0x0(r29)
     lfs f2, 0x4(r29)
     li r5, 1
+    slwi r7, r28, 1
+    addi r7, r7, D_PATTERNS
+    add r7, r7, r31
     bl Dashes
     addi r28, r28, 4
     cmpwi r28, 8
@@ -278,19 +287,20 @@ DrawExit:
     blr
 
 ########################################################
-## Dashes(f1 left, f2 right, f3 y, r4 color, r5 draw):
-## src/peak_dashes.h's PeakDashes. The dashes of the line
-## from left to right at y, each D_DASH long from every
-## D_EVERY, cut to the line, to the GX FIFO (r26) unless
-## r5 is 0. Returns r3, how many vertices. A leaf: it
-## uses only r3, r6, f0 and f4 to f7.
+## Dashes(f1 left, f2 right, f3 y, r4 color, r5 draw,
+## r7 pattern): src/peak_dashes.h's PeakDashes. The
+## dashes of the line from left to right at y, each the
+## pattern's length from every multiple of its every,
+## cut to the line, to the GX FIFO (r26) unless r5 is 0.
+## Returns r3, how many vertices. A leaf: it uses only
+## r3, r6, f0 and f4 to f7.
 ########################################################
 Dashes:
     li r3, 0
     li r6, 0                         # z: 0.0's bits
     lfs f4, D_DASH_FROM(r31)         # f4 = x, each dash's start
-    lfs f5, D_DASH(r31)
-    lfs f6, D_EVERY(r31)
+    lfs f5, 0x0(r7)                  # f5 = each dash's length
+    lfs f6, 0x4(r7)                  # f6 = how far apart they start
 NextDash:
     fcmpo cr0, f4, f2
     bge DashesDone                   # Past the line's right end.
@@ -390,8 +400,10 @@ DataTable:
     .float 0.5
     .float 1.0                       # SUNK_PLATFORM in src/targets.c
     .float -600.0                    # D_DASH_FROM: every legal stage's blast zones are inside 300
-    .float 4.0                       # PEAK_DASH in src/peak_dashes.h
-    .float 6.0                       # PEAK_DASH_EVERY
+    .float 3.0                       # PEAK_SH_DASH in src/peak_dashes.h
+    .float 5.0                       # PEAK_SH_EVERY
+    .float 6.0                       # PEAK_FH_DASH
+    .float 12.0                      # PEAK_FH_EVERY
     .long FIGHTER_KIND
     .long 0xE68724E6                 # orange: Training Mode's FF9628 at alpha 230, premultiplied
     .long 0x00A290E6                 # teal: 00B4A0 at alpha 230

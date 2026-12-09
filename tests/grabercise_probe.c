@@ -82,6 +82,10 @@ static u32 Read(unsigned field, unsigned index) {
     if (field == TM_SETTING_EGGS_COUNTER) return counter_pref;
     if (field == TM_SETTING_GRAB_PUNISH && index == TM_GP_MASH) return mash_pref;
     if (field == TM_SETTING_TARGETS && index < TM_TARGETS_PREF_COUNT) return target_prefs[index];
+    /* The line colors: the hops' are Target Practice's, the others their defaults. */
+    if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_SHORT_HOP) return target_prefs[TM_TARGETS_SH_COLOR];
+    if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_FULL_HOP) return target_prefs[TM_TARGETS_FH_COLOR];
+    if (field == TM_SETTING_LINE_COLOR && index < TM_LINE_COUNT) return TM_LineDefault(index);
     return 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {

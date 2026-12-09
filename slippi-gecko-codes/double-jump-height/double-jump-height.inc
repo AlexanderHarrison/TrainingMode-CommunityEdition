@@ -6,8 +6,10 @@
     # Match start creates one GObj with HSD_MemAlloc'd userdata (each port's
     # tracking, freed with the match), a proc after the fighters move (Track)
     # and a GX link 5 callback (Draw). For each of your fighters (a human's, or
-    # online only the local player's), Draw shows a red line from blast zone to
-    # blast zone: while it's in the air and can jump (Ready), at its height
+    # online only the local player's), Draw shows a densely dotted red line
+    # from blast zone to blast zone, at most DOTS_REACH out from the middle
+    # (Dots: each dot D_DOT long from every multiple of D_DOT_EVERY in x, as
+    # src/peak_dashes.h's PeakDots): while it's in the air and can jump (Ready), at its height
     # plus its kind's line, and once it has jumped, held at the height it
     # showed the frame before the jump (Track) until it lands, grabs the ledge
     # or dies. Kirby's and Jigglypuff's line is for the jump they're on next,
@@ -93,7 +95,11 @@
     # Data table offsets
     .set D_ZERO, 0x00
     .set D_COLOR, 0x04
-    .set D_HEIGHTS, 0x08             # height_data: Mario to Roy,
+    .set D_REACH, 0x08               # how far out from the middle the dots go at most (JUMP_LINES_DOTS_REACH)
+    .set D_SKIP, 0x0C                # a multiple of D_DOT_EVERY to step by to the first dot
+    .set D_DOT, 0x10                 # each dot's length (PEAK_DOT)
+    .set D_DOT_EVERY, 0x14           # and how far apart they start (PEAK_DOT_EVERY)
+    .set D_HEIGHTS, 0x18             # height_data: Mario to Roy,
     .set D_MULTI, D_HEIGHTS + (KIND_ROY + 1) * 4  # then Kirby's five and Jigglypuff's five.
 
     # Draw's frame
@@ -279,39 +285,105 @@ DrawNext:
     cmpwi r26, 0
     beq DrawExit
 
+    # The blast zones, no farther out than D_REACH either way.
     branchl r12, Stage_GetBlastzoneLeft
-    stfs f1, LEFT(r1)
+    lfs f0, D_REACH(r31)
+    fneg f0, f0
+    fcmpo cr0, f1, f0
+    bge 0f
+    fmr f1, f0
+0:  stfs f1, LEFT(r1)
     branchl r12, Stage_GetBlastzoneRight
-    stfs f1, RIGHT(r1)
+    lfs f0, D_REACH(r31)
+    fcmpo cr0, f1, f0
+    ble 0f
+    fmr f1, f0
+0:  stfs f1, RIGHT(r1)
+    lfs f1, LEFT(r1)                 # Every line has as many dots.
+    lfs f2, RIGHT(r1)
+    li r5, 0
+    bl Dots
+    cmpwi r3, 0
+    beq DrawExit
+    mullw r4, r3, r26
     li r3, GX_LINES
-    slwi r4, r26, 1
     li r5, LINE_WIDTH
     bl Begin
-    lis r3, 0xCC00
-    ori r3, r3, 0x8000               # GX FIFO
+    lis r27, 0xCC00
+    ori r27, r27, 0x8000             # GX FIFO
     lwz r4, D_COLOR(r31)
-    lfs f0, D_ZERO(r31)
-    lfs f2, LEFT(r1)
-    lfs f3, RIGHT(r1)
-    addi r5, r1, LINES - 4
-DrawVertices:
-    lfsu f1, 4(r5)
-    stfs f2, 0(r3)
-    stfs f1, 0(r3)
-    stfs f0, 0(r3)
-    stw r4, 0(r3)
-    stfs f3, 0(r3)
-    stfs f1, 0(r3)
-    stfs f0, 0(r3)
-    stw r4, 0(r3)
+    addi r28, r1, LINES - 4
+DrawLines:
+    lfsu f3, 4(r28)
+    lfs f1, LEFT(r1)
+    lfs f2, RIGHT(r1)
+    li r5, 1
+    bl Dots
     subic. r26, r26, 1
-    bgt DrawVertices
+    bgt DrawLines
 
 DrawExit:
     lmw r26, 0x38(r1)
     lwz r0, 0x54(r1)
     addi r1, r1, 0x50
     mtlr r0
+    blr
+
+########################################################
+## Dots(f1 left, f2 right, f3 y, r4 color, r5 draw):
+## src/peak_dashes.h's PeakDashes with PeakDots. The dots
+## of the line from left to right at y, each D_DOT long
+## from every multiple of D_DOT_EVERY, cut to the line,
+## to the GX FIFO (r27) unless r5 is 0. Left is no
+## farther out than D_REACH. Returns r3, how many
+## vertices. A leaf: it uses only r3, r6, f0 and f4 to
+## f7.
+########################################################
+Dots:
+    li r3, 0
+    li r6, 0                         # z: 0.0's bits
+    lfs f4, D_REACH(r31)             # f4 = x, each dot's start: from -D_REACH,
+    fneg f4, f4
+    lfs f6, D_SKIP(r31)              # by D_SKIP up to the last start that many
+SkipDots:                            # before left,
+    fadds f0, f4, f6
+    fcmpo cr0, f0, f1
+    bgt FirstDot
+    fmr f4, f0
+    b SkipDots
+FirstDot:
+    lfs f5, D_DOT(r31)               # then by D_DOT_EVERY.
+    lfs f6, D_DOT_EVERY(r31)
+NextDot:
+    fcmpo cr0, f4, f2
+    bge DotsDone                     # Past the line's right end.
+    fmr f7, f4                       # f7 = its start, no further left than the line's
+    fcmpo cr0, f4, f1
+    bge DotFrom
+    fmr f7, f1
+DotFrom:
+    fadds f0, f4, f5                 # f0 = its end, no further right than the line's
+    fcmpo cr0, f0, f2
+    ble DotTo
+    fmr f0, f2
+DotTo:
+    fcmpo cr0, f7, f0
+    bge SkipDot                      # None of it is on the line.
+    addi r3, r3, 2
+    cmpwi r5, 0
+    beq SkipDot
+    stfs f7, 0(r27)
+    stfs f3, 0(r27)
+    stw r6, 0(r27)
+    stw r4, 0(r27)
+    stfs f0, 0(r27)
+    stfs f3, 0(r27)
+    stw r6, 0(r27)
+    stw r4, 0(r27)
+SkipDot:
+    fadds f4, f4, f6
+    b NextDot
+DotsDone:
     blr
 
 ########################################################
@@ -534,7 +606,11 @@ Begin:
 DataTable:
     blrl
     .float 0.0
-    .long 0xE61E1EE6                 # DoubleJumpRed in src/jump_lines.h: 230, 30, 30 at alpha 230, premultiplied
+    .long 0xE63F3FE6                 # red: Training Mode's FF4646 at alpha 230, premultiplied (TM_LINE_DOUBLE_JUMP_DEFAULT)
+    .float 1200.0                    # D_REACH: JUMP_LINES_DOTS_REACH in src/jump_lines.h
+    .float 48.0                      # D_SKIP
+    .float 0.5                       # PEAK_DOT in src/peak_dashes.h
+    .float 1.5                       # PEAK_DOT_EVERY
     height_data
 
 StartExit:

@@ -11,6 +11,7 @@ static int text_count, score_shown = -1;
 static const char *label_format;
 static GXColor *label_color;
 static unsigned prefs[TM_TARGETS_PREF_COUNT], counter;
+static unsigned line_colors[TM_LINE_COUNT]; /* TM_SETTING_LINE_COLOR's but the hops', which are prefs. */
 static int retries, ended, end_graphic, end_sfx, record_voice, sfx_count, gx_link, gx_priority, restarts;
 static int restart_stage = -1, fighter_restarts, restart_fighters[4], menu_sfx;
 static void *gx_callback;
@@ -66,6 +67,8 @@ int sprintf(char *out, const char *format, ...) {
 }
 
 void TestTargetsBlast(int left, int right) { blast_left = left / 1000.f; blast_right = right / 1000.f; }
+// The Global Overlays page's line color for a line (TMLine).
+void TestTargetsLineColor(int line, int value) { line_colors[line] = value; }
 // Run the draw callback; returns how many batches it started.
 int TestTargetsDraw(int pass) {
     draws = 0;
@@ -102,6 +105,9 @@ void TestTargetsMoveLine(int i, int ay, int by) {
 
 static u32 Read(unsigned field, unsigned index) {
     if (field == TM_SETTING_TARGETS && index < TM_TARGETS_PREF_COUNT) return prefs[index];
+    if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_SHORT_HOP) return prefs[TM_TARGETS_SH_COLOR];
+    if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_FULL_HOP) return prefs[TM_TARGETS_FH_COLOR];
+    if (field == TM_SETTING_LINE_COLOR) return index < TM_LINE_COUNT ? line_colors[index] : 0;
     return field == TM_SETTING_EGGS_COUNTER ? counter : 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {
@@ -187,6 +193,7 @@ void TestTargetsInit(int free_practice, int shdl, int best_saved, int counter_sa
     prefs[TM_TARGETS_FH_COLOR] = colors >> 8 & 0xFF ? (colors >> 8 & 0xFF) - 1 : TM_TARGETS_FH_COLOR_DEFAULT;
     prefs[TM_TARGETS_POINTERS] = !(colors >> 16 & 1);
     prefs[TM_TARGETS_LOW_LINE] = colors >> 17 & 0xF;
+    for (int line = 0; line < TM_LINE_COUNT; ++line) line_colors[line] = TM_LineDefault(line);
     *stc_gobj_lookup = lookup;
     *stc_colldata = &stage;
     *stc_collline = lines;

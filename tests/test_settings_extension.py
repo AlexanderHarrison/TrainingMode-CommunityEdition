@@ -40,6 +40,12 @@ COLORS, COLOR_SLOTS = 32, 64
 # Threat Lines (You) (TM_FLAG_THREAT_LINES_YOU, T11, no version bump) bit 1, and
 # Escape ICs Grab's Escape DI (TM_FLAG_ESCAPE_IC_DI, T11, no version bump) bit 2.
 GLOBALS, THREAT_LINES, THREAT_LINES_YOU, ESCAPE_IC_DI = 4, 18, 19, 20
+# The line colors (TM_SETTING_LINE_COLOR, T11), by TMLine: the double jump's, the dash's and
+# the wavedash's in the global flags word's byte 1 low nibble, byte 1 high nibble and byte 2 low
+# nibble, each its distance from its default; the hops' are Target Practice's colors.
+LINE_COLOR = 60
+LINE_DOUBLE_JUMP, LINE_FULL_HOP, LINE_SHORT_HOP, LINE_DASH, LINE_WAVEDASH = range(5)
+LINE_DEFAULTS = (1, 10, 7, 5, 6)  # Red, Teal, Orange, Cyan, Magenta: TM_COLOR_* - TM_COLOR_WHITE.
 # Bytes 52..63 appended by version 18: Edgeguard's three words at their defaults
 # (Custom Hit Strength 100-120 / 45-60 / 50-80%, player 0%, Normal, and each
 # CPU's default recovery toggles).
@@ -3494,6 +3500,49 @@ class ExtensionTests(unittest.TestCase):
         old = bytearray(record); old[4] = 27
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, ESCAPE_IC_DI), 0)
+
+    def test_line_colors_take_the_global_flags_bytes_1_and_2_and_the_hops_are_target_practices(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        flags = EXT - COLORS - GLOBALS
+        record = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        # The word's zeros read as the defaults.
+        self.assertEqual([m.call('Settings_Get', LINE_COLOR, line) for line in range(5)], list(LINE_DEFAULTS))
+        m.call('TestClearDirty')
+        m.call('Settings_Set', LINE_COLOR, LINE_DOUBLE_JUMP, 3)  # Blue: 2 past Red.
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', LINE_COLOR, LINE_DOUBLE_JUMP)), (1, 3))
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x00\x02\x00\x00')
+        m.call('Settings_Set', LINE_COLOR, LINE_DASH, 0)  # White: 10 past Cyan, wrapping.
+        m.call('Settings_Set', LINE_COLOR, LINE_WAVEDASH, 14)  # Lavender: 8 past Magenta.
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x00\xA2\x08\x00')
+        self.assertEqual([m.call('Settings_Get', LINE_COLOR, line) for line in (LINE_DOUBLE_JUMP, LINE_DASH, LINE_WAVEDASH)],
+                         [3, 0, 14])
+        m.call('Settings_Set', 11, THREAT_LINES, 1)  # The flags beside them are their own.
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x01\xA2\x08\x00')
+        m.call('TestClearDirty')
+        m.call('Settings_Set', LINE_COLOR, LINE_DASH, 0)  # No change, no save.
+        m.call('Settings_Set', LINE_COLOR, LINE_DASH, 15)  # Out of range is ignored.
+        m.call('Settings_Set', LINE_COLOR, 5, 1)  # Not a line.
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', LINE_COLOR, LINE_DASH)), (0, 0))
+        self.assertEqual(m.call('Settings_Get', LINE_COLOR, 5), 0)
+        # A stored 15 isn't a color: it reads as the default.
+        m.cpu.mem_write(flags + 1, b'\xFF\x0F')
+        self.assertEqual([m.call('Settings_Get', LINE_COLOR, line) for line in (LINE_DOUBLE_JUMP, LINE_DASH, LINE_WAVEDASH)],
+                         [LINE_DEFAULTS[LINE_DOUBLE_JUMP], LINE_DEFAULTS[LINE_DASH], LINE_DEFAULTS[LINE_WAVEDASH]])
+        m.call('Settings_Set', LINE_COLOR, LINE_DOUBLE_JUMP, 1)  # And writing one writes only its nibble.
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x01\xF0\x0F\x00')
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), record)  # Never the record itself.
+        # The hops' are Target Practice's Hop Peak Lines colors, both ways.
+        m.call('Settings_Set', LINE_COLOR, LINE_SHORT_HOP, 2)
+        m.call('Settings_Set', TARGETS, TARGETS_FH_COLOR, 12)
+        self.assertEqual((m.call('Settings_Get', TARGETS, TARGETS_SH_COLOR), m.call('Settings_Get', LINE_COLOR, LINE_FULL_HOP)),
+                         (2, 12))
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x01\xF0\x0F\x00')
+        # A version 27 record doesn't own the word: the defaults until it migrates.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 27
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, LINE_COLOR, LINE_WAVEDASH), LINE_DEFAULTS[LINE_WAVEDASH])
 
     def test_version_22_records_never_read_the_randall_timer_bit_and_migration_clears_it(self):
         m = self.m

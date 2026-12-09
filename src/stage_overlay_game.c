@@ -402,13 +402,33 @@ static void ThreatLines_Forget(void) {
 }
 static void threat_vertex(float x, float y, GXColor color) { GFX_AddVtx(x, y, 0, color); }
 static ThreatPlan threat_plan; /* One fighter's at a time. */
+/* Each line's color: its line color (TMLine), premultiplied as ThreatColors
+ * is, but the platform drop's green, which isn't one. */
+static void ThreatLines_Colors(GXColor *colors) {
+    static const u8 lines[THREAT_LINE_COUNT] = {
+        [THREAT_DASH] = TM_LINE_DASH, [THREAT_SH] = TM_LINE_SHORT_HOP, [THREAT_FH] = TM_LINE_FULL_HOP,
+        [THREAT_DJ] = TM_LINE_DOUBLE_JUMP, [THREAT_WD] = TM_LINE_WAVEDASH,
+    };
+    for (int m = 0; m < THREAT_LINE_COUNT; ++m) {
+        if (m == THREAT_DROP) {
+            colors[m] = ThreatColors[m];
+            continue;
+        }
+        u32 rgba = OSD_PaletteColor(TM_COLOR_WHITE + Settings_Get(TM_SETTING_LINE_COLOR, lines[m]));
+        colors[m] = (GXColor){(rgba >> 24) * THREAT_LINE_ALPHA / 255, (rgba >> 16 & 255) * THREAT_LINE_ALPHA / 255,
+                              (rgba >> 8 & 255) * THREAT_LINE_ALPHA / 255, THREAT_LINE_ALPHA};
+    }
+}
 /* Each port's main fighter's lines, with no depth test (ThreatLines_Emit):
- * a GX_LINES batch of their black outline, then one of the lines over it.
+ * a GX_LINES batch of their black outline, then one of the lines over it, in
+ * the line colors (ThreatLines_Colors).
  * Human players' with you (Threat Lines (You)), and
  * everyone else's with opponents (Threat Lines (Opps)). A port that isn't
  * drawn forgets its lines. */
 static void ThreatLines_Draw(bool you, bool opponents) {
     unsigned serial = event_vars->get_restore_serial();
+    GXColor colors[THREAT_LINE_COUNT];
+    ThreatLines_Colors(colors);
     for (int ply = 0; ply < 6; ++ply) {
         ThreatAnchor *a = &threat_anchors[ply];
         GOBJ *fighter = Fighter_GetSubcharGObj(ply, 0);
@@ -418,12 +438,12 @@ static void ThreatLines_Draw(bool you, bool opponents) {
         }
         if (!ThreatLines_Track(a, fighter, serial)) continue;
         ThreatLines_Plan(a, fighter->userdata, &threat_plan);
-        int count = ThreatLines_Emit(a, &threat_plan, 0, false);
+        int count = ThreatLines_Emit(a, &threat_plan, 0, colors, false);
         if (!count) continue; /* Nothing on any floor, like on a stage with none in reach. */
         begin(count, GX_LINES, THREAT_OUTLINE_WIDTH);
-        ThreatLines_Emit(a, &threat_plan, threat_vertex, true);
+        ThreatLines_Emit(a, &threat_plan, threat_vertex, colors, true);
         begin(count, GX_LINES, THREAT_LINE_WIDTH);
-        ThreatLines_Emit(a, &threat_plan, threat_vertex, false);
+        ThreatLines_Emit(a, &threat_plan, threat_vertex, colors, false);
     }
 }
 static void RandallTimer_GX(GOBJ *gobj, int pass) {

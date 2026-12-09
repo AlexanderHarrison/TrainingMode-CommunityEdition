@@ -2,7 +2,8 @@
 #include "osd_layout.h"
 
 /* Labels by stable OSD/flag identity; TMSettings_EditorIDs places them on a page. */
-static const char *row_names[43] = {
+static const char *line_names[TM_LINE_COUNT] = { TM_GLOBAL_LINE_COLOR_NAMES };
+static const char *row_names[TM_GLOBAL_LINE_COLOR_ROW] = {
     [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoS Frame", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
     [12] = "Lockout Timers", [13] = "Item Throw Interrupts", [14] = "Boost Grab",
@@ -58,8 +59,15 @@ static unsigned editor_page(void) { return Settings_Get(TM_SETTING_EDITOR_PAGE, 
 static unsigned row_id(unsigned row) {
     return row < TM_EDITOR_ROWS ? TMSettings_EditorIDs[editor_page()][row] : 255;
 }
+/* A line color row's line (TMLine), or -1 for any other row. */
+static int row_line(unsigned row) {
+    unsigned id = row_id(row);
+    return id >= TM_GLOBAL_LINE_COLOR_ROW && id < TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_COUNT ?
+        (int)(id - TM_GLOBAL_LINE_COLOR_ROW) : -1;
+}
 static const char *row_name(unsigned row) {
     unsigned id = row_id(row);
+    if (row_line(row) >= 0) return line_names[row_line(row)];
     return id < countof(row_names) ? row_names[id] : 0;
 }
 static int grid_page(void) { return editor_page() == TM_EDITOR_GRID_PAGE; }
@@ -117,8 +125,9 @@ static void hide_gaps(void *data) {
     for (unsigned row = 0; row < TM_EDITOR_ROWS; ++row) {
         JOBJ *joint = row_joint(data, row), *box = 0;
         if (!row_name(row)) { if (joint) hide_tree(joint); continue; }
-        /* Reset All is an action, not an On/Off row: hide only its checkbox. */
-        if (joint && row_id(row) == TM_GRID_RESET_ROW) {
+        /* Reset All is an action, and a line color row a color, not an On/Off
+         * row: hide only its checkbox. */
+        if (joint && (row_id(row) == TM_GRID_RESET_ROW || row_line(row) >= 0)) {
             JOBJ_GetChild(joint, &box, 2, -1);
             if (box) hide_tree(box);
         }
@@ -140,7 +149,21 @@ static int flag_for(unsigned id) {
     return TMSettings_NativeFlag(id);
 }
 
+/* A line color row: its line's name in its color, the legend for the lines
+ * drawn in it. */
+static void refresh_line(void *data, unsigned row) {
+    Text *text = *(Text **)((uint8_t *)data + (row < 15 ? 0x40 : 0x44));
+    int subtext = (row < 15 ? row : row - 15) + 1;
+    unsigned color = TM_COLOR_WHITE + Settings_Get(TM_SETTING_LINE_COLOR, row_line(row));
+    Text_SetText(text, subtext, "%s: %s", row_name(row), color_names[color < TM_COLOR_COUNT ? color : TM_COLOR_WHITE]);
+    /* The right column's narrower, as for the debug menu's row. */
+    Text_SetScale(text, subtext, 0.7f, 0.9f);
+    uint32_t rgba = OSD_PaletteColor(color);
+    GXColor c = {rgba >> 24, rgba >> 16, rgba >> 8, rgba};
+    Text_SetColor(text, subtext, &c);
+}
 static void refresh_row(void *data, unsigned row) {
+    if (row_line(row) >= 0) { refresh_line(data, row); return; }
     unsigned id = row_id(row);
     int flag = grid_page() ? -1 : flag_for(id);
     unsigned value = Settings_Get(flag < 0 ? TM_SETTING_OSD_COLOR : TM_SETTING_FLAG,
@@ -261,6 +284,17 @@ int OSD_EditorInput(void *data, unsigned buttons, unsigned row) {
     if (grid_page()) return grid_input(data, buttons, row);
     if (!(buttons & (MENU_A | MENU_B))) return 0;
     if (row >= TM_EDITOR_ROWS || !row_name(row)) return 1;
+    int line = row_line(row);
+    if (line >= 0) {
+        /* A line color steps through the colors, with no Off, and never
+         * toggles the hidden On/Off box. */
+        unsigned color = Settings_Get(TM_SETTING_LINE_COLOR, line);
+        color = (color + ((buttons & MENU_A) ? 1 : TM_TARGETS_COLOR_COUNT - 1)) % TM_TARGETS_COLOR_COUNT;
+        Settings_Set(TM_SETTING_LINE_COLOR, line, color);
+        refresh_row(data, row);
+        RSS_SELECTED = ((uint8_t *)data)[row + 2];
+        return 1;
+    }
     unsigned id = row_id(row);
     int flag = flag_for(id);
     unsigned field = flag < 0 ? TM_SETTING_OSD_COLOR : TM_SETTING_FLAG;

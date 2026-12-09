@@ -21,9 +21,9 @@ GCT = ROOT / 'build/hop-peak-lines.gct'
 # Hook address: text file, Slippi code name, description line.
 CODES = {
     0x8016E740: ('fox-hop-peak-lines.txt', 'Fox Hop Peak Lines (Slippi NTSC 1.02)',
-                 "Orange: a short hop's highest laser. Teal: a full hop's. Over the floor and each platform."),
+                 "Orange, short dashes: a short hop's highest laser. Teal, long dashes: a full hop's. Over each floor."),
     0x8016E930: ('falco-hop-peak-lines.txt', 'Falco Hop Peak Lines (Slippi NTSC 1.02)',
-                 "Orange: a short hop's highest laser. Teal: a full hop's. Over the floor and each platform."),
+                 "Orange, short dashes: a short hop's highest laser. Teal, long dashes: a full hop's. Over each floor."),
 }
 NOTE = 'Legal stages, while this character is in the match. Side platform lines stop at the middle. Visual only.'
 

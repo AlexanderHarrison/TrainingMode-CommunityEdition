@@ -21,7 +21,7 @@ FOLDER = double_jump_height.FOLDER
 GCT = ROOT / 'build/double-jump-height.gct'
 TEXT = 'double-jump-height.txt'
 TITLE = 'Double Jump Height (Slippi NTSC 1.02)'
-DESCRIPTION = ["Red line where your next jump in the air peaks. Once you jump, it holds there until you land.",
+DESCRIPTION = ["Dotted red line where your next jump in the air peaks. Once you jump, it holds there until you land.",
                'Whole cast; Fox and Falco: a laser at the peak. Humans only, online just you. Visual only.']
 
 

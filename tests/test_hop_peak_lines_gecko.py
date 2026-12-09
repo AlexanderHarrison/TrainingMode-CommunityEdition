@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "build/test-deps"))
 from unicorn import (Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE,
                      UC_HOOK_MEM_WRITE)
 from unicorn import ppc_const as reg
-from peak_dashes import dashed, dashes, vertices
+from peak_dashes import HOPS, SHORT_HOP, dashed, dashes, vertices
 
 _spec = importlib.util.spec_from_file_location('hop_peak_lines', ROOT / 'scripts/hop_peak_lines.py')
 numbers = importlib.util.module_from_spec(_spec)
@@ -448,9 +448,12 @@ class DrawTests(unittest.TestCase):
         self.assertEqual(count, 2 * len(wanted))
         got = [(round(l, 3), round(r, 3), round(y, 3), color) for l, r, y, color in lines]
         self.assertEqual(got, wanted)
-        # Dashes 4 long from every multiple of 6, cut to the line: the blast zone at -224 is in a
-        # gap, so the main floor's first dash is -222 to -218, and its last is cut at 224.
-        self.assertEqual((lines[0][:2], lines[1][:2], lines[74][:2]), ((-222, -218), (-216, -212), (222, 224)))
+        # The short hop's dashes are 3 long from every multiple of 5, cut to the line: the blast
+        # zone at -224 is inside the one from -225, so the main floor's first is cut there, and its
+        # 90th, the last, is 220 to 223. The full hop's are 6 long from every multiple of 12, so
+        # its first is cut from the one from -228, and its second starts at -216.
+        self.assertEqual((lines[0][:2], lines[1][:2], lines[89][:2], lines[90][:2], lines[91][:2]),
+                         ((-224, -222), (-220, -217), (220, 223), (-224, -222), (-216, -210)))
 
     def test_falco_on_final_destination_by_hand(self):
         # Falco's short hop peaks at 11.58 on airborne frame 12, too soon for any B but the first, which
@@ -472,7 +475,7 @@ class DrawTests(unittest.TestCase):
         m.draw('Fox')
         lines = groups(m.drawn()[1])
         left, right = lines[2], lines[4]  # Lines 0 (left) and 1 (right), in the code's order.
-        self.assertEqual((left[0], right[0]), (dashes(-255, 0), dashes(0, 255)))
+        self.assertEqual((left[0], right[0]), (dashes(-255, 0, SHORT_HOP), dashes(0, 255, SHORT_HOP)))
         self.assertAlmostEqual(right[1] - left[1], 30.2425 - 30.1421, places=4)
 
     def test_fountains_lines_follow_its_side_platforms_and_go_while_one_is_sunk(self):
@@ -517,10 +520,12 @@ class DrawTests(unittest.TestCase):
         m.draw('Fox')
         lines = m.drawn()[1]
         self.assertEqual({(l, r) for l, r, _, _ in lines},
-                         set(dashes(-160.25, 190.5)) | set(dashes(-160.25, 0)) | set(dashes(0, 190.5)))
-        # -160.25 is inside the dash from -162, so the first is cut there; 190.5 is in the gap after
-        # the one from 186, so the last ends at 190.
-        self.assertEqual((lines[0][0], lines[-1][1]), (-160.25, 190))
+                         {d for p in HOPS for l, r in ((-160.25, 190.5), (-160.25, 0), (0, 190.5))
+                          for d in dashes(l, r, p)})
+        # The main floor's short hop line: -160.25 is in the gap after the dash from -165, so the
+        # first starts at -160, and 190.5 inside the one from 190, so the last is cut there.
+        main = groups(lines)[0][0]
+        self.assertEqual((main[0], main[-1]), ((-160, -157), (190, 190.5)))
 
     def test_both_codes_draw_their_own_heights(self):
         m = self.m
