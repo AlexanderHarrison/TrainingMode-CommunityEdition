@@ -161,15 +161,16 @@ class PageSwitchTests(unittest.TestCase):
         cpu.mem_write(ESS + 0x28, struct.pack('>I', ESS + 0x300))
         cpu.mem_write(r13 - 0x4EB4, struct.pack('>I', ESS + 0x400))  # The page name's text.
         a.m.install_hook(0x8024D92C, 0x80620000)
-        self.pressed, self.calls = 0, []
+        self.pressed, self.raw, self.calls = 0, 0, []
         for address, name in STUBS.items():
             cpu.mem_write(address, struct.pack('>I', 0x4E800020))  # blr
             cpu.hook_add(UC_HOOK_CODE, self.stub, name, address, address)
         self.assertEqual(a.get(PAGE), 0)  # A new save starts on Minigames here.
 
     def stub(self, uc, address, size, name):
-        if name == 'input':
+        if name == 'input':  # The menu's repeat, 64 bits: its own directions, then the raw buttons.
             uc.reg_write(gpr(3), self.pressed)
+            uc.reg_write(gpr(4), self.raw)
         elif name == 'find_jobj':
             uc.mem_write(uc.reg_read(gpr(4)), struct.pack('>I', CURSOR_JOBJ))
         self.calls.append((name, uc.reg_read(gpr(3)), uc.reg_read(gpr(4)), uc.reg_read(gpr(5))))
@@ -432,7 +433,7 @@ class RecolorTests(unittest.TestCase):
         cpu.mem_write(CURSOR, bytes((row, 0, 0, 0)) + struct.pack('>I', scroll))
         cpu.mem_write(COMBINED_PAD + 0x4, struct.pack('>I', held))
         cpu.mem_write(COMBINED_PAD + 0x20, struct.pack('>II', directions, repeated))
-        self.pressed, self.calls = directions, []
+        self.pressed, self.raw, self.calls = directions, repeated, []
         self.a.m.call(0x8024D92C, stop=0x8024D930, count=5000000)
         return [(name, r3) if name == 'sfx' else (name, r3, r4) for name, r3, r4, _ in self.calls if name != 'input']
 
@@ -502,6 +503,130 @@ class RecolorTests(unittest.TestCase):
         self.assertEqual(len([call for call in screen if call[0] == 'description']), 1)
         self.assertEqual(self.a.get(PAGE), ALL_EVENTS)
         self.assertEqual([self.a.get(EVENT_COLOR_SLOT, s) for s in range(COLOR_SLOTS)], [0] * COLOR_SLOTS)
+
+
+CSTICK_UP, CSTICK_DOWN = 0x100000, 0x200000  # PAD_SUBSTICK_UP and _DOWN, raw buttons the menu repeats.
+REDRAWN = 0x8024DAA0  # The end of the X jump's native redraw, which C-stick pages use too.
+NATIVE_INPUT = 0x8024D930  # Back from the hook: the native screen reads its own buttons.
+REDRAW_STUBS = {  # The native redraw's calls into the screen's models and the event table.
+    0x801BEBA8: 'event_id', 0x801BEBF8: 'character_id', 0x801BEBC0: 'internal_id', 0x801BEB8C: 'score_type',
+    0x8024D0CC: 'character', 0x8036F8BC: 'anim', 0x80370928: 'anim', 0x8024D014: 'arrows',
+}
+
+
+class CStickPageTests(unittest.TestCase):
+    """Custom ESS Button Actions.asm: C-stick up and down turn a screen of the
+    list, nine rows, and the screen is drawn by the X jump's native redraw."""
+    stub = PageSwitchTests.stub
+
+    def setUp(self):
+        PageSwitchTests.setUp(self)
+        a, cpu = self.a, self.a.m.cpu
+        a.m.install_hook(0x8024DA98, 0x80630000)  # Jump Down - Update Cursor.asm
+        for address, name in REDRAW_STUBS.items():
+            cpu.mem_write(address, struct.pack('>I', 0x4E800020))  # blr
+            cpu.hook_add(UC_HOOK_CODE, self.stub, name, address, address)
+        cpu.hook_add(UC_HOOK_CODE, lambda uc, *_: uc.emu_stop(), None, NATIVE_INPUT, NATIVE_INPUT)
+
+    def flick(self, raw, row=0, scroll=0, held=0):
+        """One frame with the cursor at row and scroll and raw buttons repeated
+        (held: the raw buttons held, for Z). Whether it paged, and what it drew."""
+        a, cpu = self.a, self.a.m.cpu
+        cpu.mem_write(CURSOR, bytes((row, 0, 0, 0)) + struct.pack('>I', scroll))
+        cpu.mem_write(CURSOR_JOBJ + 0x3C, struct.pack('>f', 99))
+        cpu.mem_write(COMBINED_PAD + 0x4, struct.pack('>I', held))
+        cpu.mem_write(COMBINED_PAD + 0x20, struct.pack('>II', 0, raw))
+        self.pressed, self.raw, self.calls = 0, raw, []
+        cpu.reg_write(reg.UC_PPC_REG_LR, NATIVE_INPUT)
+        cpu.emu_start(0x8024D92C, REDRAWN, count=5000000)
+        pc = cpu.reg_read(reg.UC_PPC_REG_PC)
+        self.assertIn(pc, (REDRAWN, NATIVE_INPUT))
+        calls = lambda kind: [call for call in self.calls if call[0] == kind]
+        if pc == NATIVE_INPUT:
+            self.assertEqual((calls('row'), calls('sfx')), ([], []))
+            return None
+        self.assertEqual([(r3, r4) for _, r3, r4, _ in calls('row')], [(i, self.scroll() + i) for i in range(9)])
+        self.assertEqual([r3 for _, r3, _, _ in calls('sfx')], [2])
+        event = self.scroll() + self.row()
+        self.assertEqual([r4 for _, _, r4, _ in calls('description')], [event])
+        self.assertEqual([r4 for _, _, r4, _ in calls('score')], [event])
+        self.assertEqual(round(struct.unpack('>f', cpu.mem_read(CURSOR_JOBJ + 0x3C, 4))[0], 4),
+                         round(self.row() * ROW_HEIGHT, 4))
+        return self.row(), self.scroll()
+
+    row = PageSwitchTests.row
+    scroll = PageSwitchTests.scroll
+
+    def test_down_shows_the_next_nine_events_with_the_cursor_on_its_row(self):
+        self.a.set(PAGE, 0, ALL_EVENTS)  # 40 events: the last scroll is 31.
+        self.assertEqual(self.flick(CSTICK_DOWN), (0, 9))
+        self.assertEqual(self.flick(CSTICK_DOWN, row=4, scroll=9), (4, 18))
+        self.assertEqual(self.flick(CSTICK_DOWN, row=8, scroll=18), (8, 27))
+        # Fewer than nine events left: the last screen, and nine events on, or the last.
+        self.assertEqual(self.flick(CSTICK_DOWN, row=0, scroll=27), (5, 31))   # 27 to 36
+        self.assertEqual(self.flick(CSTICK_DOWN, row=4, scroll=27), (8, 31))   # 31 to 39
+        self.assertEqual(self.flick(CSTICK_DOWN, row=5, scroll=31), (8, 31))   # 36 to 39
+        self.assertIsNone(self.flick(CSTICK_DOWN, row=8, scroll=31))           # Already on the last.
+        self.assertEqual((self.row(), self.scroll()), (8, 31))
+
+    def test_up_shows_the_nine_events_before(self):
+        self.a.set(PAGE, 0, ALL_EVENTS)
+        self.assertEqual(self.flick(CSTICK_UP, row=5, scroll=31), (5, 22))
+        self.assertEqual(self.flick(CSTICK_UP, row=8, scroll=9), (8, 0))
+        self.assertEqual(self.flick(CSTICK_UP, row=7, scroll=4), (2, 0))      # 11 to 2
+        self.assertEqual(self.flick(CSTICK_UP, row=2, scroll=4), (0, 0))      # 6 to the first
+        self.assertIsNone(self.flick(CSTICK_UP))                               # Already on the first.
+
+    def test_a_page_of_nine_events_or_fewer_never_scrolls(self):
+        for page in (0, 3):
+            self.a.set(PAGE, 0, page)
+            last = len(self.a.events(page)) - 1
+            self.assertLessEqual(last, 8)
+            with self.subTest(page=page):
+                self.assertEqual(self.flick(CSTICK_DOWN, row=1), (last, 0))
+                self.assertIsNone(self.flick(CSTICK_DOWN, row=last))
+                self.assertEqual(self.flick(CSTICK_UP, row=last), (0, 0))
+
+    def test_the_next_frame_saves_the_event_it_lands_on(self):
+        a = self.a
+        a.set(PAGE, 0, ALL_EVENTS)
+        self.assertEqual(self.flick(CSTICK_DOWN, row=3, scroll=9), (3, 18))
+        self.assertIsNone(self.flick(0, row=3, scroll=18))
+        self.assertEqual(a.get(SELECTION), 21)
+
+    def test_holding_z_it_doesn_t_page(self):
+        self.a.set(PAGE, 0, ALL_EVENTS)
+        self.assertIsNone(self.flick(CSTICK_DOWN, row=2, scroll=9, held=Z))
+        self.assertEqual((self.row(), self.scroll()), (2, 9))
+
+    def test_the_d_pad_and_stick_still_turn_the_page(self):
+        self.pressed, self.raw = LEFT, CSTICK_DOWN
+        a, cpu = self.a, self.a.m.cpu
+        cpu.mem_write(CURSOR, bytes(8))
+        a.m.call(0x8024D92C, stop=NATIVE_INPUT, count=5000000)
+        self.assertEqual(a.get(PAGE), ALL_EVENTS)
+
+
+class CameraTiltTests(unittest.TestCase):
+    """No C-Stick Up and Down Tilt.asm, at 8022bbe0: on the Event Select
+    Screen, the menus' camera doesn't tilt up or down by the C-stick."""
+
+    def test_only_the_event_select_screen_keeps_it_level(self):
+        from test_score_storage import NativeMachine as Machine
+        m = Machine()
+        m.install_hook(0x8022BBE0, 0x80620000)
+        bits = lambda value: struct.unpack('>Q', struct.pack('>d', value))[0]
+        for menu, up_down in ((7, 0.0), (1, 12.5), (0, 12.5), (8, 12.5)):
+            with self.subTest(menu=menu):
+                m.cpu.mem_write(0x804A04F0, bytes((menu,)))
+                m.cpu.reg_write(reg.UC_PPC_REG_FPR30, bits(12.5))
+                m.cpu.reg_write(reg.UC_PPC_REG_FPR31, bits(-20.0))
+                m.cpu.reg_write(gpr(31), 0x80123456)
+                m.cpu.emu_start(0x8022BBE0, 0x8022BBE4, count=1000)
+                self.assertEqual(m.cpu.reg_read(reg.UC_PPC_REG_PC), 0x8022BBE4)
+                self.assertEqual(m.cpu.reg_read(reg.UC_PPC_REG_FPR30), bits(up_down))
+                self.assertEqual(m.cpu.reg_read(reg.UC_PPC_REG_FPR31), bits(-20.0))  # Left and right still turn it.
+                self.assertEqual(m.cpu.reg_read(gpr(3)), 0x80123456)
 
 
 class ColorTipTests(unittest.TestCase):
