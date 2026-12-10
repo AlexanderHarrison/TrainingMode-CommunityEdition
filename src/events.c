@@ -294,7 +294,7 @@ EventDesc Passing = {
  * events' saved teams. */
 EventDesc CoopPassing = {
     .tyro_edited = true,
-    .eventName = "Passing Practice Co-op\n",
+    .eventName = "Passing Practice Co-op (Beta)\n",
     .eventDescription = "Pass the enemy back and forth with a friend,\nand count your passes and kills together!",
     .eventFile = "cooppassing",
     .jumpTableIndex = -1,

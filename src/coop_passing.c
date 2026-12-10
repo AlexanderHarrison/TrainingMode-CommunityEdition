@@ -195,7 +195,7 @@ static EventOption Options_Main[] = {
 
 static EventMenu Menu_Main = {
     .on_exit = Exit,
-    .name = "Passing Practice Co-op",
+    .name = "Passing Practice Co-op (Beta)",
     .option_num = countof(Options_Main),
     .options = Options_Main,
 };
@@ -390,38 +390,65 @@ static bool ServeLost(FighterData *enemy) {
 
 // The HUD --------------------------------------------------------------------
 
-/* Under the match timer, as in Passing Practice CPU Partner: the team's passes this volley,
- * then smaller, the session's best and kills and each player's counts in their
- * port's color. A black outline of four, then the colored text on top. */
+/* Under the match timer, as in Passing Practice CPU Partner: the team's passes
+ * this volley, then smaller, on one row, the session's best and the team's
+ * kills. Each player's counts are in a bottom corner in their port's color:
+ * the lower port's on the left and the higher port's on the right, as the
+ * controller ports are. A black outline of four, then the colored text on top.
+ *
+ * The canvas is the 640 x 480 screen, and a row fills its line from trans.Y
+ * down (14 tall at the smaller scale). The three fighters' percents take the
+ * bottom of the screen from about 60 to 560 across and from 350 down, so the
+ * corner rows sit just above them, 50 in from the sides like Eggs-ercise's
+ * corner counters. */
 #define HUD_Y 70
+#define CORNER_X 50
+#define CORNER_Y 326
+#define SMALL_SCALE .5625f
 #define ROW_SUBTEXTS 5
 #define ROW_FOREGROUND (ROW_SUBTEXTS - 1)
-enum hud_row { ROW_PASSES, ROW_BEST, ROW_KILLS, ROW_P1, ROW_P2, ROW_COUNT };
-static Text *hud_text;
-static int shown[ROW_COUNT][3];
+enum hud_row { ROW_PASSES, ROW_TEAM, ROW_COUNT };
+static Text *hud_text, *corner_text[2]; // The corners: the lower port's, then the higher's.
+static int shown[ROW_COUNT + 2][3];     // The top rows', then each corner's.
 static GXColor Green = {0x50, 0xff, 0x50, 0xff};
 static GXColor Port_Colors[4] = {
     {0xff, 0x50, 0x50, 0xff}, {0x5a, 0x8c, 0xff, 0xff}, {0xff, 0xe1, 0x41, 0xff}, {0x50, 0xdc, 0x50, 0xff},
 };
 
-static void CreateHUD(void) {
-    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
-    Text *text = hud_text = Text_CreateText(2, canvas);
-    if (!text) return;
-    text->kerning = text->align = 1;
-    text->trans = (Vec3){320, HUD_Y, 0};
+// A text at x, y, lined up by align (0 left, 1 center, 2 right).
+static Text *CreateText(int canvas, float x, float y, int align) {
+    Text *text = Text_CreateText(2, canvas);
+    if (!text) return 0;
+    text->kerning = 1;
+    text->align = align;
+    text->trans = (Vec3){x, y, 0};
     text->viewport_scale.X = text->viewport_scale.Y = 1;
     text->scale.X = text->scale.Y = .8f;
+    return text;
+}
+// A row y down the text: its outline, then its color on top.
+static void AddRow(Text *text, float y, GXColor *color, float scale) {
     static const Vec2 offsets[ROW_SUBTEXTS] = {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}, {0, 0}};
-    static const float row_y[ROW_COUNT] = {0, 34, 62, 90, 118};
-    for (int row = 0; row < ROW_COUNT; ++row) {
-        for (int i = 0; i < ROW_SUBTEXTS; ++i) {
-            int subtext = Text_AddSubtext(text, offsets[i].X, row_y[row] + offsets[i].Y, "");
-            Text_SetColor(text, subtext, i < ROW_FOREGROUND ? &Outline : row == ROW_PASSES ? &White : &Gold);
-            if (row != ROW_PASSES) Text_SetScale(text, subtext, .5625f, .5625f);
-        }
-        shown[row][0] = shown[row][1] = shown[row][2] = -2;
+    for (int i = 0; i < ROW_SUBTEXTS; ++i) {
+        int subtext = Text_AddSubtext(text, offsets[i].X, y + offsets[i].Y, "");
+        Text_SetColor(text, subtext, i < ROW_FOREGROUND ? &Outline : color);
+        if (scale != 1) Text_SetScale(text, subtext, scale, scale);
     }
+}
+
+static void CreateHUD(void) {
+    for (int row = 0; row < ROW_COUNT + 2; ++row) shown[row][0] = shown[row][1] = shown[row][2] = -2;
+    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
+    hud_text = CreateText(canvas, 320, HUD_Y, 1);
+    corner_text[0] = CreateText(canvas, CORNER_X, CORNER_Y, 0);
+    corner_text[1] = CreateText(canvas, 640 - CORNER_X, CORNER_Y, 2);
+    if (!hud_text || !corner_text[0] || !corner_text[1]) {
+        hud_text = 0;
+        return;
+    }
+    AddRow(hud_text, 0, &White, 1);
+    AddRow(hud_text, 34, &Gold, SMALL_SCALE);
+    for (int i = 0; i < 2; i++) AddRow(corner_text[i], 0, &Gold, SMALL_SCALE);
 }
 
 // Whether a row shows something else now; it's redrawn only then.
@@ -432,29 +459,31 @@ static bool RowChanged(int row, int a, int b, int c) {
     shown[row][2] = c;
     return true;
 }
-#define SHOW_ROW(row, ...) \
-    for (int i_ = 0; i_ < ROW_SUBTEXTS; ++i_) Text_SetText(hud_text, (row) * ROW_SUBTEXTS + i_, __VA_ARGS__)
+#define SHOW_ROW(text, row, ...) \
+    for (int i_ = 0; i_ < ROW_SUBTEXTS; ++i_) Text_SetText(text, (row) * ROW_SUBTEXTS + i_, __VA_ARGS__)
 
 void Event_Update(void) {
     if (!hud_text) return;
-    hud_text->hidden = !roles_found || !RolesReady() ||
+    bool hidden = !roles_found || !RolesReady() ||
         ((MenuData *)event_vars->menu_gobj->userdata)->mode == MenuMode_Paused;
+    hud_text->hidden = corner_text[0]->hidden = corner_text[1]->hidden = hidden;
     int mode = Options_Main[OPT_MODE].val;
     struct record *record = &records[mode];
     GXColor *color = phase != PHASE_RESULT ? &White : volley.new_best ? &Cyan : volley.killed ? &Green : &Red;
     Text_SetColor(hud_text, ROW_PASSES * ROW_SUBTEXTS + ROW_FOREGROUND, color);
-    if (RowChanged(ROW_PASSES, volley.passes, 0, 0)) SHOW_ROW(ROW_PASSES, "Passes: %d", volley.passes);
+    if (RowChanged(ROW_PASSES, volley.passes, 0, 0)) SHOW_ROW(hud_text, ROW_PASSES, "Passes: %d", volley.passes);
     // Session Best Frozen %: 5, with the mode named apart so its % isn't a format.
-    if (RowChanged(ROW_BEST, record->played ? record->best : -1, mode, 0)) {
-        if (record->played) SHOW_ROW(ROW_BEST, "Session Best %s: %d", Values_Mode[mode], record->best);
-        else SHOW_ROW(ROW_BEST, "Session Best %s: --", Values_Mode[mode]);
+    if (RowChanged(ROW_TEAM, record->played ? record->best : -1, mode, team_kills)) {
+        if (record->played)
+            SHOW_ROW(hud_text, ROW_TEAM, "Session Best %s: %d  Team Kills: %d", Values_Mode[mode], record->best,
+                     team_kills);
+        else SHOW_ROW(hud_text, ROW_TEAM, "Session Best %s: --  Team Kills: %d", Values_Mode[mode], team_kills);
     }
-    if (RowChanged(ROW_KILLS, team_kills, 0, 0)) SHOW_ROW(ROW_KILLS, "Team Kills: %d", team_kills);
     for (int i = 0; i < 2; i++) {
-        int row = ROW_P1 + i, port = players[i] >= 0 ? players[i] : i;
-        if (!RowChanged(row, tally[i].passes, tally[i].kills, port)) continue;
-        Text_SetColor(hud_text, row * ROW_SUBTEXTS + ROW_FOREGROUND, &Port_Colors[port & 3]);
-        SHOW_ROW(row, "P%d Passes: %d  Kills: %d", port + 1, tally[i].passes, tally[i].kills);
+        int port = players[i] >= 0 ? players[i] : i;
+        if (!RowChanged(ROW_COUNT + i, tally[i].passes, tally[i].kills, port)) continue;
+        Text_SetColor(corner_text[i], ROW_FOREGROUND, &Port_Colors[port & 3]);
+        SHOW_ROW(corner_text[i], 0, "P%d Passes: %d  Kills: %d", port + 1, tally[i].passes, tally[i].kills);
     }
 }
 

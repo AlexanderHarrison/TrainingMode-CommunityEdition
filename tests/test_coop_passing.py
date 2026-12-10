@@ -70,7 +70,12 @@ class Event:
     def step(self, frames=1): self.m.call('TestCoopThink', frames)
     def string(self, pointer): return bytes(self.m.cpu.mem_read(pointer, 48)).split(b'\0', 1)[0].decode()
     def text(self, row): return self.string(self.m.call('TestCoopText', row))
-    def hud(self): return [self.text(row) for row in range(5)]
+    def hud(self):
+        """Passes, the team's row, then the lower port's corner and the higher's."""
+        return [self.text(row) for row in range(4)]
+    def place(self, row):
+        """Where a HUD row's text is, and how it lines up: 0 left, 1 center, 2 right."""
+        return self.info(400 + row), self.info(500 + row), self.info(600 + row)
     def row_name(self, row): return self.string(self.m.call('TestCoopRowName', row))
     def value_name(self, row, value): return self.string(self.m.call('TestCoopValueName', row, value))
     def color(self, row): return self.info(300 + row)
@@ -192,12 +197,12 @@ class CoopPassingTests(unittest.TestCase):
         e.hit(1)
         self.assertEqual((e.passes(), e.tally()), (3, ((1, 0), (2, 0))))
         self.assertEqual(e.hud()[0], 'Passes: 3')
-        self.assertEqual(e.hud()[3:], ['P1 Passes: 1  Kills: 0', 'P2 Passes: 2  Kills: 0'])
-        self.assertEqual((e.color(0), e.color(3), e.color(4)), (WHITE, 0xFF5050, 0x5A8CFF))
+        self.assertEqual(e.hud()[2:], ['P1 Passes: 1  Kills: 0', 'P2 Passes: 2  Kills: 0'])
+        self.assertEqual((e.color(0), e.color(2), e.color(3)), (WHITE, 0xFF5050, 0x5A8CFF))
         # It lands: the volley's over, a new best.
         self.assertTrue(e.until(RESULT))
         self.assertEqual((e.info(3), e.info(23), e.color(0)), (3, NEW_BEST_SFX, CYAN))
-        self.assertEqual(e.hud()[1], 'Session Best Frozen %: 3')
+        self.assertEqual(e.hud()[1], 'Session Best Frozen %: 3  Team Kills: 0')
         loads = e.loads()
         e.step(RESULT_FRAMES)
         self.assertEqual((e.phase(), e.passes(), e.loads(), e.info(13)), (SERVE, 0, loads + 1, 1))
@@ -215,8 +220,8 @@ class CoopPassingTests(unittest.TestCase):
         e.hit(1, vx=6, vy=4, hitstun=200, frames=1)
         self.assertTrue(e.until(RESULT))
         self.assertEqual((e.kills(), e.tally(), e.info(27)), (1, ((0, 0), (1, 1)), 1))
-        self.assertEqual(e.hud()[2], 'Team Kills: 1')
-        self.assertEqual(e.hud()[4], 'P2 Passes: 1  Kills: 1')
+        self.assertEqual(e.hud()[1], 'Session Best Frozen %: 1  Team Kills: 1')
+        self.assertEqual(e.hud()[3], 'P2 Passes: 1  Kills: 1')
         e.step(RESULT_FRAMES)
         # P1 sends it off the top on the serve: a kill with no pass, green.
         e.hit(0, vy=8, hitstun=200, frames=1)
@@ -296,7 +301,7 @@ class CoopPassingTests(unittest.TestCase):
         self.assertEqual(e.info(12), 82)
         self.assertTrue(e.until(RESULT))
         self.assertEqual((e.info(3), e.info(4)), (0, 1))
-        self.assertEqual(e.hud()[1], 'Session Best Rising %: 1')
+        self.assertEqual(e.hud()[1], 'Session Best Rising %: 1  Team Kills: 0')
 
     def test_reset_if_hitstun_ends_jumps_away_from_the_nearer_player(self):
         e = Event(passing={PASS_HITSTUN: ON})
@@ -370,8 +375,8 @@ class CoopPassingTests(unittest.TestCase):
                          ('P1 Side', 'P1 Facing', 'P3 Facing'))
         self.assertEqual([e.value_name(SPOT_ROW, i) for i in range(5)],
                          ['Near P1', 'Toward P1', 'Middle', 'Toward P3', 'Near P3'])
-        self.assertEqual(e.hud()[3:], ['P1 Passes: 0  Kills: 0', 'P3 Passes: 0  Kills: 0'])
-        self.assertEqual(e.color(4), 0xFFE141)
+        self.assertEqual(e.hud()[2:], ['P1 Passes: 0  Kills: 0', 'P3 Passes: 0  Kills: 0'])
+        self.assertEqual(e.color(3), 0xFFE141)
         e.hit(2)
         e.hit(0)
         self.assertEqual(e.tally(), ((1, 0), (0, 0)))
@@ -381,6 +386,22 @@ class CoopPassingTests(unittest.TestCase):
         loads = e.loads()
         e.press(1, DPAD_LEFT)
         self.assertEqual((e.loads(), e.preference(1, 0)), (loads, RIGHT))
+
+    def test_the_team_rows_are_under_the_timer_and_each_player_has_a_bottom_corner(self):
+        e = Event()
+        self.assertEqual(e.info(29), 1)
+        self.assertEqual(e.hud()[:2], ['Passes: 0', 'Session Best Frozen %: --  Team Kills: 0'])
+        self.assertEqual((e.place(0), e.place(1)), ((320, 70, 1), (320, 70, 1)))
+        # The lower port lines up on the left side, the higher port on the right,
+        # both on one line under the team's rows.
+        self.assertEqual((e.place(2), e.place(3)), ((50, 326, 0), (590, 326, 2)))
+        # By port, like the controller ports: P2 is on the left with P3, and on
+        # the right with P1.
+        for kinds, corners in (((CPU, HMN, HMN), ('P2', 'P3')), ((HMN, HMN, CPU), ('P1', 'P2')),
+                               ((CPU, NOBODY, HMN, HMN), ('P3', 'P4'))):
+            with self.subTest(kinds=kinds):
+                e = Event(kinds=kinds)
+                self.assertEqual(tuple(row.split()[0] for row in e.hud()[2:]), corners)
 
     def test_without_a_second_human_nothing_starts_and_the_hud_hides(self):
         e = Event(kinds=(HMN, CPU))

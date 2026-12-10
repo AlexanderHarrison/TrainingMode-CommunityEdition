@@ -27,9 +27,15 @@ static unsigned passing_prefs[TM_PASS_PREF_COUNT] = {
 };
 static unsigned coop_prefs[TM_COOP_PREF_COUNT] = {0, 0, 0, TM_COOP_DEFAULT_SPOT, 0, TM_COOP_DEFAULT_FRIENDLY_FIRE};
 static int loads, saves, sfx, randi, enemy;
-static Text hud;
-static char row_text[ROW_COUNT][48];
-static GXColor row_color[ROW_COUNT];
+/* The HUD's texts, in the order the event makes them, and their rows in the
+ * order it adds them: the top text's, then each corner's. Each text's rows by
+ * their place in it, and each row's text. */
+#define HUD_TEXTS 3
+#define HUD_ROWS (ROW_COUNT + 2)
+static Text hud[HUD_TEXTS];
+static int texts, rows, added[HUD_TEXTS], text_rows[HUD_TEXTS][HUD_ROWS], row_text_index[HUD_ROWS];
+static char row_text[HUD_ROWS][48];
+static GXColor row_color[HUD_ROWS];
 static float decay = .051f;
 /* The enemy: hitstun frames left, held still (as on the ledge), its double
  * jumps and the stick of the last one, and last frame's buttons. */
@@ -134,22 +140,29 @@ int HSD_Randi(int max) { return randi % max; }
 void Memcard_SaveIfChanged(void) { }
 void Match_EndVS(void) { }
 int Text_CreateCanvas(int sis, GOBJ *cam, int a, int b, int c, int d, int e, int f) { return 0; }
-Text *Text_CreateText(int sis, int canvas) { return &hud; }
+Text *Text_CreateText(int sis, int canvas) { return texts < HUD_TEXTS ? &hud[texts++] : 0; }
 int Text_AddSubtext(Text *text, float x, float y, char *string, ...) {
-    static int count;
-    return count++ % (ROW_COUNT * ROW_SUBTEXTS);
+    int index = text - hud;
+    if (added[index] % ROW_SUBTEXTS == 0) {
+        text_rows[index][added[index] / ROW_SUBTEXTS] = rows;
+        row_text_index[rows++] = index;
+    }
+    return added[index]++;
 }
+// The row a text's subtext is on, across all the texts.
+static int Row(Text *text, int subtext) { return text_rows[text - hud][subtext / ROW_SUBTEXTS]; }
 void Text_SetScale(Text *text, int subtext, float x, float y) { }
 void Text_SetColor(Text *text, int subtext, GXColor *color) {
-    if (subtext % ROW_SUBTEXTS == ROW_FOREGROUND) row_color[subtext / ROW_SUBTEXTS] = *color;
+    if (subtext % ROW_SUBTEXTS == ROW_FOREGROUND) row_color[Row(text, subtext)] = *color;
 }
 void Text_SetText(Text *text, int subtext, const char *fmt, ...) {
     if (subtext % ROW_SUBTEXTS != ROW_FOREGROUND) return;
     va_list args;
     va_start(args, fmt);
-    Format(row_text[subtext / ROW_SUBTEXTS], fmt, args);
+    Format(row_text[Row(text, subtext)], fmt, args);
     va_end(args);
 }
+static Text *RowText(int row) { return &hud[row_text_index[row]]; }
 
 // The engine ----------------------------------------------------------------
 
@@ -227,6 +240,10 @@ static void Physics(void) {
 /* kinds: each port's p_kind (PKIND_HMN, PKIND_CPU, or 3 for nobody), packed
  * a byte a port from the lowest. */
 int TestCoopInit(int kinds) {
+    // load_probe runs this once before the test does: the HUD starts over.
+    texts = rows = 0;
+    memset(hud, 0, sizeof(hud));
+    memset(added, 0, sizeof(added));
     *event_vars_ptr_loc = &vars;
     vars.event_gobj = &event;
     vars.settings = &api;
@@ -371,14 +388,19 @@ int TestCoopInfo(int key) {
     case 25: return enemy_jump_stick;
     case 26: return escape.dir;
     case 27: return volley.killed;
-    case 28: return hud.hidden;
+    case 28: return hud[0].hidden && hud[1].hidden && hud[2].hidden;
+    case 29: return !hud[0].hidden && !hud[1].hidden && !hud[2].hidden;
     }
     if (key >= 100 && key < 100 + PORTS) return ft[key - 100].phys.pos.X * 10;
     if (key >= 200 && key < 200 + PORTS) return ft[key - 200].facing_direction;
-    if (key >= 300 && key < 300 + ROW_COUNT) {
+    if (key >= 300 && key < 300 + HUD_ROWS) {
         GXColor *c = &row_color[key - 300];
         return c->r << 16 | c->g << 8 | c->b;
     }
+    // Where a row's text is, and how it lines up (0 left, 1 center, 2 right).
+    if (key >= 400 && key < 400 + HUD_ROWS) return RowText(key - 400)->trans.X;
+    if (key >= 500 && key < 500 + HUD_ROWS) return RowText(key - 500)->trans.Y;
+    if (key >= 600 && key < 600 + HUD_ROWS) return RowText(key - 600)->align;
     return -1;
 }
 char *TestCoopText(int row) { return row_text[row]; }

@@ -38,7 +38,7 @@ class LedgechaseCatalogueTests(unittest.TestCase):
         for index, (name, file, css) in enumerate((
                 ('Grab Punish Practice', 'grabpunish', 'TM/grabpunishCSS.dat'),
                 ('Passing Practice CPU Partner', 'passing', 'TM/grabpunishCSS.dat'),
-                ('Passing Practice Co-op', 'cooppassing', 'TM/coopCSS.dat'))):
+                ('Passing Practice Co-op (Beta)', 'cooppassing', 'TM/coopCSS.dat'))):
             descriptor = self.word(events + index * 4)
             self.assertEqual(self.text(self.word(descriptor)).strip(), name)
             self.assertEqual(self.text(self.word(descriptor + 8)), file)
