@@ -476,9 +476,9 @@ class LineTests(unittest.TestCase):
                       (ROOT / 'src/settings.h').read_text())
         self.assertIn('{255, 255, 255}, {255, 70, 70},', (ROOT / 'src/laser_lines.h').read_text())
         self.assertIn('GXColor c = ShadedColor(color, shade);', source)
-        self.assertIn('if (JumpLines_Ready(ft)) JumpLines_DrawDots(JumpLines_DoubleJumpLine(lines, ft), color, SHADE_BASE);',
+        self.assertIn('if (JumpLines_Ready(ft)) JumpLines_DrawDots(JumpLines_DoubleJumpLine(lines, ft), color, SHADE_BASE, true);',
                       source)
-        self.assertIn('else if (lines->frozen) JumpLines_DrawDots(lines->held, color, SHADE_BASE);', source)
+        self.assertIn('else if (lines->frozen) JumpLines_DrawDots(lines->held, color, SHADE_BASE, true);', source)
         self.assertEqual(RED, int.from_bytes(bytes([255 * 230 // 255, 70 * 230 // 255, 70 * 230 // 255, 230]), 'big'))
         # The dots, as far out.
         self.assertIn('PeakDashes(left, right, y, &PeakDots, ', source)
@@ -488,7 +488,8 @@ class LineTests(unittest.TestCase):
         self.assertIn('#define PEAK_DOT_EVERY 1.5f', dots)
         self.assertIn('#define JUMP_LINES_MULTI 5', source)
         self.assertIn('#define MULTI_JUMP_FIRST 341', source)
-        self.assertIn('.size = PEAK_LINE_WIDTH, .no_depth = true', source)
+        # Over everything (on_top true above), as the code draws it with depth testing off.
+        self.assertIn('.size = PEAK_LINE_WIDTH, .no_depth = on_top', source)
         self.assertIn('#define PEAK_LINE_WIDTH 12', (ROOT / 'src/laser_lines.h').read_text())
         helpless = re.search(r'static inline bool SideBHelpless\(int kind\) \{\s*return (.*?);', source, re.S)[1]
         names = {'FOX': FOX, 'FALCO': FALCO, 'FALCON': FALCON, 'GANONDORF': GANONDORF, 'POPO': POPO,
