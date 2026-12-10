@@ -173,18 +173,24 @@ static float SegmentDistance(Vec2 a, Vec2 b, Vec2 c) {
 /* Outcome of the shot: 0 none yet, 1 reflected, 2 shield hit, 3 hit the CPU. */
 enum { SHOT_NONE, SHOT_REFLECTED, SHOT_SHIELD, SHOT_HURT };
 static int outcome, outcome_frame, frame, press_frame, presses, guard_off;
+static int hitlag[4];
 #define HURT_RADIUS 5.f
-/* One frame after the event's think: each item moves its velocity (its
- * hitbox from pos_prev to pos), the reflector's position goes stale (Phys),
- * then the hit check: reflector, then shield, then the body. */
+/* One frame after the event's think: each item's physics moves it its
+ * velocity unless it's in hitlag; its hitbox update places a new hitbox
+ * (state 1) there, a lone spot, and sweeps a placed one (2, then 3) from
+ * where it was (pos_prev to pos); the reflector's position goes stale
+ * (Phys); then the hit check: reflector, then shield, then the body. */
 static void EngineTick(void) {
     ft[1].reflect_bubble.is_checked = 0;
     for (int i = 0; i < 4; ++i) {
         ItemData *it = &item_data[i];
-        if (!it->hitbox[0].active) continue;
         itHit *hit = &it->hitbox[0];
-        hit->pos_prev = hit->pos;
-        hit->pos.X += it->self_vel.X; hit->pos.Y += it->self_vel.Y;
+        if (!hit->active) continue;
+        if (!it->is_hitlag) { it->pos.X += it->self_vel.X; it->pos.Y += it->self_vel.Y; }
+        else if (--hitlag[i] <= 0) it->is_hitlag = 0;
+        hit->pos_prev = hit->active == 1 ? it->pos : hit->pos;
+        hit->pos = it->pos;
+        hit->active = hit->active == 1 ? 2 : 3;
         if (outcome || it->fighter_gobj == &fighter[1]) continue;
         Vec2 a = {hit->pos_prev.X, hit->pos_prev.Y}, b = {hit->pos.X, hit->pos.Y};
         float hit_radius = hit->size * it->scale, size = scale * shield_size;
@@ -235,27 +241,49 @@ void TestRallyRun(int frames) {
         EngineTick();
     }
 }
-/* A laser from x at height y (both thousandths) at speed (thousandths, signed). */
-void TestRallyLaser(int slot, int x, int y, int speed, int owner) {
+/* A laser in flight at x, height y (both thousandths), at speed (thousandths,
+ * signed): its hitbox placed there, its last step its velocity. */
+static ItemData *Shot(int slot, int x, int y, int speed, int owner) {
     ItemData *it = &item_data[slot];
     memset(it, 0, sizeof(*it));
     items[slot].userdata = it;
     it->fighter_gobj = owner < 0 ? 0 : &fighter[owner];
     it->self_vel = (Vec3){speed / 1000.f, 0, 0};
+    it->pos = (Vec3){x / 1000.f, y / 1000.f, 0};
     it->scale = 1;
-    it->hitbox[0].active = 1; it->hitbox[0].can_reflect = 1; it->hitbox[0].size = 1.f;
-    it->hitbox[0].pos = (Vec3){x / 1000.f, y / 1000.f, 0};
+    it->hitbox[0].active = 3; it->hitbox[0].can_reflect = 1; it->hitbox[0].size = 1.f;
+    it->hitbox[0].pos = it->pos;
     it->hitbox[0].pos_prev = (Vec3){(x - speed) / 1000.f, y / 1000.f, 0};
     GOBJ **link = &gobj_lists[MATCHPLINK_ITEM];
     items[slot].next = 0;
     while (*link && *link != &items[slot]) link = &(*link)->next;
     *link = &items[slot];
+    hitlag[slot] = 0;
     outcome = outcome_frame = press_frame = 0;
+    return it;
 }
-void TestRallyHitbox(int slot, int active, int can_reflect) {
-    item_data[slot].hitbox[0].active = active; item_data[slot].hitbox[0].can_reflect = can_reflect;
+void TestRallyLaser(int slot, int x, int y, int speed, int owner) { Shot(slot, x, y, speed, owner); }
+/* A laser fired this frame from a muzzle at x, y: the item's anim proc has
+ * set its velocity, but its hitbox isn't placed yet (state 1) and still
+ * holds an old shot's spots, far off, which the event mustn't read. */
+void TestRallyFire(int slot, int x, int y, int speed, int owner) {
+    ItemData *it = Shot(slot, x, y, speed, owner);
+    it->hitbox[0].active = 1;
+    it->hitbox[0].pos = (Vec3){-1000, -1000, 0};
+    it->hitbox[0].pos_prev = (Vec3){-1000 - speed / 1000.f, -1000, 0};
 }
-void TestRallyClearLasers(void) { gobj_lists[MATCHPLINK_ITEM] = 0; memset(item_data, 0, sizeof(item_data)); }
+/* A laser you just powershielded back at x, y: its last step was toward
+ * you, and its velocity (speed, toward the CPU) is the reflected one. */
+void TestRallyReflected(int slot, int x, int y, int speed) {
+    ItemData *it = Shot(slot, x, y, speed, 0);
+    it->hitbox[0].pos_prev = (Vec3){(x + speed) / 1000.f, y / 1000.f, 0};
+}
+/* The shot holds still in hitlag for this many frames. */
+void TestRallyHitlag(int slot, int frames) { item_data[slot].is_hitlag = 1; hitlag[slot] = frames; }
+void TestRallyHitbox(int slot, int can_reflect) { item_data[slot].hitbox[0].can_reflect = can_reflect; }
+void TestRallyClearLasers(void) {
+    gobj_lists[MATCHPLINK_ITEM] = 0; memset(item_data, 0, sizeof(item_data)); memset(hitlag, 0, sizeof(hitlag));
+}
 void TestRallyPose(int dx, int dy) { pose_dx = dx / 1000.f; pose_dy = dy / 1000.f; }
 void TestRallyState(int which, int state) { ft[which].state_id = state; }
 void TestRallyDead(int which) { ft[which].flags.dead = 1; }

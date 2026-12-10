@@ -27,6 +27,10 @@
 #define SHIELD_PART 0x11
 /* Melee's L/R-held bit, set beside the button. */
 #define PAD_LR_ANY 0x80000000u
+/* An item hitbox's state (itHit.active, it_8027137C): 1 is new, placed at
+ * its next update, 2 placed once, 3 sweeping from where it was. 4 holds
+ * still, and 0 is off. */
+enum { HIT_NEW = 1, HIT_SWEEP = 3 };
 
 enum { OPT_CHARACTERS, OPT_SIDE, OPT_OSDS, OPT_STRICT, OPT_SUPPRESS, OPT_CUE, OPT_HELP, OPT_EXIT };
 enum { SIDE_LEFT, SIDE_RIGHT };
@@ -155,30 +159,39 @@ static int ReflectBubble(FighterData *cpu, Vec2 *base, Vec2 *center, float *radi
 
 /* Frames from this think until a reflectable shot that isn't the CPU's own
  * first touches a bubble of radius around center, or a large number for none.
- * At this think an item's hitbox is where last frame left it, and this
- * frame's hit check sweeps it one velocity on (pos_prev to pos), so frame k
- * from now covers t in [k, k+1]. A hitbox whose last step isn't its velocity
- * (just spawned, or just reflected) is skipped for that frame. */
+ * The think (priority 3) runs after the shot's animation proc (1), which sets
+ * its velocity, even on the frame it's fired: a fighter's animation proc
+ * fires it, and its procs run that frame. Then its physics (4) moves it that
+ * velocity, its hitbox update (11) places its hitboxes on it and the hit
+ * check (13) follows. A placed hitbox (states 2 and 3) is where last frame
+ * left it, and this frame's check sweeps it one velocity on (pos_prev to
+ * pos), so frame k from now covers t in [k, k+1]. One not placed yet (state
+ * 1, fired this frame) still holds an old shot's spots, and this frame's
+ * check is the lone spot the physics moves the shot to: 0 if that touches,
+ * and otherwise its path counts on from there, a frame later. So a laser
+ * fired up close, or from on top of the CPU, is seen before it can hit. A
+ * shot in hitlag doesn't move this frame, and is skipped. */
 static float NextTouch(GOBJ *cpu_gobj, Vec2 center, float radius) {
     float best = 1e9f;
     for (GOBJ *item = (*stc_gobj_lookup)[MATCHPLINK_ITEM]; item; item = item->next) {
         ItemData *it = item->userdata;
-        if (!it || it->fighter_gobj == cpu_gobj) continue;
+        if (!it || it->fighter_gobj == cpu_gobj || it->is_hitlag) continue;
         float vx = it->self_vel.X, vy = it->self_vel.Y, speed2 = vx * vx + vy * vy;
         if (speed2 < .0001f) continue;
         for (unsigned i = 0; i < countof(it->hitbox); ++i) {
             itHit *hit = &it->hitbox[i];
-            if (!hit->active || !hit->can_reflect) continue;
-            if (fabs(hit->pos.X - hit->pos_prev.X - vx) > .5f || fabs(hit->pos.Y - hit->pos_prev.Y - vy) > .5f) continue;
+            if (hit->active < HIT_NEW || hit->active > HIT_SWEEP || !hit->can_reflect) continue;
+            int fresh = hit->active == HIT_NEW;
+            Vec2 from = fresh ? (Vec2){it->pos.X + vx, it->pos.Y + vy} : (Vec2){hit->pos.X, hit->pos.Y};
             float reach = radius + (hit->x432 ? hit->size : hit->size * it->scale);
-            float dx = hit->pos.X - center.X, dy = hit->pos.Y - center.Y;
+            float dx = from.X - center.X, dy = from.Y - center.Y;
             float toward = dx * vx + dy * vy, outside = dx * dx + dy * dy - reach * reach;
-            if (toward >= 0) continue;
             float t = 0;
             if (outside > 0) {
+                if (toward >= 0) continue;
                 float disc = toward * toward - speed2 * outside;
                 if (disc < 0) continue;
-                t = (-toward - sqrtf(disc)) / speed2;
+                t = (fresh ? 1 : 0) + (-toward - sqrtf(disc)) / speed2;
             }
             if (t < best) best = t;
         }

@@ -94,6 +94,47 @@ class RallyTests(unittest.TestCase):
                         self.assertEqual(self.info(7), self.info(8))  # Reflected on the press frame.
                         self.assertEqual(self.info(9), 1)
 
+    def test_it_powershields_a_laser_fired_point_blank_or_from_on_top_of_it(self):
+        # Fired this frame: its hitbox is placed one velocity past the muzzle
+        # in this frame's hit check, before it has moved once. From 50 out to
+        # a muzzle past the CPU's middle (it stands at +60), at Falco's
+        # lowest aerial, standing and a high laser's heights.
+        for muzzle in range(10000, 61001, 3000):
+            for y in (4100, 8090, 14000):
+                with self.subTest(muzzle=muzzle, y=y):
+                    self.m.call('TestRallyMatch')
+                    self.m.call('TestRallyRun', 1)
+                    self.m.call('TestRallyFire', 0, muzzle, y, 5000, 0)
+                    self.assertEqual(self.shoot_until_done(), REFLECTED)
+                    self.assertEqual(self.info(7), self.info(8))  # Reflected on the press frame.
+                    self.assertEqual(self.info(9), 1)
+        # Mirrored: fired from the right at the CPU on the left.
+        self.m.call('TestRallyMatch')
+        self.m.call('TestRallyRun', 1)
+        self.m.call('TestRallySetRow', OPT_SIDE, 1)
+        self.m.call('TestRallyFire', 0, -52000, 8090, -5000, 0)
+        self.assertEqual(self.shoot_until_done(), REFLECTED)
+        self.assertEqual(self.info(7), self.info(8))
+
+    def test_a_laser_you_just_powershielded_back_is_seen_at_once(self):
+        # Its last step went toward you; its velocity now comes at the CPU,
+        # already inside the reflector's reach, close enough to hit it this frame.
+        self.m.call('TestRallyRun', 1)
+        self.m.call('TestRallyReflected', 0, 51000, 11000, 3500)
+        self.assertEqual(self.shoot_until_done(), REFLECTED)
+        self.assertEqual(self.info(7), self.info(8))
+
+    def test_a_laser_in_hitlag_gets_no_press_until_it_moves(self):
+        # Just outside the reflector's reach: it would press now, and the
+        # reflector would be gone by the time the laser moves on.
+        self.m.call('TestRallyRun', 1)
+        self.m.call('TestRallyLaser', 0, 47500, 11000, 5000, 0)
+        self.m.call('TestRallyHitlag', 0, 3)
+        self.m.call('TestRallyRun', 3)
+        self.assertEqual(self.info(9), 0)
+        self.assertEqual(self.shoot_until_done(), REFLECTED)
+        self.assertEqual(self.info(7), self.info(8))
+
     def test_it_powershields_from_either_side(self):
         self.m.call('TestRallyRun', 1)
         self.m.call('TestRallySetRow', OPT_SIDE, 1)
@@ -122,7 +163,7 @@ class RallyTests(unittest.TestCase):
         self.assertEqual(self.info(9), 0)
         self.m.call('TestRallyClearLasers')
         self.m.call('TestRallyLaser', 0, -50000, 6000, 5000, 0)
-        self.m.call('TestRallyHitbox', 0, 1, 0)  # Not reflectable: it hits.
+        self.m.call('TestRallyHitbox', 0, 0)  # Not reflectable: it hits.
         self.assertEqual(self.shoot_until_done(), HURT)
         self.assertEqual(self.info(9), 0)
         self.m.call('TestRallyClearLasers')
