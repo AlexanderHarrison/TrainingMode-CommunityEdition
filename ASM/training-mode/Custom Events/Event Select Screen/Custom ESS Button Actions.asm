@@ -175,6 +175,15 @@ CheckToSwitchPage_Turn:
     li r5, 1
     rlwinm. r0, r3, 0, 24, 24
     bne SwitchPage
+    # C-stick up and down turn a screen of the list (PageEvents). The repeat's
+    # low word (r4) has the raw buttons: PAD_SUBSTICK_UP is 0x100000 and
+    # PAD_SUBSTICK_DOWN 0x200000, so they repeat while held like the stick.
+    li r25, -9
+    andis. r0, r4, 0x0010
+    bne PageEvents
+    li r25, 9
+    andis. r0, r4, 0x0020
+    bne PageEvents
 
 RedrawColorHint:
     # Z went down or up: the box changes between the highlighted event's
@@ -443,6 +452,57 @@ SwitchPage_RowHeight:
     branchl r12, SFX_MenuCommonSound
 
     b exit
+
+PageEvents:
+    # r25 is -9 for up, 9 for down: the nine rows the screen shows. The list
+    # scrolls a whole screen and the cursor keeps its row, so the next nine
+    # events come into view, unless that would scroll past either end of the
+    # list: then it stops at the first or last screen, and the cursor moves
+    # nine events or to the first or last event, whichever is nearer.
+    lwz r24, -0x4A40(r13)
+    lwz r24, 0x2C(r24)
+    lbz r26, 0(r24)             # row
+    lwz r27, 4(r24)             # scroll
+    SettingsRead SettingsField_Page, 3
+    rtocbl r12, TM_GetPageEventNum
+    mr r23, r3                  # last event
+    add r22, r27, r26           # the highlighted event
+    add r3, r22, r25
+    cmpwi r3, 0
+    bge PageEvents_CheckLast
+    li r3, 0
+PageEvents_CheckLast:
+    cmpw r3, r23
+    ble PageEvents_Moved
+    mr r3, r23
+PageEvents_Moved:
+    # Already on the first or last event: let the native screen have the frame.
+    cmpw r3, r22
+    beq exit
+    mr r22, r3                  # the event to highlight
+    add r4, r27, r25            # scroll
+    subi r5, r23, 8             # the last scroll, below 0 for nine events or fewer
+    cmpw r4, r5
+    ble PageEvents_CheckTop
+    mr r4, r5
+PageEvents_CheckTop:
+    cmpwi r4, 0
+    bge PageEvents_Place
+    li r4, 0
+PageEvents_Place:
+    sub r5, r22, r4             # row
+    stw r4, 4(r24)
+    stb r5, 0(r24)
+    li r3, 2
+    branchl r12, SFX_MenuCommonSound
+    # Draw it as the X jump does after it moves the cursor (Jump Down.asm):
+    # the native redraw of the rows, description, high score and character,
+    # with the cursor's height from Jump Down - Update Cursor.asm. It expects
+    # r28 to point at the row and scroll.
+    restore
+    lwz r28, -0x4A40(r13)
+    lwz r28, 0x2C(r28)
+    branch r12, 0x8024d9dc
 
 RecolorEvent:
     # r25 is -1 for left, 1 for right. The 16 choices, Default then the OSD
