@@ -12,7 +12,12 @@
  * The main floor's and top platform's lines run from blast zone to blast zone,
  * and a side platform's from its side's blast zone to the middle, from its
  * live collision line, as the Fox and Falco Hop Peak Lines codes draw them.
- * The dashes are src/peak_dashes.h's, as in the events.
+ * Above them all, a light red dotted line from blast zone to blast zone at the
+ * highest double jump: from a full hop's apex off the highest floor there is
+ * now (the top platform, Stadium's side ones, or the main floor), as
+ * src/jump_lines.h's JumpLines_DrawHops draws it, in the Double Jump Lines
+ * default, red, lightened as over the top platform.
+ * The dashes and dots are src/peak_dashes.h's, as in the events.
  * tables.h, which scripts/whole_cast_hop_peak_lines.py writes from the ISO,
  * has the heights and the stages. No Training Mode exports; it only reads
  * game state and draws. */
@@ -50,9 +55,10 @@
 #define SUNK 1.f      /* and SUNK_PLATFORM: a platform closer than this to the main floor is sunk */
 enum { SHADE_DARK, SHADE_BASE, SHADE_LIGHT };
 
-/* The short hop's and full hop's colors, the events' defaults: Orange and Teal
- * (laser_lines.h's LineColors). */
-static const unsigned char hop_rgb[2][3] = {{255, 150, 40}, {0, 180, 160}};
+/* The short hop's, the full hop's and the double jump's colors, the events'
+ * defaults: Orange, Teal and Red (laser_lines.h's LineColors). */
+enum { COLOR_SHORT_HOP, COLOR_FULL_HOP, COLOR_DOUBLE_JUMP };
+static const unsigned char line_rgb[3][3] = {{255, 150, 40}, {0, 180, 160}, {255, 70, 70}};
 
 /* Online (Slippi's in-game scene, major 8 minor 2, with its buffer), only the
  * local player's port; otherwise a human's, not a CPU's. */
@@ -65,10 +71,10 @@ static int yours(int port) {
 
 /* laser_lines.h's ShadedColor, as RGBA: 3/5 of each channel over the main
  * floor, halfway to white over the top platform, at alpha 230, premultiplied. */
-static unsigned shaded(int hop, int shade) {
+static unsigned shaded(int color, int shade) {
     unsigned rgba = ALPHA;
     for (int i = 0; i < 3; ++i) {
-        int v = hop_rgb[hop][i];
+        int v = line_rgb[color][i];
         v = shade == SHADE_DARK ? v * 3 / 5 : shade == SHADE_LIGHT ? v + (255 - v) / 2 : v;
         rgba |= (unsigned)(v * ALPHA / 255) << (24 - 8 * i);
     }
@@ -139,8 +145,10 @@ static void vertex(float x, float y, unsigned rgba) {
 
 /* Each character that's yours, once, in port order (two humans on the same
  * character share its lines), then on a legal stage each one's two dashed
- * lines over each floor, in one GX_LINES batch. Every frame, so Zelda's and
- * Sheik's swap when they transform. */
+ * lines over each floor, then each one's dotted highest double jump over the
+ * highest floor (the main floor's line runs blast zone to blast zone), in one
+ * GX_LINES batch. Every frame, so Zelda's and Sheik's swap when they
+ * transform. */
 static void draw(GOBJ *gobj, int pass) {
     if (pass != 2) return; /* The match camera draws three passes: the lines once. */
     int kinds[PORTS], count = 0;
@@ -159,17 +167,23 @@ static void draw(GOBJ *gobj, int pass) {
     if (at == countof(hop_stages)) return; /* Not a legal stage: the platform lines aren't known. */
     Floor list[FLOORS];
     int n = floors(&hop_stages[at], list), vertices = 0;
+    float left = list[0].left, right = list[0].right, top = list[0].y;
     const PeakPattern *patterns[2] = {&PeakShortHop, &PeakFullHop};
-    for (int f = 0; f < n; ++f)
+    for (int f = 0; f < n; ++f) {
         for (int hop = 0; hop < 2; ++hop) vertices += count * PeakDashes(list[f].left, list[f].right, 0, patterns[hop], 0, 0);
+        if (list[f].y > top) top = list[f].y;
+    }
+    vertices += count * PeakDashes(left, right, 0, &PeakDots, 0, 0);
     begin(vertices);
     for (int f = 0; f < n; ++f) {
-        unsigned colors[2] = {shaded(0, list[f].shade), shaded(1, list[f].shade)};
+        unsigned colors[2] = {shaded(COLOR_SHORT_HOP, list[f].shade), shaded(COLOR_FULL_HOP, list[f].shade)};
         for (int k = 0; k < count; ++k)
             for (int hop = 0; hop < 2; ++hop)
                 PeakDashes(list[f].left, list[f].right, list[f].y + hop_heights[kinds[k]][hop], patterns[hop], colors[hop],
                            vertex);
     }
+    unsigned highest = shaded(COLOR_DOUBLE_JUMP, SHADE_LIGHT);
+    for (int k = 0; k < count; ++k) PeakDashes(left, right, top + hop_heights[kinds[k]][2], &PeakDots, highest, vertex);
 }
 
 void gecko_match_start(void) {

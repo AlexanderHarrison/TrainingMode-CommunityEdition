@@ -1,5 +1,5 @@
     # Shared body of the Fox and Falco Hop Peak Lines codes. Each character's
-    # .asm sets FIGHTER_KIND, defines character_data (its two heights),
+    # .asm sets FIGHTER_KIND, defines character_data (its three heights),
     # stage_data (the legal stages) and original_instruction (the instruction
     # its hook replaces), then includes this file. scripts/hop_peak_lines.py
     # writes the .asm files from the ISO.
@@ -14,7 +14,11 @@
     # from blast zone to blast zone, and a side platform's from its side's blast zone
     # to the middle (x = 0), so the two sides read apart. Each is darker over
     # the main floor and lighter over the top platform, Target Practice's
-    # shades (ShadedColor in src/laser_lines.h). Platforms come from
+    # shades (ShadedColor in src/laser_lines.h). Above them all, a light red
+    # dotted line from blast zone to blast zone where the highest double
+    # jump's laser flies: from a full hop's apex off the highest floor there
+    # is now (the top platform, Stadium's side ones, or the main floor), as
+    # src/jump_lines.h's JumpLines_DrawHops draws it. Platforms come from
     # their live collision lines, so Fountain's lines follow its side platforms
     # and go while one is sunk into the stage, and a platform whose line the
     # game has turned off (Stadium's, during a transformation) has none. The
@@ -73,10 +77,13 @@
     .set D_SUNK, 0x08                # a platform closer than this to the main floor is sunk
     .set D_DASH_FROM, 0x0C           # the first dash's start: a multiple of each pattern's every left of every blast zone
     .set D_PATTERNS, 0x10            # the short hop's dashes, then the full hop's: each one's length, then how far apart they start
-    .set D_KIND, 0x20
-    .set D_COLORS, 0x24              # each shade's short hop line, then its full hop's
-    .set D_HEIGHTS, 0x3C             # character_data, in the same order
-    .set D_STAGES, 0x44              # stage_data
+    .set D_DOTS, 0x20                # the highest double jump's dots, the same way
+    .set D_KIND, 0x28
+    .set D_COLORS, 0x2C              # each shade's short hop line, then its full hop's
+    .set D_DJ_COLOR, 0x44            # the highest double jump's line
+    .set D_HEIGHTS, 0x48             # character_data, in the same order: the short hop's, the full hop's,
+    .set D_HIGHEST, 0x50             # then the highest double jump's
+    .set D_STAGES, 0x54              # stage_data
 
     # A floor's shade: its colors' offset from D_COLORS.
     .set SHADE_DARK, 0x0             # the main floor
@@ -89,6 +96,7 @@
     .set LEFT, 0x50
     .set RIGHT, 0x54
     .set MAIN_Y, 0x58
+    .set TOP_Y, 0x5C                 # the highest floor's y
 
 #############################
 ## Match start: create GObj
@@ -170,6 +178,7 @@ FoundStage:
     lfs f2, RIGHT(r1)
     lfs f3, 0x4(r30)
     stfs f3, MAIN_Y(r1)
+    stfs f3, TOP_Y(r1)
     stfs f1, 0x0(r29)
     stfs f2, 0x4(r29)
     stfs f3, 0x8(r29)
@@ -237,6 +246,10 @@ StoreFloor:
     stw r26, 0xC(r29)
     addi r29, r29, FLOOR_SIZE
     addi r25, r25, 1
+    lfs f0, TOP_Y(r1)
+    fcmpo cr0, f5, f0
+    ble NextPlatform
+    stfs f5, TOP_Y(r1)               # The highest floor yet.
 NextPlatform:
     addi r28, r28, 1
     cmpwi r28, PLATFORMS
@@ -264,6 +277,12 @@ CountHop:
     addi r29, r29, FLOOR_SIZE
     subic. r27, r27, 1
     bgt CountFloor
+    lfs f1, LEFT(r1)                 # and the highest double jump's dots.
+    lfs f2, RIGHT(r1)
+    li r5, 0
+    addi r7, r31, D_DOTS
+    bl Dashes
+    add r24, r24, r3
     mr r4, r24
     li r3, GX_LINES
     li r5, LINE_WIDTH
@@ -296,6 +315,18 @@ Hop:
     subic. r25, r25, 1
     bgt Floor
 
+    # Then the highest double jump's dotted line, across, over the highest
+    # floor.
+    lfs f1, LEFT(r1)
+    lfs f2, RIGHT(r1)
+    lfs f3, TOP_Y(r1)
+    lfs f0, D_HIGHEST(r31)
+    fadds f3, f3, f0
+    lwz r4, D_DJ_COLOR(r31)
+    li r5, 1
+    addi r7, r31, D_DOTS
+    bl Dashes
+
 DrawExit:
     lmw r24, 0x60(r1)
     lwz r0, 0x84(r1)
@@ -305,7 +336,7 @@ DrawExit:
 
 ########################################################
 ## Dashes(f1 left, f2 right, f3 y, r4 color, r5 draw,
-## r7 pattern): src/peak_dashes.h's PeakDashes. The
+## r7 pattern): src/peak_dashes.h's PeakDashes, dots too. The
 ## dashes of the line from left to right at y, each the
 ## pattern's length from every multiple of its every,
 ## cut to the line, to the GX FIFO (r26) unless r5 is 0.
@@ -423,6 +454,8 @@ DataTable:
     .float 5.0                       # PEAK_SH_EVERY
     .float 6.0                       # PEAK_FH_DASH
     .float 12.0                      # PEAK_FH_EVERY
+    .float 0.5                       # PEAK_DOT
+    .float 1.5                       # PEAK_DOT_EVERY
     .long FIGHTER_KIND
     # Training Mode's Orange (FF9628) and Teal (00B4A0) at alpha 230,
     # premultiplied, in ShadedColor's shades: 3/5 of each channel over the
@@ -434,6 +467,7 @@ DataTable:
     .long 0x00A290E6                 # teal
     .long 0xE6B684E6                 # SHADE_LIGHT: orange
     .long 0x72C3BAE6                 # teal
+    .long 0xE69292E6                 # D_DJ_COLOR: red (FF4646, the Double Jump Lines default), SHADE_LIGHT
     character_data
     stage_data
 

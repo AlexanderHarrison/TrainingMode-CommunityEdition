@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "build/test-deps"))
 from unicorn import (Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE,
                      UC_HOOK_MEM_WRITE)
 from unicorn import ppc_const as reg
-from peak_dashes import HOPS, SHORT_HOP, dashed, dashes, vertices
+from peak_dashes import DOTS, HOPS, SHORT_HOP, dashed, dashes, vertices
 
 _spec = importlib.util.spec_from_file_location('hop_peak_lines', ROOT / 'scripts/hop_peak_lines.py')
 numbers = importlib.util.module_from_spec(_spec)
@@ -34,6 +34,9 @@ ORANGE, TEAL = 0xE68724E6, 0x00A290E6  # Premultiplied RGBA: Target Practice's d
 # Each floor's (short hop, full hop) colors, Target Practice's shades of them (ShadedColor): darker
 # over the main floor, Orange and Teal over a side platform and lighter over the top platform.
 DARK, BASE, LIGHT = (0x8A5115E6, 0x006156E6), (ORANGE, TEAL), (0xE6B684E6, 0x72C3BAE6)
+# The highest double jump's line: the Double Jump Lines default, red (FF4646), lightened as over the
+# top platform (FFA2A2), premultiplied.
+DJ_LIGHT = 0xE69292E6
 SUNK = 1.0
 # External stage ID: line count, the platform lines' live ends (as the game
 # starts them), and the main floor at x = 0. From notes/LEGAL-STAGE-PLATFORMS.md;
@@ -101,8 +104,17 @@ def replaced(words):
 
 def heights(name):
     """character_data's (short hop, full hop) peak lasers, from the code's .asm."""
+    return character_data(name)[:2]
+
+
+def highest(name):
+    """character_data's highest double jump laser, from the code's .asm."""
+    return character_data(name)[2]
+
+
+def character_data(name):
     text = numbers.asm_path(name).read_text()
-    return tuple(f32(float(v)) for v in re.findall(r'^\s*\.float ([-\d.]+)', text, re.M)[:2])
+    return tuple(f32(float(v)) for v in re.findall(r'^\s*\.float ([-\d.]+)', text, re.M)[:3])
 
 
 def stage_table(name):
@@ -294,14 +306,28 @@ def groups(pieces):
 
 
 def expected(name, stage, lines, enabled, blast):
-    """expected_lines' dashes."""
-    return dashed(expected_lines(name, stage, lines, enabled, blast))
+    """expected_lines' dashes, then expected_top's dots."""
+    return (dashed(expected_lines(name, stage, lines, enabled, blast)) +
+            dashed([expected_top(name, stage, lines, enabled, blast)], (DOTS,)))
+
+
+def expected_top(name, stage, lines, enabled, blast):
+    """The highest double jump's line: across, over the highest floor, in light red."""
+    top = max(y for _, _, y, _ in floors(name, stage, lines, enabled, blast))
+    return f32(blast[0]), f32(blast[1]), f32(top + highest(name)), DJ_LIGHT
 
 
 def expected_lines(name, stage, lines, enabled, blast):
     """The main floor's two lines across, darker, then each enabled platform's, in the
     code's stage order, on its side of the middle, or across it and lighter, unless it's sunk."""
     short, full = heights(name)
+    return [(left, right, f32(f32(y) + height), color)
+            for left, right, y, shade in floors(name, stage, lines, enabled, blast)
+            for height, color in zip((short, full), shade)]
+
+
+def floors(name, stage, lines, enabled, blast):
+    """expected_lines' floors, (left, right, y, shade)."""
     platforms, main = stage_table(name)[stage]
     floors = [(blast[0], blast[1], main, DARK)]
     for line in platforms:
@@ -315,9 +341,7 @@ def expected_lines(name, stage, lines, enabled, blast):
         left = blast[0] if not (ax > 0 and bx > 0) else 0.0
         right = blast[1] if not (ax < 0 and bx < 0) else 0.0
         floors.append((left, right, y, BASE if side else LIGHT))
-    floors = [(f32(left), f32(right), y, shade) for left, right, y, shade in floors]
-    return [(left, right, f32(f32(y) + height), color)
-            for left, right, y, shade in floors for height, color in zip((short, full), shade)]
+    return [(f32(left), f32(right), y, shade) for left, right, y, shade in floors]
 
 
 class HookTests(unittest.TestCase):
@@ -421,6 +445,16 @@ class DrawTests(unittest.TestCase):
         settings = (ROOT / 'src/settings.h').read_text()
         self.assertIn('#define TM_TARGETS_SH_COLOR_DEFAULT (TM_COLOR_ORANGE - TM_COLOR_WHITE)', settings)
         self.assertIn('#define TM_TARGETS_FH_COLOR_DEFAULT (TM_COLOR_TEAL - TM_COLOR_WHITE)', settings)
+        # The highest double jump's line: the Double Jump Lines color, red by default, lightened as
+        # over the top platform, dotted, over the highest floor (JumpLines_DrawHops).
+        self.assertIn('#define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)', settings)
+        self.assertEqual(DJ_LIGHT, shaded('Red', LIGHT))
+        self.assertIn('JumpLines_DrawDots(top + lines->highest, dj_color, SHADE_LIGHT);', source)
+        self.assertIn('lines->highest = FullHopApex(ft) + lines->dj_rise + blaster->air;', source)
+        dots = (ROOT / 'src/peak_dashes.h').read_text()
+        self.assertIn('#define PEAK_DOT .5f', dots)
+        self.assertIn('#define PEAK_DOT_EVERY 1.5f', dots)
+        self.assertEqual(DOTS, (0.5, 1.5))
         # Both codes list the same stages, the six legal ones.
         self.assertEqual(stage_table('Fox'), stage_table('Falco'))
         self.assertEqual(set(stage_table('Fox')), set(STAGES))
@@ -449,6 +483,8 @@ class DrawTests(unittest.TestCase):
         # Fox's short hop rises 2.1 on its first frame (no gravity) and then 8.55, and his
         # full hop 3.68 and then 27.6: B on airborne frames 2 and 8 shoot from those peaks,
         # 10.65 and 31.28, with his aerial laser 9.55 over TopN: 20.20 and 40.83 over each floor.
+        # A double jump from the full hop's 31.28 peak rises 40.204 more: its laser flies 81.031
+        # over the top platform's 54.4.
         m = self.m
         m.add_player(3, CODES['Fox'][0])
         m.set_stage(31)
@@ -459,7 +495,7 @@ class DrawTests(unittest.TestCase):
             (-224, 0, 47.397, ORANGE), (-224, 0, 68.027, TEAL),                # the left platform, to the middle
             (-224, 224, 74.597, 0xE6B684E6), (-224, 224, 95.227, 0x72C3BAE6),  # the top one, across, lighter
             (0, 224, 47.397, ORANGE), (0, 224, 68.027, TEAL),                  # the right one, from the middle
-        ])
+        ]) + dashed([(-224, 224, 135.431, DJ_LIGHT)], (DOTS,))  # The highest double jump, over the top one.
         self.assertEqual(count, 2 * len(wanted))
         got = [(round(l, 3), round(r, 3), round(y, 3), color) for l, r, y, color in lines]
         self.assertEqual(got, wanted)
@@ -480,6 +516,9 @@ class DrawTests(unittest.TestCase):
         m.draw('Falco')
         (_, _, count), lines = m.drawn()
         wanted = dashed([(-246, 246, 20.76, DARK[0]), (-246, 246, 60.82, DARK[1])])  # The main floor's shade.
+        # A double jump from the full hop's 51.5 peak rises 41.778, and the laser is 9.32 up: 102.598,
+        # over the main floor, the only one.
+        wanted += dashed([(-246, 246, 102.598, DJ_LIGHT)], (DOTS,))
         self.assertEqual(count, 2 * len(wanted))
         self.assertEqual([(l, r, round(y, 3), c) for l, r, y, c in lines], wanted)
 
@@ -504,12 +543,14 @@ class DrawTests(unittest.TestCase):
                 m.draw('Fox')
                 wanted = expected_lines('Fox', 2, m.lines, m.enabled, m.blast)
                 self.assertEqual([w[2] for w in wanted[2:4]], [f32(left + h) for h in heights('Fox')])
-                self.assertLines(m.drawn(), dashed(wanted))
+                self.assertLines(m.drawn(), expected('Fox', 2, m.lines, m.enabled, m.blast))
+                # The top platform is the highest floor wherever the side ones go.
+                self.assertEqual(groups(m.drawn()[1])[-1][1:], (f32(42.75 + highest('Fox')), DJ_LIGHT))
         # Hidden, the game leaves a side platform 0.375 up, inside the stage: no lines.
         m.move(1, (49.5, 0.375), (21.0, 0.375))
         m.draw('Fox')
         self.assertLines(m.drawn(), expected('Fox', 2, m.lines, m.enabled, m.blast))
-        self.assertEqual(len(groups(m.drawn()[1])), 6)
+        self.assertEqual(len(groups(m.drawn()[1])), 7)  # Three floors' two, and the highest double jump's.
 
     def test_a_platform_the_game_turns_off_has_no_lines(self):
         m = self.m
@@ -519,13 +560,15 @@ class DrawTests(unittest.TestCase):
         m.enabled = set()
         m.draw('Falco')
         self.assertLines(m.drawn(), expected('Falco', 3, m.lines, m.enabled, m.blast))
-        self.assertEqual(len(groups(m.drawn()[1])), 2)
+        self.assertEqual(len(groups(m.drawn()[1])), 3)
+        # Its highest double jump comes off the main floor, then, not the platforms that are gone.
+        self.assertEqual(groups(m.drawn()[1])[-1][1:], (f32(0 + highest('Falco')), DJ_LIGHT))
         # One at a time, on Battlefield.
         m.set_stage(31)
         m.enabled = {2, 4}
         m.draw('Falco')
         self.assertLines(m.drawn(), expected('Falco', 31, m.lines, m.enabled, m.blast))
-        self.assertEqual(len(groups(m.drawn()[1])), 6)
+        self.assertEqual(len(groups(m.drawn()[1])), 7)
 
     def test_the_lines_reach_the_live_blast_zones(self):
         m = self.m
@@ -534,9 +577,10 @@ class DrawTests(unittest.TestCase):
         m.blast = (-160.25, 190.5)
         m.draw('Fox')
         lines = m.drawn()[1]
-        self.assertEqual({(l, r) for l, r, _, _ in lines},
+        self.assertEqual({(l, r) for l, r, _, c in lines if c != DJ_LIGHT},
                          {d for p in HOPS for l, r in ((-160.25, 190.5), (-160.25, 0), (0, 190.5))
                           for d in dashes(l, r, p)})
+        self.assertEqual([(l, r) for l, r, _, c in lines if c == DJ_LIGHT], dashes(-160.25, 190.5, DOTS))
         # The main floor's short hop line: -160.25 is in the gap after the dash from -165, so the
         # first starts at -160, and 190.5 inside the one from 190, so the last is cut there.
         main = groups(lines)[0][0]
@@ -612,6 +656,18 @@ class IsoTests(unittest.TestCase):
             self.assertAlmostEqual(short, laser_heights.peak_laser(a, c, a['hop_v'])[0], places=5)
             self.assertAlmostEqual(full, laser_heights.peak_laser(a, c, a['jump_v'])[0], places=5)
             self.assertEqual((round(short, 3), round(full, 3)), by_hand)
+        # The highest double jump: from the full hop's apex (its first frame rises the whole speed),
+        # the double jump's rise and the laser, as Target Practice's FullHopDoubleJump and the line.
+        for name, by_hand in (('Fox', 81.031), ('Falco', 102.598)):
+            fighter = laser_heights.Fighter(self.iso, name)
+            a, c = fighter.attr, fighter.constants()
+            want = (a['jump_v'] + laser_heights.rise(a['jump_v'], a['gravity']) +
+                    laser_heights.rise(a['jump_v'] * a['air_jump_mult'], a['gravity']) + c['air'])
+            self.assertAlmostEqual(highest(name), want, places=5)
+            self.assertAlmostEqual(highest(name), max(laser_heights.hop(a['jump_v'], a['gravity'], a['terminal'])) +
+                                   laser_heights.rise(a['jump_v'] * a['air_jump_mult'], a['gravity']) + c['air'],
+                                   places=4)
+            self.assertEqual(round(highest(name), 3), by_hand)
 
     def test_the_platform_lines_are_the_legal_stages(self):
         # The same lines Target Practice's FindPlatform picks from, by DAT ID.

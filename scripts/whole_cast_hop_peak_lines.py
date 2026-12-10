@@ -9,6 +9,12 @@ the floor jumped from, the same heights Grabs-ercise's Hop Peak Lines use
 - Fox and Falco: the highest laser each hop can shoot (scripts/hop_peak_lines.py's
   peaks, laser_heights.peak_laser), as their own Hop Peak Lines codes draw.
 
+And the highest double jump's line above the floor (JumpLines.highest): from a full
+hop's apex (its first frame rises the whole speed, then laser_heights.rise), the top
+of the character in its double jump (JumpTops' third column, Kirby's and
+Jigglypuff's first jump in the air), or for Fox and Falco the double jump's rise and
+the laser (hop_peak_lines.peaks).
+
 And each legal stage's platform lines and main floor height, the Fox and Falco
 codes' (hop_peak_lines.stage_numbers).
 
@@ -21,6 +27,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hop_peak_lines  # noqa: E402
 import jump_tops  # noqa: E402
+import laser_heights  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / 'slippi-gecko-codes/whole-cast-hop-peak-lines'
@@ -28,15 +35,22 @@ TABLES = FOLDER / 'tables.h'
 LASERS = {1: 'Fox', 22: 'Falco'}
 
 
+def apex(attr):
+    """A full hop's apex above the floor: its first frame rises the whole speed, then gravity
+    before each move (src/jump_lines.h's FullHopApex)."""
+    return attr['jump_v'] + laser_heights.rise(attr['jump_v'], attr['gravity'])
+
+
 def numbers(iso):
-    """([(short hop, full hop) for each kind, Mario to Roy], {kind: peaks} for Fox and
-    Falco, [(external ID, name, [platform lines], main floor y)])."""
-    tops, _ = jump_tops.measure(iso)
-    heights = [tops[kind][:2] for kind in range(len(jump_tops.CAST))]
+    """([(short hop, full hop, highest double jump) for each kind, Mario to Roy], {kind: peaks}
+    for Fox and Falco, [(external ID, name, [platform lines], main floor y)])."""
+    attrs = {}
+    tops, _ = jump_tops.measure(iso, attrs)
+    heights = [(*tops[kind][:2], apex(attrs[kind]) + tops[kind][2]) for kind in range(len(jump_tops.CAST))]
     lasers = {}
     for kind, name in LASERS.items():
         lasers[kind] = hop_peak_lines.peaks(iso, name)
-        heights[kind] = (lasers[kind]['short'], lasers[kind]['full'])
+        heights[kind] = (lasers[kind]['short'], lasers[kind]['full'], lasers[kind]['highest'])
     return heights, lasers, hop_peak_lines.stage_numbers(iso)
 
 
@@ -48,22 +62,24 @@ def header(heights, lasers, stages):
         ' * Each kind\'s short hop and full hop line above the floor it hops from, Mario to',
         ' * Roy: the top of the character at the hop\'s peak (scripts/jump_tops.py, the events\'',
         ' * JumpTops), or for Fox and Falco the highest laser the hop can shoot (as their own',
-        ' * Hop Peak Lines codes). Then each legal stage: its external ID, its platform lines',
-        ' * (NO_LINE: none) and the main floor\'s height at x = 0. */',
+        ' * Hop Peak Lines codes). Then the highest double jump\'s: from the full hop\'s apex,',
+        ' * the top of the character in its double jump, or Fox\'s and Falco\'s laser. Then',
+        ' * each legal stage: its external ID, its platform lines (NO_LINE: none) and the main',
+        ' * floor\'s height at x = 0. */',
         f'#define HOP_KINDS {len(heights)}',
         f'#define PLATFORMS {hop_peak_lines.PLATFORMS}',
         f'#define NO_LINE 0x{hop_peak_lines.NO_LINE:02X}',
         '',
-        'static const float hop_heights[HOP_KINDS][2] = {',
+        'static const float hop_heights[HOP_KINDS][3] = {',
     ]
-    for kind, (short, full) in enumerate(heights):
+    for kind, (short, full, highest) in enumerate(heights):
         note = jump_tops.NAMES[kind]
         if kind in lasers:
             n = lasers[kind]
             note += f": lasers, B on frames {n['hop_press']} and {n['jump_press']}"
         elif kind == jump_tops.NANA:
             note += ": Popo's"
-        out.append(f'    {{{short:.6f}f, {full:.6f}f}},'.ljust(32) + f'/* {note} */')
+        out.append(f'    {{{short:.6f}f, {full:.6f}f, {highest:.6f}f}},'.ljust(46) + f'/* {note} */')
     out += [
         '};',
         '',
@@ -85,9 +101,10 @@ def main():
     path = args[0] if args else str(ROOT / 'melee.iso')
     with open(path, 'rb') as iso:
         heights, lasers, stages = numbers(iso)
-    for kind, (short, full) in enumerate(heights):
+    for kind, (short, full, highest) in enumerate(heights):
         extra = ' (lasers)' if kind in lasers else ''
-        print(f'{jump_tops.NAMES[kind]}: short hop {short:.4f}, full hop {full:.4f}{extra}')
+        print(f'{jump_tops.NAMES[kind]}: short hop {short:.4f}, full hop {full:.4f}, '
+              f'highest double jump {highest:.4f}{extra}')
     if '--write' in sys.argv:
         TABLES.parent.mkdir(exist_ok=True)
         TABLES.write_text(header(heights, lasers, stages), newline='\n')

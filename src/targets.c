@@ -353,11 +353,11 @@ static GXColor text_white = {255, 255, 255, 255};
 // Heights ---------------------------------------------------------------------
 
 /* A full hop's apex, with no B on its first frame (see Jumps: the first frame
- * rises the whole speed), then a double jump from there (Rise and
- * DoubleJumpRise are in jump_lines.h). */
+ * rises the whole speed), then a double jump from there (FullHopApex and
+ * DoubleJumpRise are in jump_lines.h, whose Hop Peak Lines mark this plus the
+ * aerial laser over the highest floor). */
 static float FullHopDoubleJump(FighterData *ft) {
-    float velocity = ft->attr.jump_v_initial_velocity;
-    return velocity + Rise(velocity, ft->attr.gravity) + DoubleJumpRise(ft);
+    return FullHopApex(ft) + DoubleJumpRise(ft);
 }
 
 /* Jump, Shots, JumpShots, Walks and PeakPress walk a hop (laser_jumps.h,
@@ -810,7 +810,8 @@ static void Targets_GX(GOBJ *gobj, int pass) {
     if (pass != 2) return;
     // Under the targets. The heights are the fighter's, known from its first frame.
     if (checked && Options_Main[OPT_LINES].val)
-        JumpLines_DrawHops(&jump_lines, Options_Main[OPT_SH_COLOR].val, Options_Main[OPT_FH_COLOR].val);
+        JumpLines_DrawHops(&jump_lines, Options_Main[OPT_SH_COLOR].val, Options_Main[OPT_FH_COLOR].val,
+                           TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_DOUBLE_JUMP));
     int low = Options_Main[OPT_LOW_LINE].val;
     if (checked && low > 0 && low < TM_TARGETS_LOW_LINE_COUNT) DrawLowLines(low);
     GOBJ *you = Fighter_GetGObj(0);

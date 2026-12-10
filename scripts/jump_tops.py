@@ -265,9 +265,10 @@ class Fighter:
         return self.walk(self.gravity_walk(self.multi[n - 1], True), f'JumpAerialF{n}', 'FallAerial', False)
 
 
-def measure(iso):
+def measure(iso, attrs=None):
     """{kind: (short hop, full hop, double jump)} and {kind: [jumps in the air]}: the top's
-    highest above where each jump started."""
+    highest above where each jump started. `attrs`, a dict if given, gets each kind's jump
+    attributes (Fighter.attr: jump_v, hop_v, air_jump_mult, gravity, terminal)."""
     tops, multi = {}, {}
     co = f.archive(f.read_file(iso, 'PlCo.dat'))
     for kind, prefix in enumerate(CAST):
@@ -281,7 +282,11 @@ def measure(iso):
         else:
             dj = ft.double_jump()[0]
         tops[kind] = (ft.hop(a['hop_v'])[0], ft.hop(a['jump_v'])[0], dj)
+        if attrs is not None:
+            attrs[kind] = a
     tops[NANA] = tops[POPO]
+    if attrs is not None:
+        attrs[NANA] = attrs[POPO]
     return tops, multi
 
 

@@ -26,6 +26,7 @@ CODES = {
                  "Orange, short dashes: a short hop's highest laser. Teal, long dashes: a full hop's. Over each floor."),
 }
 SHADES = 'Darker over the main floor, lighter over the top platform. Fighters draw over them.'
+HIGHEST = 'Light red dots on top: the highest double jump laser, from a full hop off the highest floor.'
 NOTE = 'Legal stages, while this character is in the match. Side platform lines stop at the middle. Visual only.'
 
 
@@ -41,7 +42,7 @@ def main():
         assert first >> 24 == 0xC2, f'unexpected code type {first:08X}'
         address, end = 0x80000000 | (first & 0x1FFFFFF), at + 8 + count * 8
         filename, title, description = CODES[address]
-        lines = ['$' + title, '*' + description, '*' + SHADES, '*' + NOTE]
+        lines = ['$' + title, '*' + description, '*' + SHADES, '*' + HIGHEST, '*' + NOTE]
         lines += [f'{data[i:i + 4].hex().upper()} {data[i + 4:i + 8].hex().upper()}' for i in range(at, end, 8)]
         version = gecko_versions.write(FOLDER / filename, lines)
         print(f'wrote {filename} v{version} ({count} lines at {address:08X})')

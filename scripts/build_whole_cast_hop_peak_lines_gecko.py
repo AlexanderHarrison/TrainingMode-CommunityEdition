@@ -25,6 +25,7 @@ def build():
         "*Orange, short dashes: the top of your character at a short hop's peak. Teal, long dashes: a full hop's.",
         "*Fox and Falco: the highest laser each hop shoots. Over the floor and each platform.",
         "*Darker over the main floor, lighter over the top platform. Fighters draw over them.",
+        "*Light red dots on top: your highest double jump, from a full hop off the highest floor.",
         "*Legal stages, humans only, online just you. Visual only."],
         "whole-cast-hop-peak-lines", None)
 

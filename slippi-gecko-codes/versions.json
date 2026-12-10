@@ -9,8 +9,8 @@
   "hitbox-trails/hitbox-trails-instant.txt": {"version": 1, "sha256": "67fa763ddad67697"},
   "hitbox-trails/hitbox-trails-very-fast-translucent.txt": {"version": 1, "sha256": "e0f57d3c4ed2014e"},
   "hitbox-trails/hitbox-trails-very-fast.txt": {"version": 1, "sha256": "fb999d5e65792e61"},
-  "hop-peak-lines/falco-hop-peak-lines.txt": {"version": 4, "sha256": "e3c48a1348f7a858"},
-  "hop-peak-lines/fox-hop-peak-lines.txt": {"version": 4, "sha256": "ed6f1ab9fba9cc02"},
+  "hop-peak-lines/falco-hop-peak-lines.txt": {"version": 5, "sha256": "86582316ebd44602"},
+  "hop-peak-lines/fox-hop-peak-lines.txt": {"version": 5, "sha256": "2f27f7d73218d348"},
   "invincibility-overlay/invincibility-overlay.txt": {"version": 1, "sha256": "5055a07cd8bd2649"},
   "invincibility-stoplight/invincibility-stoplight.txt": {"version": 1, "sha256": "147688c2098c04b1"},
   "randall-overlay/randall-overlay.txt": {"version": 1, "sha256": "b48adc7b21e046eb"},
@@ -46,5 +46,5 @@
   "up-b-overlay/sheik-up-b-overlay.txt": {"version": 1, "sha256": "a4de132f3a4b65e0"},
   "up-b-overlay/zelda-b0xx-up-b-overlay.txt": {"version": 1, "sha256": "719adf113ed346c9"},
   "up-b-overlay/zelda-up-b-overlay.txt": {"version": 1, "sha256": "e7ce8da92dbcadad"},
-  "whole-cast-hop-peak-lines/whole-cast-hop-peak-lines.txt": {"version": 4, "sha256": "977993065f73bbe6"}
+  "whole-cast-hop-peak-lines/whole-cast-hop-peak-lines.txt": {"version": 5, "sha256": "0cc22cd44befaf59"}
 }

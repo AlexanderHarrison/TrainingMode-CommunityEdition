@@ -1275,6 +1275,7 @@ int TestGrabsLines(int key) {
         case 12: return target_writes;
         case 13: return lines_gobjs;
         case 14: return JumpLines_Ready(&ft[HMN_FT]);
+        case 15: return jump_lines.highest * 10000;
     }
     return -1;
 }

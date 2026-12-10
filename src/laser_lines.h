@@ -79,14 +79,13 @@ static inline int PeakFloors(PeakFloor *floors) {
 static inline void PeakVertex(float x, float y, unsigned rgba) {
     GFX_AddVtx(x, y, 0, (GXColor){rgba >> 24, rgba >> 16, rgba >> 8, rgba});
 }
-/* `lines` lines over each floor in one GX_LINES batch, line i at heights[i]
- * above it in line color colors[i], shaded for the floor, and dashed in
- * patterns[i] (PeakDashes) if there are patterns. 2 pixels wide, with no depth
- * test so the stage never hides them. */
-static inline void DrawFloorLines(int lines, const float *heights, const int *colors,
-                                  const PeakPattern *const *patterns) {
-    PeakFloor floors[PEAK_FLOORS];
-    int count = PeakFloors(floors), vertices = 0;
+/* `lines` lines over each of `count` floors in one GX_LINES batch, line i at
+ * heights[i] above it in line color colors[i], shaded for the floor, and
+ * dashed in patterns[i] (PeakDashes) if there are patterns. 2 pixels wide,
+ * with no depth test so the stage never hides them. */
+static inline void DrawOverFloors(const PeakFloor *floors, int count, int lines, const float *heights,
+                                  const int *colors, const PeakPattern *const *patterns) {
+    int vertices = 0;
     if (!count) return;
     for (int f = 0; f < count; ++f)
         for (int i = 0; i < lines; ++i)
@@ -104,6 +103,12 @@ static inline void DrawFloorLines(int lines, const float *heights, const int *co
                 GFX_AddVtx(floors[f].right, y, 0, color);
             }
         }
+}
+// The same over each floor PeakFloors finds now.
+static inline void DrawFloorLines(int lines, const float *heights, const int *colors,
+                                  const PeakPattern *const *patterns) {
+    PeakFloor floors[PEAK_FLOORS];
+    DrawOverFloors(floors, PeakFloors(floors), lines, heights, colors, patterns);
 }
 /* The lowest laser's line over each floor, for Fox or Falco, in line color
  * `value`. */

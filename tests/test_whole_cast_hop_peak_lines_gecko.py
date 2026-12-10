@@ -28,7 +28,7 @@ from unicorn import (Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CO
 from unicorn import ppc_const as reg
 
 import test_hop_peak_lines_gecko as fox_falco  # noqa: E402  The Fox and Falco codes' tests and fixtures.
-from peak_dashes import HOPS, SHORT_HOP, dashed, dashes  # noqa: E402
+from peak_dashes import DOTS, HOPS, SHORT_HOP, dashed, dashes  # noqa: E402
 groups = fox_falco.groups
 
 _spec = importlib.util.spec_from_file_location('whole_cast_hop_peak_lines', ROOT / 'scripts/whole_cast_hop_peak_lines.py')
@@ -90,18 +90,21 @@ def float_double(value):
 
 
 def tables():
-    """tables.h's [(short hop, full hop)] by kind and {external ID: ([platform lines], main floor y)}."""
+    """tables.h's [(short hop, full hop)] and [highest double jump] by kind, and {external ID:
+    ([platform lines], main floor y)}."""
     text = numbers.TABLES.read_text()
-    heights = [(f32(float(a)), f32(float(b))) for a, b in re.findall(r'^\s*\{([-\d.]+)f, ([-\d.]+)f\},', text, re.M)]
+    rows = re.findall(r'^\s*\{([-\d.]+)f, ([-\d.]+)f, ([-\d.]+)f\},', text, re.M)
+    heights = [(f32(float(a)), f32(float(b))) for a, b, _ in rows]
+    highest = [f32(float(c)) for _, _, c in rows]
     stages = {}
     for match in re.finditer(r'^\s*\{(\d+), \{(0x\w+), (0x\w+), (0x\w+)\}, ([-\d.]+)f\},', text, re.M):
         lines = [int(v, 16) for v in match.groups()[1:4] if int(v, 16) != 0xFF]
         stages[int(match[1])] = (lines, f32(float(match[5])))
     assert len(heights) == len(CAST) and len(stages) == 6
-    return heights, stages
+    return heights, highest, stages
 
 
-HEIGHTS, STAGE_TABLE = tables()
+HEIGHTS, HIGHEST, STAGE_TABLE = tables()
 
 
 def premultiply(rgb):
@@ -113,7 +116,7 @@ def shade(rgb, which):
     return premultiply([v * 3 // 5 if which == DARK else v + (255 - v) // 2 if which == LIGHT else v for v in rgb])
 
 
-ORANGE, TEAL = (255, 150, 40), (0, 180, 160)
+ORANGE, TEAL, RED = (255, 150, 40), (0, 180, 160), (255, 70, 70)
 COLORS = {which: (shade(ORANGE, which), shade(TEAL, which)) for which in (DARK, BASE, LIGHT)}
 
 
@@ -148,8 +151,16 @@ def floors(stage, lines, enabled, blast):
 
 
 def expected(kinds, stage, lines, enabled, blast):
-    """expected_lines' dashes (src/peak_dashes.h)."""
-    return dashed(expected_lines(kinds, stage, lines, enabled, blast))
+    """expected_lines' dashes (src/peak_dashes.h), then expected_tops' dots."""
+    return (dashed(expected_lines(kinds, stage, lines, enabled, blast)) +
+            dashed(expected_tops(kinds, stage, lines, enabled, blast), (DOTS,)))
+
+
+def expected_tops(kinds, stage, lines, enabled, blast):
+    """Each kind's highest double jump's line: across, over the highest floor, in light red."""
+    found = floors(stage, lines, enabled, blast)
+    left, right, top = found[0][0], found[0][1], max(y for _, _, y, _ in found)
+    return [(left, right, f32(top + HIGHEST[kind]), shade(RED, LIGHT)) for kind in kinds]
 
 
 def expected_lines(kinds, stage, lines, enabled, blast):
@@ -443,6 +454,35 @@ class TableTests(unittest.TestCase):
         self.assertEqual(COLORS[BASE], (fox_falco.ORANGE, fox_falco.TEAL))
         self.assertEqual(COLORS[DARK], (0x8A5115E6, 0x006156E6))
         self.assertEqual(COLORS[LIGHT], (0xE6B684E6, 0x72C3BAE6))
+        # The highest double jump's: the Double Jump Lines default, red, lightened as over the top
+        # platform, the Fox and Falco codes' too.
+        self.assertEqual(rgbs[names.index('Red')], RED)
+        self.assertIn('#define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)', settings)
+        self.assertEqual(shade(RED, LIGHT), fox_falco.DJ_LIGHT)
+        self.assertIn('JumpLines_DrawDots(top + lines->highest, dj_color, SHADE_LIGHT);',
+                      (ROOT / 'src/jump_lines.h').read_text())
+
+    def test_the_highest_double_jump_is_from_a_full_hops_apex(self):
+        # The events' JumpLines.highest: a full hop's apex, then the top of the character in its
+        # double jump (JumpTops' third column, Kirby's and Jigglypuff's first jump in the air), or
+        # Fox's and Falco's laser, their own codes' heights.
+        source = (ROOT / 'src/jump_lines.h').read_text()
+        self.assertIn('lines->highest = FullHopApex(ft) + JumpTops[ft->kind][2];', source)
+        self.assertIn('lines->highest = FullHopApex(ft) + lines->dj_rise + blaster->air;', source)
+        self.assertEqual(HIGHEST[FOX], fox_falco.highest('Fox'))
+        self.assertEqual(HIGHEST[FALCO], fox_falco.highest('Falco'))
+        self.assertEqual((round(HIGHEST[FOX], 3), round(HIGHEST[FALCO], 3)), (81.031, 102.598))
+        # By hand: Marth's full hop rises 2.4, then 0.085 less each frame down to 0.02, so its apex is
+        # 2.4 + 32.69 = 35.09, and his top reaches 41.67 above where his double jump starts.
+        tops = [float(row[2]) for row in re.findall(r'\{([\d.]+)f, ([\d.]+)f, ([\d.]+)f\}, //',
+                                                     re.search(r'JumpTops\[.*?\{(.*?)\n\};', source, re.S)[1])]
+        self.assertAlmostEqual(HIGHEST[MARTH], 35.09 + tops[MARTH], delta=.0002)
+        for kind in CAST:
+            with self.subTest(kind=kind):
+                self.assertGreater(HIGHEST[kind], HEIGHTS[kind][1])  # Over the full hop's line.
+                if kind not in (FOX, FALCO):
+                    self.assertGreater(HIGHEST[kind] - tops[kind], 20)  # A full hop's apex.
+                    self.assertLess(HIGHEST[kind] - tops[kind], 60)
         self.assertEqual((COLORS[DARK], COLORS[BASE], COLORS[LIGHT]), (fox_falco.DARK, fox_falco.BASE, fox_falco.LIGHT))
 
 
@@ -460,7 +500,7 @@ class DrawTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 m.fighter(0, kind)
                 lines = m.draw()
-                self.assertEqual(len(groups(lines)), 8)
+                self.assertEqual(len(groups(lines)), 9)  # Four floors' two, and the highest double jump's.
                 self.assertLines(lines, [kind])
 
     def test_marth_on_battlefield_by_hand(self):
@@ -474,7 +514,9 @@ class DrawTests(unittest.TestCase):
             (-224, 0, 58.310, base[0]), (-224, 0, 79.351, base[1]),         # the left platform, to the middle
             (-224, 224, 85.510, light[0]), (-224, 224, 106.551, light[1]),  # the top one, across, lighter
             (0, 224, 58.310, base[0]), (0, 224, 79.351, base[1]),           # the right one, from the middle
-        ]))
+        ]) + dashed([(-224, 224, 131.16, shade(RED, LIGHT))], (DOTS,)))
+        # Then the highest double jump, dotted in light red: from his full hop's 35.09 apex, his top
+        # reaches 41.67 more, 76.76 over the top platform's 54.4.
 
     def test_fox_and_falco_are_where_their_own_codes_draw(self):
         # The same floors, heights and shades as the Fox and Falco Hop Peak Lines codes.
@@ -500,8 +542,11 @@ class DrawTests(unittest.TestCase):
                 lines = m.draw()
                 self.assertEqual(sorted(args[0] for args in m.named('GrColl_CheckIfLineEnabled')),
                                  sorted(STAGES[stage][1]))
-                self.assertEqual(len(groups(lines)), 2 * counts[stage])
+                self.assertEqual(len(groups(lines)), 2 * counts[stage] + 1)
                 self.assertLines(lines, [DK])
+                # Over the highest floor: the top platform, Stadium's side ones or FD's main floor.
+                top = {2: 42.75, 3: 25.0, 8: 42.0, 28: 51.4253, 31: 54.4, 32: 0.0}[stage]
+                self.assertAlmostEqual(groups(lines)[-1][1], top + HIGHEST[DK], places=3)
 
     def test_dream_lands_side_lines_read_apart(self):
         m = self.m
@@ -527,7 +572,7 @@ class DrawTests(unittest.TestCase):
         m.move(1, (49.5, 0.375), (21.0, 0.375))
         lines = m.draw()
         self.assertLines(lines, [ROY])
-        self.assertEqual(len(groups(lines)), 6)
+        self.assertEqual(len(groups(lines)), 7)
 
     def test_a_platform_the_game_turns_off_has_no_lines(self):
         m = self.m
@@ -536,12 +581,14 @@ class DrawTests(unittest.TestCase):
         m.enabled = set()
         lines = m.draw()
         self.assertLines(lines, [PUFF])
-        self.assertEqual(len(groups(lines)), 2)
+        self.assertEqual(len(groups(lines)), 3)
+        # With its platforms gone, the highest double jump comes off the main floor.
+        self.assertEqual(groups(lines)[-1][1], HIGHEST[PUFF])
         m.set_stage(31)
         m.enabled = {2, 4}
         lines = m.draw()
         self.assertLines(lines, [PUFF])
-        self.assertEqual(len(groups(lines)), 6)
+        self.assertEqual(len(groups(lines)), 7)
 
     def test_the_lines_reach_the_live_blast_zones(self):
         m = self.m
@@ -549,9 +596,11 @@ class DrawTests(unittest.TestCase):
         m.set_stage(8)
         m.blast = (-160.25, 190.5)
         lines = m.draw()
-        self.assertEqual({(l, r) for l, r, _, _ in lines},
+        light_red = shade(RED, LIGHT)
+        self.assertEqual({(l, r) for l, r, _, c in lines if c != light_red},
                          {d for p in HOPS for l, r in ((-160.25, 190.5), (-160.25, 0), (0, 190.5))
                           for d in dashes(l, r, p)})
+        self.assertEqual([(l, r) for l, r, _, c in lines if c == light_red], dashes(-160.25, 190.5, DOTS))
         self.assertEqual((len(m.named('Stage_GetBlastzoneLeft')), len(m.named('Stage_GetBlastzoneRight'))), (1, 1))
 
     def test_only_yours(self):
@@ -587,7 +636,7 @@ class DrawTests(unittest.TestCase):
         for port, kind in enumerate((MARIO, FOX, FALCON, DK, KIRBY, ROY)):  # Six humans, six characters.
             m.fighter(port, kind)
         lines = m.draw()
-        self.assertEqual(len(groups(lines)), 4 * 6 * 2)
+        self.assertEqual(len(groups(lines)), 4 * 6 * 2 + 6)  # And each one's highest double jump.
         self.assertLines(lines, [MARIO, FOX, FALCON, DK, KIRBY, ROY])
 
     def test_zelda_turning_into_sheik(self):

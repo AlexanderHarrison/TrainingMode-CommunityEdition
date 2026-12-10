@@ -9,6 +9,12 @@ first frame unless B comes on it (laser_heights.hop), so that's the shot from
 the apex, but for Falco's short hop, which peaks too soon for any press but
 the first. src/targets.c works out the same from the live fighter.
 
+And the highest double jump's laser above the floor jumped from: a full hop's
+apex (its first frame rises the whole speed, then laser_heights.rise), a double
+jump's rise from there, which sets its own speed (laser_heights.rise), and the
+aerial laser over TopN. The codes draw it over the highest floor, as
+src/jump_lines.h's Hop Peak Lines do.
+
 For each legal stage: the main floor's height at the middle (x = 0), and its
 platform lines: one-way floor lines at least 10 wide, from Stadium's base
 layout and Yoshi's without Randall's line. The codes read those lines' live
@@ -41,13 +47,17 @@ STAGES = sorted(stages.STAGES + [('GrIz.dat', 'Fountain of Dreams', 2, None)], k
 
 
 def peaks(iso, name):
-    """(short hop, full hop) peak laser above the floor, and the pieces."""
+    """(short hop, full hop) peak laser above the floor, the highest double jump's laser, and
+    the pieces."""
     fighter = laser_heights.Fighter(iso, name)
     a, c = fighter.attr, fighter.constants()
     (short, hop_press, hop), (full, jump_press, jump) = (laser_heights.peak_laser(a, c, a[v])
                                                          for v in ('hop_v', 'jump_v'))
+    apex = a['jump_v'] + laser_heights.rise(a['jump_v'], a['gravity'])
+    dj_rise = laser_heights.rise(a['jump_v'] * a['air_jump_mult'], a['gravity'])
     return {'short': short, 'full': full, 'hop': hop, 'jump': jump, 'air': c['air'],
-            'hop_press': hop_press, 'jump_press': jump_press}
+            'hop_press': hop_press, 'jump_press': jump_press,
+            'apex': apex, 'dj_rise': dj_rise, 'highest': apex + dj_rise + c['air']}
 
 
 def stage_numbers(iso):
@@ -74,8 +84,10 @@ def asm(code, n, stage_table):
         f'    # While {name} is in the match on a legal stage, draws an orange line',
         f'    # in short dashes where the highest laser of {name}\'s short hop flies,',
         '    # and a teal one in long dashes for a full hop, over the main floor',
-        '    # and each platform. Written by scripts/hop_peak_lines.py from the',
-        '    # ISO; the drawing is shared in hop-peak-lines.inc.',
+        '    # and each platform, then a light red dotted one where the highest',
+        '    # double jump\'s laser flies, from a full hop\'s apex off the highest',
+        '    # floor. Written by scripts/hop_peak_lines.py from the ISO; the',
+        '    # drawing is shared in hop-peak-lines.inc.',
         '',
         f'    .set FIGHTER_KIND, {kind}',
         '',
@@ -83,6 +95,8 @@ def asm(code, n, stage_table):
         f'    .float {n["short"]:.6f}                # short hop: B on frame {n["hop_press"]} shoots from '
         f'{n["hop"]:.4f} up, laser {n["air"]:.4f} over TopN',
         f'    .float {n["full"]:.6f}                # full hop: B on frame {n["jump_press"]} shoots from {n["jump"]:.4f} up',
+        f'    .float {n["highest"]:.6f}'.ljust(36) + f'# highest double jump: from the full hop\'s {n["apex"]:.4f} '
+        f'apex, rises {n["dj_rise"]:.4f}',
         '    .endm',
         '',
         '    # External stage ID, platform lines (NO_LINE: none), main floor y at x = 0.',
@@ -112,7 +126,8 @@ def main():
             n = peaks(iso, code[0])
             print(f'{code[0]}: short hop shoots from {n["hop"]:.4f} (B on frame {n["hop_press"]}), full hop from '
                   f'{n["jump"]:.4f} (B on frame {n["jump_press"]}), aerial laser {n["air"]:.4f} over TopN: '
-                  f'lines {n["short"]:.4f} (orange) and {n["full"]:.4f} (teal) up')
+                  f'lines {n["short"]:.4f} (orange) and {n["full"]:.4f} (teal) up; the highest double jump, from the '
+                  f'full hop\'s {n["apex"]:.4f} apex, rises {n["dj_rise"]:.4f}: {n["highest"]:.4f} (light red)')
             if '--write' in sys.argv:
                 asm_path(code[0]).write_text(asm(code, n, table), newline='\n')
                 print(f'  wrote {asm_path(code[0]).name}')

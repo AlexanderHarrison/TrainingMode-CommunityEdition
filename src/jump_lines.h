@@ -78,6 +78,14 @@ static inline float Rise(float velocity, float gravity) {
 static inline float DoubleJumpRise(FighterData *ft) {
     return Rise(ft->attr.jump_v_initial_velocity * ft->attr.air_jump_v_multiplier, ft->attr.gravity);
 }
+/* A full hop's apex above the floor, with no B on its first frame: that frame
+ * rises the whole speed (ftCo_Jump_Phys skips its gravity, see Jump), then it
+ * rises as a double jump does. A double jump sets its own speed, so it goes
+ * highest from there. */
+static inline float FullHopApex(FighterData *ft) {
+    float velocity = ft->attr.jump_v_initial_velocity;
+    return velocity + Rise(velocity, ft->attr.gravity);
+}
 
 /* One fighter's lines: the heights, for the kind they were measured for, and
  * Double Jump Height's line from frame to frame. */
@@ -85,6 +93,7 @@ typedef struct JumpLines {
     int kind;           // -1 until measured.
     float hops[2];      // A short hop's and a full hop's line, above the floor.
     float dj_rise;      // Fox and Falco: a double jump's rise.
+    float highest;      // The highest double jump's line above the floor: from a full hop's apex.
     bool ready;         // The double jump could come last frame.
     bool frozen;        // It came: the line holds at `held` until the fighter lands.
     float held;
@@ -97,19 +106,24 @@ static inline void JumpLines_Reset(JumpLines *lines) {
 /* Measure the fighter's lines, again only when its kind changes (Zelda and
  * Sheik swap in the match). Fox's and Falco's are walked from the live
  * attributes: the highest laser each hop can shoot (PeakPress), and the
- * double jump's rise. */
+ * double jump's rise. The highest double jump is one from a full hop's apex
+ * (FullHopApex, from the live attributes too): its laser line for Fox and
+ * Falco, and everyone else's top at its highest (JumpTops' double jump, which
+ * is Kirby's and Jigglypuff's first jump in the air). */
 static inline void JumpLines_Measure(JumpLines *lines, FighterData *ft) {
     if (lines->kind == ft->kind) return;
     lines->kind = ft->kind;
-    lines->hops[0] = lines->hops[1] = lines->dj_rise = 0;
+    lines->hops[0] = lines->hops[1] = lines->dj_rise = lines->highest = 0;
     if (JumpLines_Lasers(ft)) {
         const Blaster *blaster = BlasterOf(ft);
         PeakPress(ft, blaster, ft->attr.hop_v_initial_velocity, &lines->hops[0]);
         PeakPress(ft, blaster, ft->attr.jump_v_initial_velocity, &lines->hops[1]);
         lines->dj_rise = DoubleJumpRise(ft);
+        lines->highest = FullHopApex(ft) + lines->dj_rise + blaster->air;
     } else if (JumpLines_Cast(ft)) {
         lines->hops[0] = JumpTops[ft->kind][0];
         lines->hops[1] = JumpTops[ft->kind][1];
+        lines->highest = FullHopApex(ft) + JumpTops[ft->kind][2];
     }
 }
 /* The next jump in the air's line above TopN now: a laser at a double jump's
@@ -191,37 +205,50 @@ static inline int JumpLines_HopColor(int value, int hop) {
         value = hop ? TM_TARGETS_FH_COLOR_DEFAULT : TM_TARGETS_SH_COLOR_DEFAULT;
     return value;
 }
-/* Hop Peak Lines: each hop's dashed line over each floor (DrawFloorLines, in
- * laser_lines.h), in its row's color, darker over the main floor and lighter
- * over the top platform; the short hop's dashes short and close together, the
- * full hop's long and far apart (peak_dashes.h). */
-static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, int full_color) {
-    int colors[2] = {JumpLines_HopColor(short_color, 0), JumpLines_HopColor(full_color, 1)};
-    const PeakPattern *patterns[2] = {&PeakShortHop, &PeakFullHop};
-    DrawFloorLines(2, lines->hops, colors, patterns);
-}
-/* How far out from the middle Double Jump Height's dots go at most, whatever
+/* How far out from the middle the double jump's dots go at most, whatever
  * the blast zones: a multiple of PEAK_DOT_EVERY, past every legal stage's. */
 #define JUMP_LINES_DOTS_REACH 1200.f
-/* Double Jump Height: a densely dotted line (PeakDots) from blast zone to blast
- * zone, as the main floor's Hop Peak Lines go, live while the jump can come
- * and held once it has, in line color `color` (the Global Overlays page's
- * Double Jump Lines, TM_LINE_DOUBLE_JUMP: red unless picked otherwise). One
- * GX_LINES batch, 2 pixels wide, with no depth test. */
-static inline void JumpLines_DrawDoubleJump(const JumpLines *lines, const FighterData *ft, int color) {
-    float y;
-    if (JumpLines_Ready(ft)) y = JumpLines_DoubleJumpLine(lines, ft);
-    else if (lines->frozen) y = lines->held;
-    else return;
+/* A densely dotted line (PeakDots) at y from blast zone to blast zone, as the
+ * main floor's Hop Peak Lines go, in line color `color` (the Global Overlays
+ * page's Double Jump Lines, TM_LINE_DOUBLE_JUMP: red unless picked otherwise)
+ * in `shade`. One GX_LINES batch, 2 pixels wide, with no depth test. */
+static inline void JumpLines_DrawDots(float y, int color, int shade) {
     if (color < 0 || color >= TM_TARGETS_COLOR_COUNT) color = TM_LINE_DOUBLE_JUMP_DEFAULT;
     float left = Stage_GetBlastzoneLeft(), right = Stage_GetBlastzoneRight();
     if (left < -JUMP_LINES_DOTS_REACH) left = -JUMP_LINES_DOTS_REACH;
     if (right > JUMP_LINES_DOTS_REACH) right = JUMP_LINES_DOTS_REACH;
-    GXColor c = ShadedColor(color, SHADE_BASE);
+    GXColor c = ShadedColor(color, shade);
     int count = PeakDashes(left, right, y, &PeakDots, 0, 0);
     if (!count) return;
     event_vars->GFX_Start(count, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
     PeakDashes(left, right, y, &PeakDots, (unsigned)c.r << 24 | c.g << 16 | c.b << 8 | c.a, PeakVertex);
+}
+/* Hop Peak Lines: each hop's dashed line over each floor (DrawOverFloors, in
+ * laser_lines.h), in its row's color, darker over the main floor and lighter
+ * over the top platform; the short hop's dashes short and close together, the
+ * full hop's long and far apart (peak_dashes.h). Then, above them all, the
+ * highest a double jump goes: from a full hop's apex off the highest floor
+ * there is now (the top platform, Stadium's side ones, or the main floor),
+ * dotted like Double Jump Height's line, in line color `dj_color` lightened as
+ * over the top platform. */
+static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, int full_color, int dj_color) {
+    int colors[2] = {JumpLines_HopColor(short_color, 0), JumpLines_HopColor(full_color, 1)};
+    const PeakPattern *patterns[2] = {&PeakShortHop, &PeakFullHop};
+    PeakFloor floors[PEAK_FLOORS];
+    int count = PeakFloors(floors);
+    DrawOverFloors(floors, count, 2, lines->hops, colors, patterns);
+    if (!count || lines->highest <= 0) return;
+    float top = floors[0].y;
+    for (int f = 1; f < count; ++f)
+        if (floors[f].y > top) top = floors[f].y;
+    JumpLines_DrawDots(top + lines->highest, dj_color, SHADE_LIGHT);
+}
+/* Double Jump Height: a densely dotted line from blast zone to blast zone, live
+ * while the jump can come and held once it has, in line color `color` as it
+ * is (JumpLines_DrawDots). */
+static inline void JumpLines_DrawDoubleJump(const JumpLines *lines, const FighterData *ft, int color) {
+    if (JumpLines_Ready(ft)) JumpLines_DrawDots(JumpLines_DoubleJumpLine(lines, ft), color, SHADE_BASE);
+    else if (lines->frozen) JumpLines_DrawDots(lines->held, color, SHADE_BASE);
 }
 
 #endif
