@@ -35,6 +35,7 @@ build/
 root/
 *.iso
 TM-CE.zip
+TM-CE/optional - place recording gci files here
 TM-CE/patch.xdelta
 
 # Mac files

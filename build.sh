@@ -146,6 +146,7 @@ echo "built TM-CE.iso"
 
 # build release
 if [ "${2}" = "release" ]; then
+    mkdir -p "TM-CE/optional - place recording gci files here"
     ${xdelta} -fs "${iso}" -e "TM-CE.iso" "TM-CE/patch.xdelta"
     zip -r TM-CE.zip TM-CE/
     echo "built TM-CE.zip"
