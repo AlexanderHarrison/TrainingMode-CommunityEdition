@@ -449,7 +449,10 @@ class DrawTests(unittest.TestCase):
         # over the top platform, dotted, over the highest floor (JumpLines_DrawHops).
         self.assertIn('#define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)', settings)
         self.assertEqual(DJ_LIGHT, shaded('Red', LIGHT))
-        self.assertIn('JumpLines_DrawDots(top + lines->highest, dj_color, SHADE_LIGHT);', source)
+        self.assertIn('JumpLines_DrawDots(top + lines->highest, dj_color, SHADE_LIGHT, false);', source)
+        # Behind fighters and items, as these codes draw them: depth tested (not on top).
+        self.assertIn('DrawOverFloors(floors, count, 2, lines->hops, colors, patterns, false);', source)
+        self.assertIn('.size = PEAK_LINE_WIDTH, .no_depth = on_top', source)
         self.assertIn('lines->highest = FullHopApex(ft) + lines->dj_rise + blaster->air;', source)
         dots = (ROOT / 'src/peak_dashes.h').read_text()
         self.assertIn('#define PEAK_DOT .5f', dots)

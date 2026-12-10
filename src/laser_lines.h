@@ -81,16 +81,19 @@ static inline void PeakVertex(float x, float y, unsigned rgba) {
 }
 /* `lines` lines over each of `count` floors in one GX_LINES batch, line i at
  * heights[i] above it in line color colors[i], shaded for the floor, and
- * dashed in patterns[i] (PeakDashes) if there are patterns. 2 pixels wide,
- * with no depth test so the stage never hides them. */
+ * dashed in patterns[i] (PeakDashes) if there are patterns. 2 pixels wide.
+ * on_top: with no depth test, so the stage never hides them. Otherwise depth
+ * tested without writing depth (GFX_Start without no_depth), as Up-B
+ * Sweetspot's gap fill is: they're at z = 0, the plane the fighters move in,
+ * so fighters, items and anything else solid in front of it draw over them. */
 static inline void DrawOverFloors(const PeakFloor *floors, int count, int lines, const float *heights,
-                                  const int *colors, const PeakPattern *const *patterns) {
+                                  const int *colors, const PeakPattern *const *patterns, bool on_top) {
     int vertices = 0;
     if (!count) return;
     for (int f = 0; f < count; ++f)
         for (int i = 0; i < lines; ++i)
             vertices += patterns ? PeakDashes(floors[f].left, floors[f].right, 0, patterns[i], 0, 0) : 2;
-    event_vars->GFX_Start(vertices, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
+    event_vars->GFX_Start(vertices, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = on_top});
     for (int f = 0; f < count; ++f)
         for (int i = 0; i < lines; ++i) {
             float y = floors[f].y + heights[i];
@@ -104,11 +107,11 @@ static inline void DrawOverFloors(const PeakFloor *floors, int count, int lines,
             }
         }
 }
-// The same over each floor PeakFloors finds now.
+// The same over each floor PeakFloors finds now, over everything.
 static inline void DrawFloorLines(int lines, const float *heights, const int *colors,
                                   const PeakPattern *const *patterns) {
     PeakFloor floors[PEAK_FLOORS];
-    DrawOverFloors(floors, PeakFloors(floors), lines, heights, colors, patterns);
+    DrawOverFloors(floors, PeakFloors(floors), lines, heights, colors, patterns, true);
 }
 /* The lowest laser's line over each floor, for Fox or Falco, in line color
  * `value`. */

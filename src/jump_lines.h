@@ -211,8 +211,9 @@ static inline int JumpLines_HopColor(int value, int hop) {
 /* A densely dotted line (PeakDots) at y from blast zone to blast zone, as the
  * main floor's Hop Peak Lines go, in line color `color` (the Global Overlays
  * page's Double Jump Lines, TM_LINE_DOUBLE_JUMP: red unless picked otherwise)
- * in `shade`. One GX_LINES batch, 2 pixels wide, with no depth test. */
-static inline void JumpLines_DrawDots(float y, int color, int shade) {
+ * in `shade`. One GX_LINES batch, 2 pixels wide, over everything if on_top,
+ * and otherwise behind fighters and items (DrawOverFloors). */
+static inline void JumpLines_DrawDots(float y, int color, int shade, bool on_top) {
     if (color < 0 || color >= TM_TARGETS_COLOR_COUNT) color = TM_LINE_DOUBLE_JUMP_DEFAULT;
     float left = Stage_GetBlastzoneLeft(), right = Stage_GetBlastzoneRight();
     if (left < -JUMP_LINES_DOTS_REACH) left = -JUMP_LINES_DOTS_REACH;
@@ -220,7 +221,7 @@ static inline void JumpLines_DrawDots(float y, int color, int shade) {
     GXColor c = ShadedColor(color, shade);
     int count = PeakDashes(left, right, y, &PeakDots, 0, 0);
     if (!count) return;
-    event_vars->GFX_Start(count, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
+    event_vars->GFX_Start(count, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = on_top});
     PeakDashes(left, right, y, &PeakDots, (unsigned)c.r << 24 | c.g << 16 | c.b << 8 | c.a, PeakVertex);
 }
 /* Hop Peak Lines: each hop's dashed line over each floor (DrawOverFloors, in
@@ -230,25 +231,26 @@ static inline void JumpLines_DrawDots(float y, int color, int shade) {
  * highest a double jump goes: from a full hop's apex off the highest floor
  * there is now (the top platform, Stadium's side ones, or the main floor),
  * dotted like Double Jump Height's line, in line color `dj_color` lightened as
- * over the top platform. */
+ * over the top platform. All of them behind fighters and items, so they don't
+ * cover the characters, as the Hop Peak Lines Gecko codes draw them. */
 static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, int full_color, int dj_color) {
     int colors[2] = {JumpLines_HopColor(short_color, 0), JumpLines_HopColor(full_color, 1)};
     const PeakPattern *patterns[2] = {&PeakShortHop, &PeakFullHop};
     PeakFloor floors[PEAK_FLOORS];
     int count = PeakFloors(floors);
-    DrawOverFloors(floors, count, 2, lines->hops, colors, patterns);
+    DrawOverFloors(floors, count, 2, lines->hops, colors, patterns, false);
     if (!count || lines->highest <= 0) return;
     float top = floors[0].y;
     for (int f = 1; f < count; ++f)
         if (floors[f].y > top) top = floors[f].y;
-    JumpLines_DrawDots(top + lines->highest, dj_color, SHADE_LIGHT);
+    JumpLines_DrawDots(top + lines->highest, dj_color, SHADE_LIGHT, false);
 }
 /* Double Jump Height: a densely dotted line from blast zone to blast zone, live
  * while the jump can come and held once it has, in line color `color` as it
- * is (JumpLines_DrawDots). */
+ * is (JumpLines_DrawDots), over everything, as its Gecko code draws it. */
 static inline void JumpLines_DrawDoubleJump(const JumpLines *lines, const FighterData *ft, int color) {
-    if (JumpLines_Ready(ft)) JumpLines_DrawDots(JumpLines_DoubleJumpLine(lines, ft), color, SHADE_BASE);
-    else if (lines->frozen) JumpLines_DrawDots(lines->held, color, SHADE_BASE);
+    if (JumpLines_Ready(ft)) JumpLines_DrawDots(JumpLines_DoubleJumpLine(lines, ft), color, SHADE_BASE, true);
+    else if (lines->frozen) JumpLines_DrawDots(lines->held, color, SHADE_BASE, true);
 }
 
 #endif

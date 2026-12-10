@@ -671,7 +671,7 @@ class TargetPlacementTests(unittest.TestCase):
 
 BLAST = (-224, 224)  # The probe's blast zones.
 # The Hop Peak Lines' last batch: the highest double jump's dotted line, from blast zone to blast zone.
-TOP_BATCH = (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 1)
+TOP_BATCH = (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 0)
 
 
 def peak_vertices(floors):
@@ -800,7 +800,8 @@ class TargetPeakLineTests(unittest.TestCase):
                     batches, vertices = m.draw()
                     floors = peak_floors(m.lines)
                     self.assertEqual(len(floors), counts.get(filename, 4))
-                    self.assertEqual(batches, [(GX_LINES, peak_vertices(floors), 12, 1), TOP_BATCH])  # Over everything.
+                    # Depth tested, so fighters and items draw over them.
+                    self.assertEqual(batches, [(GX_LINES, peak_vertices(floors), 12, 0), TOP_BATCH])
                     self.assertTrue(all(v[2] == 0 for v in vertices))
                     hops, top = self.drawn(m)
                     self.assertLines(hops, floors, kind)
@@ -833,7 +834,7 @@ class TargetPeakLineTests(unittest.TestCase):
         m.m.call('TestTargetsMoveLine', 0, 375, 375)
         batches, vertices = m.draw()
         floors = [(-224, 224, main, DARK), (-224, 224, 42.75, LIGHT), (0, 224, 22.125, BASE)]
-        self.assertEqual(batches, [(GX_LINES, peak_vertices(floors), 12, 1), TOP_BATCH])
+        self.assertEqual(batches, [(GX_LINES, peak_vertices(floors), 12, 0), TOP_BATCH])
         self.assertLines(self.drawn(m)[0], floors, FOX)
 
     def test_each_hop_has_a_color_darker_over_the_floor_and_lighter_over_the_top(self):
@@ -887,7 +888,7 @@ class TargetPeakLineTests(unittest.TestCase):
         self.assertEqual(m.draw(), ([], []))
         m.choose(OPT_LINES, 1)
         self.assertEqual((m.info(37), m.info(4), m.info(29)), (1, 0, 0))  # Saved; no retry or restart.
-        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH])
+        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 0), TOP_BATCH])
         m.choose(OPT_LINES, 0)
         self.assertEqual((m.info(37), m.draw()), (0, ([], [])))
         # A saved On loads into the row, its value and the menu's copy alike.
@@ -906,14 +907,14 @@ class TargetPeakLineTests(unittest.TestCase):
         m.you(control=0); m.think()
         for pass_ in (0, 1, 3):
             self.assertEqual(m.draw(pass_), ([], []))
-        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices([(-224, 224), (-224, 0), (0, 224)]), 12, 1), TOP_BATCH])
+        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices([(-224, 224), (-224, 0), (0, 224)]), 12, 0), TOP_BATCH])
 
     def test_the_lines_go_under_the_targets(self):
         m = self.start()
         m.you(); m.think()
         self.assertEqual(len(m.targets()), 1)
         batches, _ = m.draw()
-        self.assertEqual(batches[:2], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH])
+        self.assertEqual(batches[:2], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 0), TOP_BATCH])
         self.assertGreater(len(batches), 2)  # The target, drawn after.
 
     def test_the_highest_double_jump_tops_them_from_the_highest_floor(self):
@@ -1032,7 +1033,7 @@ class TargetPeakLineTests(unittest.TestCase):
         m = self.start(lines=1, low_line=0)
         m.choose(OPT_LOW_LINE, 5)  # Yellow.
         peaks = peak_vertices(peak_floors(m.lines))
-        self.assertEqual(m.draw()[0], [(GX_LINES, peaks, 12, 1), TOP_BATCH, (GX_LINES, 8, 12, 1)])  # Peak lines, then these.
+        self.assertEqual(m.draw()[0], [(GX_LINES, peaks, 12, 0), TOP_BATCH, (GX_LINES, 8, 12, 1)])  # Peak lines, then these.
         m.choose(OPT_LINES, 0)
         floors = peak_floors(m.lines)
         batches, vertices = m.draw()
@@ -1060,7 +1061,7 @@ class TargetPeakLineTests(unittest.TestCase):
         m.air()  # In the air with the double jump left.
         m.place(30, 40)
         batches, _ = m.draw()
-        self.assertEqual(batches[:4], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH,
+        self.assertEqual(batches[:4], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 0), TOP_BATCH,
                                        (GX_LINES, 8, 12, 1), (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 1)])
         self.assertGreater(len(batches), 4)  # Then the target.
 
@@ -1270,7 +1271,7 @@ class TargetDoubleJumpTests(unittest.TestCase):
         m = self.start(lines=1)
         m.place(30, 40)
         batches, _ = m.draw()
-        self.assertEqual(batches[:3], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH,
+        self.assertEqual(batches[:3], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 0), TOP_BATCH,
                                        (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 1)])  # Lines, then this line,
         self.assertGreater(len(batches), 3)  # then the target.
 

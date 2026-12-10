@@ -459,7 +459,7 @@ class TableTests(unittest.TestCase):
         self.assertEqual(rgbs[names.index('Red')], RED)
         self.assertIn('#define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)', settings)
         self.assertEqual(shade(RED, LIGHT), fox_falco.DJ_LIGHT)
-        self.assertIn('JumpLines_DrawDots(top + lines->highest, dj_color, SHADE_LIGHT);',
+        self.assertIn('JumpLines_DrawDots(top + lines->highest, dj_color, SHADE_LIGHT, false);',
                       (ROOT / 'src/jump_lines.h').read_text())
 
     def test_the_highest_double_jump_is_from_a_full_hops_apex(self):

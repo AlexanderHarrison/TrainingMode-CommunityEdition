@@ -2535,7 +2535,7 @@ def top_batch():
     """The Hop Peak Lines' last batch: the highest double jump's dotted line, as TestGrabsDrawInfo
     gives it."""
     import test_targets
-    return (test_targets.GX_LINES, dot_vertices(), 12, 1)
+    return (test_targets.GX_LINES, dot_vertices(), 12, 0)
 
 
 def jump_tops_measured():
@@ -2754,7 +2754,7 @@ class GrabJumpLineTests(unittest.TestCase):
             with self.subTest(fighter=self.jump_names()[kind]):
                 p = self.start(kind, lines=1, colors=(2, 13))
                 batches, vertices = p.draw()
-                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch()])
+                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(), 12, 0), top_batch()])
                 vertices = vertices[hop_vertices():]
                 dots = [x for dot in dashes(*BLAST, DOTS) for x in dot]
                 self.assertEqual(len(vertices), len(dots))
@@ -2780,7 +2780,7 @@ class GrabJumpLineTests(unittest.TestCase):
                 p = self.start(kind, lines=1, colors=(2, 13))
                 hops = [p.height(5), p.height(6)]
                 batches, vertices = p.draw()
-                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch()])
+                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(), 12, 0), top_batch()])
                 vertices = vertices[:hop_vertices()]
                 floors = [(BLAST[0], BLAST[1], 0, self.tt.DARK), (BLAST[0], 0, 27.2, self.tt.BASE),
                           (BLAST[0], BLAST[1], 54.4, self.tt.LIGHT), (0, BLAST[1], 27.2, self.tt.BASE)]
@@ -2806,9 +2806,9 @@ class GrabJumpLineTests(unittest.TestCase):
         p = self.start()
         self.assertEqual(p.draw(), ([], []))
         p.lines_menu(0, 1)
-        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch()])
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 0), top_batch()])
         p.lines_menu(3, 1)
-        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch(),
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 0), top_batch(),
                                        (self.tt.GX_LINES, dot_vertices(), 12, 1)])  # Hops, then this.
         p.lines_menu(0, 0)
         self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, dot_vertices(), 12, 1)])
