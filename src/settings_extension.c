@@ -258,7 +258,10 @@ static const ExtensionPreference escape_samus_preferences[TM_ESC_SAMUS_PREF_COUN
  * choices is repaired to None (TMExtension_Prepare), so a later handoff can
  * take the next value with no migration: an older build sets it back to None. */
 #define ESCAPE_IC_HANDOFF_SHIFT 13
-static const ExtensionPreference escape_ic_preferences[TM_ESC_IC_PREF_COUNT] = {
+/* Its Handoff Precision (T11) found no room in the record: it's the global
+ * flags word's (global_precision, below). The record's rows end before it. */
+#define ESCAPE_IC_RECORD_ROWS TM_ESC_IC_PRECISION
+static const ExtensionPreference escape_ic_preferences[ESCAPE_IC_RECORD_ROWS] = {
     {11,5,TM_ESC_PERCENT_COUNT,0}, {ESCAPE_IC_HANDOFF_SHIFT,3,TM_ESC_IC_HANDOFF_COUNT,0},
 };
 #define IS_ESCAPE_IC_HANDOFF(field,index) ((field)==TM_SETTING_ESCAPE_IC && (index)==TM_ESC_IC_HANDOFF)
@@ -477,7 +480,7 @@ typedef char TMExtension_TargetsColors[(TM_TARGETS_SH_COLOR==6 && TM_TARGETS_FH_
     TM_TARGETS_FH_COLOR_DEFAULT<TM_TARGETS_COLOR_COUNT) ? 1 : -1];
 /* Escape ICs Grab's Handoff sits right above Lowest Laser Lines in word 84. */
 typedef char TMExtension_EscapeICHandoffBits[(ESCAPE_IC_HANDOFF_SHIFT==TARGETS_LOW_LINE_SHIFT+4 &&
-    TM_ESC_IC_HANDOFF==1 && TM_ESC_IC_PREF_COUNT==2 && TM_ESC_IC_HANDOFF_COUNT<=1u<<3 &&
+    TM_ESC_IC_HANDOFF==1 && ESCAPE_IC_RECORD_ROWS==2 && TM_ESC_IC_HANDOFF_COUNT<=1u<<3 &&
     ESCAPE_IC_HANDOFF_SHIFT+3<=32) ? 1 : -1];
 /* Grabs-ercise's CPU DI sits right above the Handoff in word 84, Late
  * Frames OSD right above that, then CPU DI's top bit and the other DI
@@ -590,12 +593,22 @@ static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
  * jump's, the dash's, the wavedash's and the platform drop's line colors (T11,
  * no version bump either) are byte 1's low nibble, its high nibble, byte 2's
  * low nibble and its high nibble, each stored as its distance from its default
- * (TMLine). The other 13 bits are free: byte 0's bits 3..7 for On/Offs, and
- * byte 3. */
+ * (TMLine). Escape ICs Grab's Handoff Precision (T11, no version bump either)
+ * is byte 3's bits 0..1, stored as itself: Perfect, its default, is 0, and
+ * every 2-bit value is a choice. The other 11 bits are free: byte 0's bits
+ * 3..7 for On/Offs, and byte 3's bits 2..7. */
 static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SIZE; }
 #define THREAT_LINES_BIT 0x01u
 #define THREAT_LINES_YOU_BIT 0x02u
 #define ESCAPE_IC_DI_BIT 0x04u
+#define ESCAPE_IC_PRECISION_BYTE 3
+#define ESCAPE_IC_PRECISION_MASK 3u
+typedef char TMExtension_EscapeICPrecision[(TM_ESC_IC_PRECISION_COUNT==ESCAPE_IC_PRECISION_MASK+1 &&
+    TM_ESC_IC_PRECISION==TM_ESC_IC_PREF_COUNT-1) ? 1 : -1];
+/* Escape ICs Grab's Handoff Precision, kept in the global flags word. */
+static int global_precision(unsigned field,unsigned index) {
+    return field==TM_SETTING_ESCAPE_IC && index==TM_ESC_IC_PRECISION;
+}
 /* A global flag's bit in byte 0 of the word, or 0 for any other setting. */
 static unsigned global_bit(unsigned field,unsigned index) {
     if(field!=TM_SETTING_FLAG) return 0;
@@ -725,7 +738,7 @@ static unsigned preference_count(unsigned field) {
         field==TM_SETTING_LEDGEGRAB_RESET ? 1 :
         field==TM_SETTING_PASSING ? TM_PASS_PREF_COUNT :
         field==TM_SETTING_ESCAPE_SAMUS ? TM_ESC_SAMUS_PREF_COUNT :
-        field==TM_SETTING_ESCAPE_IC ? TM_ESC_IC_PREF_COUNT :
+        field==TM_SETTING_ESCAPE_IC ? ESCAPE_IC_RECORD_ROWS :
         field==TM_SETTING_GRABERCISE ? TM_GRABS_PREF_COUNT :
         field==TM_SETTING_TARGETS ? TM_TARGETS_PREF_COUNT :
         field==TM_SETTING_EVENT_LIST ? TM_EVENT_LIST_PREF_COUNT :
@@ -749,7 +762,7 @@ static const ExtensionPreference *preference(unsigned field,unsigned index) {
     if(field==TM_SETTING_LEDGEGRAB_RESET && index==0) return &ledgegrab_reset_preference;
     if(field==TM_SETTING_PASSING && index<TM_PASS_PREF_COUNT) return &passing_preferences[index];
     if(field==TM_SETTING_ESCAPE_SAMUS && index<TM_ESC_SAMUS_PREF_COUNT) return &escape_samus_preferences[index];
-    if(field==TM_SETTING_ESCAPE_IC && index<TM_ESC_IC_PREF_COUNT) return &escape_ic_preferences[index];
+    if(field==TM_SETTING_ESCAPE_IC && index<ESCAPE_IC_RECORD_ROWS) return &escape_ic_preferences[index];
     if(field==TM_SETTING_GRABERCISE && index<TM_GRABS_PREF_COUNT && index!=TM_GRABS_PERCENT) return &grabercise_preferences[index];
     if(field==TM_SETTING_TARGETS && index<TM_TARGETS_PREF_COUNT) return &targets_preferences[index];
     if(field==TM_SETTING_EVENT_LIST && index<TM_EVENT_LIST_PREF_COUNT) return &event_list_preferences[index];
@@ -867,7 +880,7 @@ static void init_event_menu_preferences(uint8_t *r) {
 static void init_escape_preferences(uint8_t *r) {
     for(unsigned i=0;i<TM_ESC_SAMUS_PREF_COUNT;++i)
         set_preference(r,TM_SETTING_ESCAPE_SAMUS,i,escape_samus_preferences[i].initial);
-    for(unsigned i=0;i<TM_ESC_IC_PREF_COUNT;++i)
+    for(unsigned i=0;i<ESCAPE_IC_RECORD_ROWS;++i)
         set_preference(r,TM_SETTING_ESCAPE_IC,i,escape_ic_preferences[i].initial);
     for(unsigned i=0;i<TM_GRABS_PREF_COUNT;++i)
         if(i!=TM_GRABS_PERCENT) set_preference(r,TM_SETTING_GRABERCISE,i,grabercise_preferences[i].initial);
@@ -1047,6 +1060,8 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
         return owns_colors(r) && index<TM_EVENT_COLOR_SLOTS?event_color(r,index):TM_EVENT_COLOR_DEFAULT;
     if(global_bit(field,index))
         return supported(r)?!!(globals((uint8_t *)r)[0]&global_bit(field,index)):0;
+    if(global_precision(field,index))
+        return supported(r)?globals((uint8_t *)r)[ESCAPE_IC_PRECISION_BYTE]&ESCAPE_IC_PRECISION_MASK:0;
     if(hop_line(field,index)) return TMExtension_Read(r,TM_SETTING_TARGETS,hop_line_index(index));
     if(global_line(field,index)) {
         unsigned initial=TM_LineDefault(index);
@@ -1216,17 +1231,19 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int randall_timer=field==TM_SETTING_FLAG && index==TM_FLAG_RANDALL_TIMER;
     int translucent=field==TM_SETTING_FLAG && index==TM_FLAG_TRAILS_TRANSLUCENT;
     unsigned threat=global_bit(field,index);
+    int precision=global_precision(field,index);
     int extra=field==TM_SETTING_OSD_COLOR_EXTRA && index<TM_OSD_CATEGORIES;
     int grid=field==TM_SETTING_OSD_GRID_CELL && index<TM_OSD_GRID_SLOTS;
     int costume=field==TM_SETTING_COSTUME && index<2;
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !line && !extra && !grid && !costume && !name && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat?2:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !precision && !line && !extra && !grid && !costume && !name && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat?2:precision?TM_ESC_IC_PRECISION_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
     uint8_t globals_before=threat?globals(r)[0]:0;
+    uint8_t precision_before=precision?globals(r)[ESCAPE_IC_PRECISION_BYTE]:0;
     uint8_t line_before=line?*line_byte(r,index):0;
     if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r)) TMExtension_Prepare(r);
     else if(!supported(r)) TMExtension_Init(r);
@@ -1240,6 +1257,10 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     else if(randall_timer) r[RANDALL_TIMER_BYTE]=(r[RANDALL_TIMER_BYTE]&~RANDALL_TIMER_BIT)|(value?RANDALL_TIMER_BIT:0);
     else if(translucent) r[TRAILS_TRANSLUCENT_BYTE]=(r[TRAILS_TRANSLUCENT_BYTE]&~TRAILS_TRANSLUCENT_BIT)|(value?TRAILS_TRANSLUCENT_BIT:0);
     else if(threat) globals(r)[0]=(globals(r)[0]&~threat)|(value?threat:0);
+    else if(precision) {
+        uint8_t *byte=&globals(r)[ESCAPE_IC_PRECISION_BYTE];
+        *byte=(*byte&~ESCAPE_IC_PRECISION_MASK)|value;
+    }
     else if(line) {
         unsigned shift=line_shift(index), stored=(value+TM_TARGETS_COLOR_COUNT-TM_LineDefault(index))%TM_TARGETS_COLOR_COUNT;
         uint8_t *byte=line_byte(r,index);
@@ -1252,6 +1273,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     else set_preference(r,field,index,value);
     if(name && event_colors(r)[index/2]!=name_before) return 1;
     if(threat && globals(r)[0]!=globals_before) return 1;
+    if(precision && globals(r)[ESCAPE_IC_PRECISION_BYTE]!=precision_before) return 1;
     if(line && *line_byte(r,index)!=line_before) return 1;
     for(unsigned i=0;i<TM_EXTENSION_SIZE;++i) if(before[i]!=r[i]) return 1;
     return 0;

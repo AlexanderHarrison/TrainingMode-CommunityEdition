@@ -195,7 +195,7 @@ enum TMSettingsField {
     TM_SETTING_DOOR_ZELDA, /* Index: CSS door. 1 if its Zelda icon means Zelda, not Sheik. Runtime-only. */
     TM_SETTING_PASSING, /* Passing Practice CPU Partner's menu, TYEX word 72 bits 14-27, 29 and 30; see TMPassingPreference. */
     TM_SETTING_ESCAPE_SAMUS, /* Escape Samus Up-B's menu, TYEX word 76 bits 0-10 and 31 (v22); see TMEscapeSamusPreference. */
-    TM_SETTING_ESCAPE_IC, /* Escape ICs Grab's menu, TYEX word 76 bits 11-15 (v22) and word 84 bits 13-15 (v25, T11); see TMEscapeICPreference. */
+    TM_SETTING_ESCAPE_IC, /* Escape ICs Grab's menu, TYEX word 76 bits 11-15 (v22), word 84 bits 13-15 (v25, T11) and the global flags word's byte 3 bits 0-1 (v28, T11); see TMEscapeICPreference. */
     TM_SETTING_GRABERCISE, /* Grabs-ercise's timed best and menu, TYEX word 76 bits 16-30, byte 51 bits 3-4 and word 80 bits 0-3 and 7-8 (T10), and word 84 bits 16-28 (T11); see TMGrabercisePreference. */
     TM_SETTING_ESCAPE_IC_FLASH, /* Index 0 only: Escape ICs Grab's Actionable Flash, core byte 37 bit 7 (T10); default On. */
     TM_SETTING_TARGETS, /* Target Practice's timed best and menu, TYEX word 80 bits 10-19, 29 and 30, word 12 bits 6-8 (v24) and word 84 bits 0-12 (v25) (T10); see TMTargetsPreference. */
@@ -445,9 +445,13 @@ enum TMEscapeSamusPreference {
 enum TMEscapeICPreference {
     TM_ESC_IC_PERCENT,
     TM_ESC_IC_HANDOFF, /* T11: word 84 bits 13-15 (version 25, no bump). None, the default, is stored as 0. */
+    /* T11: the global flags word's byte 3 bits 0-1 (no bump), not the record:
+     * how exactly the climbers time each handoff. Perfect, the default, is 0. */
+    TM_ESC_IC_PRECISION,
     TM_ESC_IC_PREF_COUNT
 };
 #define TM_ESC_IC_HANDOFF_COUNT 2 /* None, Down Throw. Its 3 bits leave room for 8. */
+#define TM_ESC_IC_PRECISION_COUNT 4 /* Perfect, Tight, Human, Sloppy: every 2-bit value. */
 #define TM_ESC_POSITION_COUNT 3 /* Ground, Air, Random. */
 #define TM_ESC_DISTANCE_COUNT 4 /* On Top Of, Side, Far Side, Random. */
 #define TM_ESC_SIDE_COUNT 3 /* Random, Left, Right: where Samus is from you. */

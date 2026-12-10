@@ -3992,13 +3992,24 @@ class EscapeSamusSaveTests(EventMenuSaveTests, unittest.TestCase):
 class EscapeICSaveTests(EventMenuSaveTests, unittest.TestCase):
     dat_path = ROOT / 'build/escapeic-test.dat'
     field = 50  # TM_SETTING_ESCAPE_IC
-    saved = (('Your Percent', 21, 0), ('Handoff', 2, 0))
+    # Handoff Precision (T11) is the global flags word's byte 3 bits 0-1, not the record's.
+    saved = (('Your Percent', 21, 0), ('Handoff', 2, 0), ('Handoff Precision', 4, 0))
     natives = EventMenuSaveTests.natives + ('GObj_AddProc',)
+
+    def test_handoff_precision_saves_in_the_global_flags_word(self):
+        m = self.m
+        flags = self.extension - 32 - 4  # Below the event name colors.
+        m.call('DAT_EventInit', 0)
+        m.call('Settings_Set', 11, 12, 0)  # Makes the extension record.
+        core, record = m.record(), bytes(m.cpu.mem_read(self.extension, 92))
+        self.change(2, 3)  # Sloppy.
+        self.assertEqual((self.saved_values()[2], m.cpu.mem_read(flags + 3, 1)[0]), (3, 3))
+        self.assertEqual((m.record(), bytes(m.cpu.mem_read(self.extension, 92))), (core, record))  # Neither record.
 
     def test_actionable_flash_saves_in_the_core_record(self):
         m = self.m
         m.call('DAT_EventInit', 0)
-        flash = self.rows[0] + 88  # Row 2, after Your Percent and Handoff.
+        flash = self.rows[0] + 132  # Row 3, after Your Percent, Handoff and Handoff Precision.
         self.assertEqual(self.text(self.word(flash+12)), 'Actionable Flash')
         self.assertEqual(struct.unpack('>2h', m.cpu.mem_read(flash+6, 4)), (1, 1))  # On by default.
         extension = bytes(m.cpu.mem_read(self.extension, 88))
@@ -4016,7 +4027,7 @@ class EscapeICSaveTests(EventMenuSaveTests, unittest.TestCase):
         ESCAPE_IC_DI = 20  # TM_FLAG_ESCAPE_IC_DI, field 11's index: the global flags word's byte 0 bit 2.
         flags = self.extension - 32 - 4  # Below the event name colors.
         m.call('DAT_EventInit', 0)
-        di = self.rows[0] + 132  # Row 3, after Actionable Flash.
+        di = self.rows[0] + 176  # Row 4, after Actionable Flash.
         self.assertEqual(self.text(self.word(di+12)), 'Escape DI')
         self.assertEqual(struct.unpack('>2h', m.cpu.mem_read(di+6, 4)), (0, 0))  # Off by default.
         m.call('Settings_Set', 11, 12, 0)  # Makes the extension record.

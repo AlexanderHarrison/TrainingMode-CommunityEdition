@@ -75,7 +75,7 @@ class LedgechaseCatalogueTests(unittest.TestCase):
         self.assertEqual(self.word(character + 4), 12)
         events = self.word(character + 8)
         for index, name, file, cpu, stage in ((9, 'Escape Samus Up-B', 'escapesamus', 16, 31),  # CKIND_SAMUS, Battlefield
-                                              (10, 'Escape ICs Grab', 'escapeic', 14, 32)):  # CKIND_ICECLIMBERS, FD
+                                              (10, 'Escape ICs Grab (Beta)', 'escapeic', 14, 32)):  # CKIND_ICECLIMBERS, FD
             with self.subTest(event=name):
                 descriptor = self.word(events + index * 4)
                 self.assertEqual(self.text(self.word(descriptor)).strip(), name)

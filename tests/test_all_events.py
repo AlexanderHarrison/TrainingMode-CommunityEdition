@@ -44,7 +44,7 @@ COLOR_SLOT_NAMES = [
     'Shield Drop Training', 'Waveshine SDI', 'Slide-Off Training', 'Grab Mash Training', 'Ledgechase Training',
     'Ledgetech Marth Counter', 'Edgeguard Training', 'Side-B Sweetspot', 'Up-B Sweetspot', 'Laser Land Training',
     'Escape Sheik Techchase', 'Escape DThrow Knee', 'Float Cancel Training', 'Low Laser Puff Practice',
-    'Escape Samus Up-B', 'Escape ICs Grab', 'Grab Punish Practice', 'Passing Practice CPU Partner', 'Passing Practice Co-op (Beta)',
+    'Escape Samus Up-B', 'Escape ICs Grab (Beta)', 'Grab Punish Practice', 'Passing Practice CPU Partner', 'Passing Practice Co-op (Beta)',
     'Powershield Powershielded Laser',
 ]
 COLOR_SLOTS = 64

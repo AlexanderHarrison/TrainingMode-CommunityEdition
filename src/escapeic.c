@@ -29,7 +29,10 @@
  * is over: hitlag skips every animation callback (8006AA64). So the timer
  * drops by 1 + 6 x the frame's inputs, and the counter reads that drop, from
  * the first frame it drops. It reads after the frame's hits (s_link 15), so it
- * sees the timer the grab set before the first frame's mash.
+ * sees the timer the grab set before the first frame's mash. CaptureDamage
+ * keeps taking mash past 0 (800DB8A4), but only CaptureWait lets go, so once
+ * the timer runs out in a flinch you're out as it ends however you mash: the
+ * counter stops there, and Mash Speed is over the frames before.
  *
  * The release. When CaptureWait lets go (800DB974), you're released into the
  * air, CaptureJump (800DC070), if you pressed X or Y while its frame count
@@ -64,6 +67,14 @@
  * release is 6 frames away and her grab meets you on the frame you're
  * released. That's the first frame of every regrab window in Nicki's data
  * sheet, for DI in and away alike, so no DI escapes it.
+ *
+ * Handoff Precision. A player times Popo's throws and the regrabs (Nana's
+ * desynced, Popo's on his own), and only Nana's holds are her AI's. Perfect
+ * does them on the frame; the others pick each one 0 to a few frames late at
+ * random (Precision_Late): Popo's down throw after his first CatchWait frame,
+ * and a regrab's Z after the frame that puts its grab out on your release.
+ * Nicki's regrab windows (2 to 7 frames from the release, by character and DI)
+ * decide which late regrabs still catch you.
  *
  * Nana's grab. With a fighter in CatchWait her AI runs the CPU grab routine
  * (ftCo_800B683C, ftcpuattack.c; nothing Nana-specific): it pummels with
@@ -143,23 +154,52 @@ static char *Handoff_Hints[][MENU_DESCLINEMAX] = {
      "Throw has the Ice Climbers hand you off. Help",
      "has how to escape each IC regrab. This",
      "setting is saved."},
-    {"Popo down throws and Nana regrabs you the frame",
-     "you're released, so DI can't save you. Mash in",
+    {"Popo down throws and Nana regrabs you. Mash in",
      "Nana's grab: she pummels first half the time.",
-     "Only her down throw hands you back to Popo."},
+     "Only her down throw hands you back to Popo.",
+     "Handoff Precision sets their timing."},
 };
 
-enum menu_options { OPT_PERCENT, OPT_HANDOFF, OPT_FLASH, OPT_DI, OPT_BESTS, OPT_HELP };
+/* How exactly the climbers time each handoff, as a player would. */
+enum precision { PRECISION_PERFECT, PRECISION_TIGHT, PRECISION_HUMAN, PRECISION_SLOPPY };
+static const char *Values_Precision[] = { "Perfect", "Tight", "Human", "Sloppy" };
+/* Each one's most frames late, each time picked at random from 0 up: Popo's
+ * down throw after he has you, and each regrab. */
+static const struct { u8 throw_late, regrab_late; } Precision_Late[] = { {0, 0}, {2, 1}, {4, 3}, {8, 5} };
+static char *Precision_Hints[][MENU_DESCLINEMAX] = {
+    {"Popo down throws the frame he has you, and",
+     "each regrab comes out on your release frame,",
+     "so no DI escapes it. The others make the ICs",
+     "late, like a player. This setting is saved."},
+    {"Popo down throws 0 to 2 frames after he has",
+     "you, and each regrab is 0 to 1 frame late, at",
+     "random: still inside almost every character's",
+     "regrab window."},
+    {"Popo down throws 0 to 4 frames after he has",
+     "you, and each regrab is 0 to 3 frames late, at",
+     "random, so some miss. DI the way Escape DI",
+     "points to make more of them miss."},
+    {"Popo down throws 0 to 8 frames after he has",
+     "you, and each regrab is 0 to 5 frames late, at",
+     "random, so many miss. DI the way Escape DI",
+     "points to make more of them miss."},
+};
+
+enum menu_options { OPT_PERCENT, OPT_HANDOFF, OPT_PRECISION, OPT_FLASH, OPT_DI, OPT_BESTS, OPT_HELP };
 // Each TM_SETTING_ESCAPE_IC row's preference ID is its row number. The
 // Actionable Flash is saved on its own (TM_SETTING_ESCAPE_IC_FLASH), and Escape
 // DI in the global flags word (TM_FLAG_ESCAPE_IC_DI).
 typedef char escape_ic_saved_rows[((int)OPT_PERCENT == TM_ESC_IC_PERCENT && (int)OPT_HANDOFF == TM_ESC_IC_HANDOFF &&
-    TM_ESC_IC_PREF_COUNT == 2 && countof(Values_Percent) == TM_ESC_PERCENT_COUNT &&
-    countof(Values_Handoff) == TM_ESC_IC_HANDOFF_COUNT && countof(Handoff_Hints) == TM_ESC_IC_HANDOFF_COUNT) ? 1 : -1];
+    (int)OPT_PRECISION == TM_ESC_IC_PRECISION && TM_ESC_IC_PREF_COUNT == 3 &&
+    countof(Values_Percent) == TM_ESC_PERCENT_COUNT &&
+    countof(Values_Handoff) == TM_ESC_IC_HANDOFF_COUNT && countof(Handoff_Hints) == TM_ESC_IC_HANDOFF_COUNT &&
+    countof(Values_Precision) == TM_ESC_IC_PRECISION_COUNT && countof(Precision_Late) == TM_ESC_IC_PRECISION_COUNT &&
+    countof(Precision_Hints) == TM_ESC_IC_PRECISION_COUNT) ? 1 : -1];
 
 static void Exit(GOBJ *menu);
 static void SaveSettings(GOBJ *menu, int value);
 static void ChangeHandoff(GOBJ *menu, int value);
+static void ChangePrecision(GOBJ *menu, int value);
 static void SaveFlash(GOBJ *menu, int value);
 static void SaveDI(GOBJ *menu, int value);
 
@@ -286,14 +326,14 @@ static EventOption Options_Help[] = {
              "can act. It's the Actionable Yellow>Green",
              "cue, shown for you after a mash out only."),
     HELP_ROW("Pummels",
-             "A pummel's hitlag freezes you: the grab",
-             "timer stops and mashing doesn't count. The",
+             "A pummel's hitlag freezes the grab timer. The",
              "rest of the flinch counts, but you only get",
-             "out once it's over. Nana pummels on Down Throw."),
+             "out as it ends: once Mash turns green, you've",
+             "mashed enough. Nana pummels on Down Throw."),
     HELP_ROW("Reading the HUD",
-             "Mash is the inputs the game took this grab.",
-             "Held For against No-Mash Hold is what your",
-             "mashing saved. Mash Speed is inputs a",
+             "Mash is the inputs that counted toward your",
+             "escape. Held For against No-Mash Hold is what",
+             "your mashing saved. Mash Speed is inputs a",
              "second: 120 (2 a frame) is the most."),
     HELP_ROW("Handoffs",
              "The Ice Climbers' chain grab: one throws you",
@@ -305,6 +345,11 @@ static EventOption Options_Help[] = {
              "so no DI escapes a well-timed one at low and",
              "mid percents. DI only beats a late regrab:",
              "Fox DI'd away gives a 3-frame window, not 4."),
+    HELP_ROW("Handoff Precision",
+             "Perfect has the ICs throw and regrab on the",
+             "frame. The others are a few frames late at",
+             "random, like a player. A regrab that's late",
+             "can miss you: DI the way Escape DI points."),
     HELP_ROW("Escape DI",
              "With it on, an arrow on you while you're",
              "thrown shows where to hold the control stick",
@@ -393,6 +438,14 @@ static EventOption Options_Main[] = {
         // The chosen handoff's hint, set by ShowHandoffHint.
     },
     {
+        .kind = OPTKIND_STRING,
+        .name = "Handoff Precision",
+        .values = Values_Precision,
+        .value_num = countof(Values_Precision),
+        .OnChange = ChangePrecision,
+        // The chosen precision's hint, set by ShowHandoffHint. Hidden with no handoff.
+    },
+    {
         .kind = OPTKIND_TOGGLE,
         .name = "Actionable Flash",
         .val = 1,
@@ -443,11 +496,18 @@ static EventMenu Menu_Main = {
 };
 EventMenu *Event_Menu = &Menu_Main;
 
+/* The Handoff and Handoff Precision rows' hints, and Handoff Precision only
+ * with a handoff to time. */
 static void ShowHandoffHint(void) {
     int handoff = Options_Main[OPT_HANDOFF].val;
     if (handoff < 0 || handoff >= TM_ESC_IC_HANDOFF_COUNT) handoff = HANDOFF_NONE;
-    for (int i = 0; i < MENU_DESCLINEMAX; i++)
+    int precision = Options_Main[OPT_PRECISION].val;
+    if (precision < 0 || precision >= TM_ESC_IC_PRECISION_COUNT) precision = PRECISION_PERFECT;
+    for (int i = 0; i < MENU_DESCLINEMAX; i++) {
         Options_Main[OPT_HANDOFF].desc[i] = Handoff_Hints[handoff][i];
+        Options_Main[OPT_PRECISION].desc[i] = Precision_Hints[precision][i];
+    }
+    Options_Main[OPT_PRECISION].disable = handoff == HANDOFF_NONE;
 }
 
 // The menu is saved to the memory card as it changes.
@@ -457,6 +517,10 @@ static void SaveSettings(GOBJ *menu, int value) {
 }
 // The menu redraws the row's hint after this (EventMenu_UpdateText).
 static void ChangeHandoff(GOBJ *menu, int value) {
+    ShowHandoffHint();
+    SaveSettings(menu, value);
+}
+static void ChangePrecision(GOBJ *menu, int value) {
     ShowHandoffHint();
     SaveSettings(menu, value);
 }
@@ -490,6 +554,7 @@ enum out { OUT_NONE, OUT_MASH, OUT_MISSED, OUT_THROWN };
 static struct attempt {
     int percent;  // Its Your Percent choice.
     int handoff;  // Its Handoff choice.
+    int precision; // Its Handoff Precision choice.
     int side;     // Popo's side of you: -1 or 1.
     int tries;    // Grabs tried; picks the gap.
     Vec3 you;
@@ -505,6 +570,8 @@ static struct chain {
     int throw_state;   // The holder's throw, once it starts.
     int launch;        // The way it sends you: -1 or 1.
     bool pressed;      // The regrabber's Z is in.
+    int late;          // Frames late the regrabber's grab comes out (Handoff Precision).
+    int throw_wait;    // Frames Popo still holds you before his down throw (Handoff Precision).
 } chain;
 
 /* The Escape DI arrow: where to hold the control stick for this throw's DI,
@@ -530,7 +597,8 @@ static struct nana_ai {
 // nested struct already has the tag grab.)
 static struct held_grab {
     int frames;     // Frames the timer ran, the frame you got out included.
-    int inputs;     // Mash inputs the game counted.
+    int mash_frames; // Those before it ran out: inputs after can't get you out sooner.
+    int inputs;     // Mash inputs the game counted, until the timer ran out.
     float timer;    // The grab timer after last frame.
     bool ticking;   // Popo has pulled you in, so the timer runs.
     bool done, new_best;
@@ -553,6 +621,9 @@ static GOBJ *Nana(void) {
     return Fighter_GetSubcharGObj(1, 1);
 }
 static bool Handoffs(void) { return attempt.handoff != HANDOFF_NONE && Nana(); }
+/* A player's timing: 0 to `most` frames late, at random. Perfect asks for no
+ * random number at all. */
+static int Late(int most) { return most > 0 ? HSD_Randi(most + 1) : 0; }
 
 /* Frames the grab holds without mashing, tied (first of four places) with
  * handicap off. Every one is a whole number of frames: 75 + 16 a step. */
@@ -788,13 +859,17 @@ static void NanaHolds(GOBJ *nana_gobj) {
 }
 
 /* Whoever holds you. Popo, when a handoff follows, down throws on his first
- * CatchWait frame, before a mash can get you out. */
+ * CatchWait frame, before a mash can get you out, or Handoff Precision's
+ * frames later. */
 static void HolderActs(void) {
     GOBJ *holder = chain.holder;
     if (!holder) return;
     FighterData *ft = holder->userdata;
     if (holder == Nana()) NanaHolds(holder);
-    else if (ft->state_id == ASID_CATCHWAIT && StickWasNeutral(ft)) Press(holder, 0, 0, -STICK);
+    else if (ft->state_id == ASID_CATCHWAIT) {
+        if (chain.throw_wait > 0) chain.throw_wait--;
+        else if (StickWasNeutral(ft)) Press(holder, 0, 0, -STICK);
+    }
     if (!IsThrowing(ft)) return;
     // The throw is on: the other climber regrabs only a down throw. It sends
     // you the way he faces as he lets go, which a back throw turns around.
@@ -803,16 +878,18 @@ static void HolderActs(void) {
     chain.launch = chain.throw_state == ASID_THROWB ? -facing : facing;
     chain.regrabber = chain.throw_state == ASID_THROWLW ? OtherClimber(holder) : 0;
     chain.pressed = false;
+    chain.late = chain.regrabber ? Late(Precision_Late[attempt.precision].regrab_late) : 0;
     phase = PHASE_THROWN;
     phase_timer = 0;
 }
 
 /* The regrabber, on top of the thrower, presses Z so its grab boxes come out
- * on the frame you're released (GRAB_LEAD frames after the press). */
+ * on the frame you're released (GRAB_LEAD frames after the press), or
+ * Handoff Precision's frames later. */
 static void RegrabberActs(void) {
     if (!chain.regrabber || chain.pressed) return;
     FighterData *thrower = chain.holder->userdata;
-    if (thrower->state_id != ASID_THROWLW || FramesUntilRelease(thrower) > GRAB_LEAD) return;
+    if (thrower->state_id != ASID_THROWLW || FramesUntilRelease(thrower) > GRAB_LEAD - chain.late) return;
     chain.pressed = true;
     Press(chain.regrabber, PAD_TRIGGER_Z, 0, 0);
 }
@@ -920,9 +997,10 @@ static void Reset(void) {
     ClearFlash();
     attempt = (struct attempt) {
         .percent = Options_Main[OPT_PERCENT].val, .handoff = Options_Main[OPT_HANDOFF].val,
-        .side = HSD_Randi(2) ? 1 : -1,
+        .precision = Options_Main[OPT_PRECISION].val, .side = HSD_Randi(2) ? 1 : -1,
     };
     if (attempt.handoff < 0 || attempt.handoff >= TM_ESC_IC_HANDOFF_COUNT) attempt.handoff = HANDOFF_NONE;
+    if (attempt.precision < 0 || attempt.precision >= TM_ESC_IC_PRECISION_COUNT) attempt.precision = PRECISION_PERFECT;
     chain = (struct chain) {0};
     nana_ai = (struct nana_ai) {0};
     escape_di = (struct escape_di) {0};
@@ -949,6 +1027,7 @@ static void StartGrab(FighterData *you) {
     GOBJ *nana = Nana();
     chain.holder = nana && IsHolding(nana->userdata) ? nana : Fighter_GetGObj(1);
     chain.regrabber = 0;
+    chain.throw_wait = Handoffs() && chain.holder != nana ? Late(Precision_Late[attempt.precision].throw_late) : 0;
     nana_ai = (struct nana_ai) {0};
     phase = PHASE_GRAB;
     phase_timer = 0;
@@ -986,8 +1065,8 @@ static void Escaped(void) {
 }
 
 /* After a throw, at s_link 15: caught again, or out. A down throw the other
- * climber regrabs is a miss once its grab is over without you in it; any other
- * throw ends the chain as it lets you go. */
+ * climber regrabs is a miss once its grab is over without you in it, a late
+ * one's Z still to come; any other throw ends the chain as it lets you go. */
 static void WatchThrow(FighterData *you) {
     if (IsCaptured(you)) {
         attempt.regrabs++;
@@ -1000,8 +1079,9 @@ static void WatchThrow(FighterData *you) {
         EndAttempt(OUT_THROWN);
         return;
     }
+    if (!chain.pressed) return;
     FighterData *regrabber = chain.regrabber->userdata;
-    bool grab_over = !chain.pressed || regrabber->state_id != ASID_CATCH || regrabber->state.frame >= GRAB_LAST_FRAME;
+    bool grab_over = regrabber->state_id != ASID_CATCH || regrabber->state.frame >= GRAB_LAST_FRAME;
     if (grab_over) EndAttempt(OUT_MISSED);
 }
 
@@ -1010,7 +1090,9 @@ static void WatchThrow(FighterData *you) {
  * callback (s_link 1) has taken that frame's mash off it, up to the frame you
  * get out. The pull's frames, before the first drop, aren't counted: the
  * No-Mash Hold is the timer's, and the pull's length depends on his frame. A
- * throw ends the hold without counting: the thrown state zeroes the timer. */
+ * throw ends the hold without counting: the thrown state zeroes the timer.
+ * Once the timer has run out in a pummel's flinch, mashing can't get you out
+ * any sooner, so it isn't counted. */
 static void MeasureGrab(GOBJ *gobj) {
     if (!ready || Pause_CheckStatus(1) == 2) return;
     FighterData *you = You();
@@ -1038,7 +1120,10 @@ static void MeasureGrab(GOBJ *gobj) {
         grab.ticking = true;
     }
     if (grab.frames < 9999) grab.frames++;
-    CountInputs(grab.timer - you->grab.grab_timer);
+    if (grab.timer > 0) {
+        if (grab.mash_frames < 9999) grab.mash_frames++;
+        CountInputs(grab.timer - you->grab.grab_timer);
+    }
     grab.timer = you->grab.grab_timer;
     if (!held) {
         Escaped();
@@ -1094,7 +1179,7 @@ static void DrawHUD(GOBJ *gobj, int pass) {
     struct best *best = &bests[percent];
     if (phase == PHASE_GRAB || grab.done || grab.frames) sprintf(held_text, "%df", grab.frames);
     else sprintf(held_text, "-");
-    if (grab.frames) sprintf(speed_text, "%.1f/s", grab.inputs * 60.f / grab.frames);
+    if (grab.mash_frames) sprintf(speed_text, "%.1f/s", grab.inputs * 60.f / grab.mash_frames);
     else sprintf(speed_text, "-");
     if (attempt.handoff != HANDOFF_NONE) {
         sprintf(regrabs_text, "%d", attempt.regrabs);
@@ -1112,12 +1197,14 @@ static void DrawHUD(GOBJ *gobj, int pass) {
     }
 
     // The mash count, big, until the next grab connects: cyan when the grab
-    // you mashed out of is a new best, green when it was a handoff's.
+    // you mashed out of is a new best, green when it was a handoff's, or
+    // while a pummel's flinch holds you after the timer ran out.
     Rect rect = { BIG_X, BIG_Y, BIG_WIDTH, BIG_HEIGHT };
-    GXColor color = (GXColor){255, 255, 255, 255};
+    GXColor color = (GXColor){255, 255, 255, 255}, green = (GXColor){80, 255, 90, 255};
     if (phase != PHASE_GRAB && phase != PHASE_THROWN && grab.done)
-        color = grab.new_best ? (GXColor){0, 255, 255, 255}
-            : attempt.handoff != HANDOFF_NONE ? (GXColor){80, 255, 90, 255} : color;
+        color = grab.new_best ? (GXColor){0, 255, 255, 255} : attempt.handoff != HANDOFF_NONE ? green : color;
+    else if (phase == PHASE_GRAB && grab.ticking && grab.timer <= 0)
+        color = green;
     sprintf(big_text, "Mash %d", grab.inputs);
     event_vars->HUD_DrawTextEx(big_text, &rect, BIG_SIZE, color, (GXColor){0, 0, 0, 255}, BIG_BORDER, 1);
 }

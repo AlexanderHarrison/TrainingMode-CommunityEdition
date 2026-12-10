@@ -456,7 +456,7 @@ EventDesc EscapeSamus = {
 };
 EventDesc EscapeIC = {
     .tyro_edited = true,
-    .eventName = "Escape ICs Grab\n",
+    .eventName = "Escape ICs Grab (Beta)\n",
     .eventDescription = "Mash out of the Ice Climbers' grab as fast as\nyou can, and escape their handoffs!",
     .eventFile = "escapeic",
     .jumpTableIndex = -1,

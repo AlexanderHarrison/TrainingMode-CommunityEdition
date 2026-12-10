@@ -103,6 +103,8 @@ An input every 6 frames (10 a second) takes 2 a frame on average. 20 a second ta
 
 Because the tick is an animation callback (s_link 1), the event measures in an s_link 15 proc. On the frame the grab connects it sees the full timer the grab set. It counts from the first frame the timer drops, after the pull, and from then on it sees the timer after each frame's tick: the drop is 1 + 6 x that frame's inputs, rounded and capped at 2 inputs. The frame you get out is counted too, so not mashing at 0% reads exactly 75. (Before T10's Actionable Flash it counted the pull's frame or two as well.) Popo presses Z on the setup's second frame, as Grab Punish's teammate does. A missed grab is tried again from the next of four gaps (8, 5, 11, 14). You can't act until the grab connects (Wait's interrupt callback is cleared), so mashing early can't dodge it. Both climbers run with no AI: Nana stands still, unless a handoff has the event press her buttons (see the handoffs below). Each later hold, after a regrab, is counted the same way from its own first drop.
 
+**Mashing that can't help isn't counted (T11).** CaptureDamage's tick (`800DB8A4`, the decomp's `fn_800DB8A4`) takes 1 and your mash off the timer with no check for 0, and only CaptureWait's (`ftCo_CaptureWaitHi_Anim`) lets go. So in a pummel's flinch the timer can run out and keep dropping while you're still held, and you get out on your first CaptureWait frame after the flinch whatever you mash. The counter stops there: a frame's inputs count only if the timer was above 0 going into it, and Mash Speed is over those frames. Held For still counts the whole hold, and the big Mash count turns green while the flinch holds you, so you can see you've mashed enough. Before this, the count kept climbing through the rest of the flinch, which felt like mash counted after it mattered. A throw never needed this: its start (`ftCo_800DD398`) puts you in Thrown at once through `ftCo_800DE3FC`, which zeroes the timer, so nothing you press during a throw counts, in the game or the event.
+
 ### Ground and air releases
 
 When CaptureWait lets go (`800DB974`), Popo goes to CatchCut through `800DA698`, and you get one of two releases:
@@ -223,6 +225,19 @@ The throw input is the stick at neutral for a frame, then pushed (`CpuCmd_WaitFo
 - If she down throws, Popo, now on top of her, regrabs it the same way, and down throws again. Any other throw ends the chain, and so does mashing out, or a regrab that misses.
 - Each new hold is normalized as if tied with handicap off, as Popo's first grab is.
 
+### Handoff Precision (T11)
+
+A player times the handoffs: Popo's down throw, Nana's regrab (her desync takes the player's Z while Popo is busy throwing) and Popo's regrab of Nana's down throw. Only Nana's holds are her AI's. Frame-perfect timing every time made the event feel unlike a player, so the **Handoff Precision** row makes the player's timings late at random:
+
+| Precision | Popo's down throw | Each regrab |
+| --- | --- | --- |
+| Perfect (default) | his first CatchWait frame | grab out on your release frame |
+| Tight | 0 to 2 frames later | 0 to 1 frame late |
+| Human | 0 to 4 frames later | 0 to 3 frames late |
+| Sloppy | 0 to 8 frames later | 0 to 5 frames late |
+
+Each is picked evenly at random, the throw's as Popo's grab connects and the regrab's as the throw starts. A regrab `k` frames late presses Z `k` frames later, so its grab boxes are out on the release frame + `k` and the one after. It catches you if that's inside your regrab window from Nicki's table above, which starts on the release frame: so `k` under the window's length. Tight is inside every listed window (the shortest are 2). Human's 2 and 3 miss Falco DI'd away and Marth DI'd in (2), then Jigglypuff, Fox DI'd away, Falco DI'd in, Marth DI'd away, Mario, and Captain Falcon and Ganondorf DI'd in (3). Sloppy's 4 and 5 also miss Kirby, Fox DI'd in, Pikachu, Sheik, and Falcon and Ganondorf DI'd away (4), and Mewtwo DI'd in (5), but never Mewtwo DI'd away or Bowser (6 and 7). Windows shrink a frame at high percent. So the more precision is off, the more DI decides: the Escape DI arrow points the way that shortens your window. Popo's late throw holds you in CaptureWait longer, and your mash counts there, though a few frames can't get you out of a fresh grab. The numbers are a guess at a player's spread, not measured.
+
 ### Holding Nana still: her copy flag (T11)
 
 Until this fix, Nana in Dolphin drifted away from Popo before her regrab, ending far out on the other side of you, turned around, too far to grab you. Setting her `cpu.ai` to 15 doesn't stop her following Popo on its own:
@@ -294,6 +309,8 @@ The event has only the down throw handoff because it's the one whose timing is f
 - Popo regrabs Nana's down throw, and the chain goes on until a throw other than down.
 - Nana's AI level is Popo's percent / 20, and the event leaves Popo at 0%. Nothing in the grab routine reads the level.
 - Nana stays on top of Popo, facing you, from the reset until her regrab, every attempt and after missed-grab retries (the copy flag fix).
+- Handoff Precision: at Perfect nothing changes. At Human and Sloppy, Popo sometimes holds you a few frames before his down throw (your Mash count climbs), and some regrabs miss: more of them for Fox and Falco DI'd away than not, more for Marth, Falcon and Ganondorf DI'd in. A late regrab that misses says Regrab Miss.
+- The mash cutoff: at 0% to 20%, let Nana's pummel hit without mashing, then mash fast in the flinch. The Mash count turns green and stops while you're still flinching, and you get out as the flinch ends.
 - Escape DI: the arrow comes up as each throw starts, from your middle, pointing straight across the launch: down and away on Popo's down throw (in for Marth, Luigi, Mewtwo, Falcon, Ganondorf and Bowser), and away on Nana's other throws, behind her on a back throw. It's yellow, green while the stick is held its way, and after the release green or red for the stick held on your last Thrown frame. With Handoff on None it never shows.
 - Escape DI: holding the arrow's way, then letting go on the release frame, still DIs the throw (and the arrow stays green). Holding it only from the release frame doesn't. The Training Lab's DI display, or the launch you see, shows which.
 
