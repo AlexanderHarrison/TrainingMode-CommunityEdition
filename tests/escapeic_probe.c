@@ -433,6 +433,7 @@ void TestICChoose(int row, int value) {
 }
 void TestICFlashPreference(int value) { flash_preference = value; }
 void TestICHandoffPreference(int value) { preferences[TM_ESC_IC_HANDOFF] = value; }
+void TestICPrecisionPreference(int value) { preferences[TM_ESC_IC_PRECISION] = value; }
 void TestICLoadSettings(void) { LoadSettings(); }
 void TestICReWait(void) { Fighter_EnterWait(&fighters[YOU]); }
 void TestICKill(int who) { ft[who].flags.dead = 1; }
@@ -519,6 +520,16 @@ int TestICInfo(int key) {
     case 68: return gfx_no_depth;
     case 69: return Tenths(ft[NANA].facing_direction);
     case 70: return Tenths(ft[POPO].state.frame);
+    // Handoff Precision and the mash cutoff.
+    case 71: return Options_Main[OPT_PRECISION].val;
+    case 72: return preferences[TM_ESC_IC_PRECISION];
+    case 73: return Options_Main[OPT_PRECISION].disable;
+    case 74: return chain.late;
+    case 75: return chain.throw_wait;
+    case 76: return grab.mash_frames;
+    case 77: return attempt.precision;
+    case 78: return Options_Main[OPT_PRECISION].value_num;
+    case 79: return Tenths(ft[YOU].grab.grab_timer);
     }
     return -1;
 }
@@ -536,5 +547,7 @@ char *TestICBestName(int row) { return Options_Bests[row].name; }
 char *TestICMainName(int row) { return Options_Main[row].name; }
 char *TestICMainLine(int row, int line) { return Options_Main[row].desc[line]; }
 char *TestICHintLine(int handoff, int line) { return Handoff_Hints[handoff][line]; }
+char *TestICPrecisionValue(int value) { return (char *)Options_Main[OPT_PRECISION].values[value]; }
+char *TestICPrecisionHintLine(int precision, int line) { return Precision_Hints[precision][line]; }
 char *TestICHelpName(int row) { return Options_Help[row].name; }
 char *TestICHelpLine(int row, int line) { return Options_Help[row].desc[line]; }

@@ -18,8 +18,12 @@ GREEN_BIG = 0x50FF5A  # The big count after mashing out of a handoff.
 JUMP_AERIAL_F, FALL, KNEE_BEND, ESCAPE_AIR = 27, 29, 24, 236
 Z = 0x10
 SETUP, GRAB, THROWN, RESULT = range(4)
-PERCENT_ROW, HANDOFF_ROW, FLASH_ROW, DI_ROW = 0, 1, 2, 3
+PERCENT_ROW, HANDOFF_ROW, PRECISION_ROW, FLASH_ROW, DI_ROW = 0, 1, 2, 3, 4
 NONE, DOWN_THROW = 0, 1  # Handoff choices.
+PERFECT, TIGHT, HUMAN, SLOPPY = range(4)  # Handoff Precision choices.
+# Each one's most frames late: Popo's down throw, and a regrab.
+PRECISION_LATE = {PERFECT: (0, 0), TIGHT: (2, 1), HUMAN: (4, 3), SLOPPY: (8, 5)}
+CAPTURE_DAMAGE = 225  # A pummel's flinch (CaptureDamageHi).
 SETUP_FRAMES, RESULT_FRAMES = 40, 60
 GRAB_FRAME = 7  # The probe's grab connects on Popo's seventh frame,
 PULL_FRAMES = 2  # and his pull ends two frames later (his Catch script's 0x50 on frame 8).
@@ -243,8 +247,8 @@ class EscapeICTests(unittest.TestCase):
 
     def test_help_is_its_own_menu(self):
         names = [self.string(self.m.call('TestICMainName', i)) for i in range(self.info(33))]
-        self.assertEqual(names, ['Your Percent', 'Handoff', 'Actionable Flash', 'Escape DI', 'Session Bests', 'Help',
-                                 'Exit'])
+        self.assertEqual(names, ['Your Percent', 'Handoff', 'Handoff Precision', 'Actionable Flash', 'Escape DI',
+                                 'Session Bests', 'Help', 'Exit'])
         self.assertEqual(self.info(32), 1)
 
     def test_help_covers_what_counts_and_what_doesnt(self):
@@ -255,7 +259,7 @@ class EscapeICTests(unittest.TestCase):
             'Start Right Away', "What Doesn't Count", 'Ground or Air Release', 'What Pops You Up',
             'Choosing Your Release', 'Waggling Up and Down', 'Which Release Is Better', 'Fox and Falco',
             'Actionable Flash', 'Pummels', 'Reading the HUD',
-            'Handoffs', 'DI on a Handoff', 'Escape DI', 'Which Way It Points', 'The C-Stick', "Nana's Grab", "Mash in Nana's Grab", 'Back to Popo', 'At the Ledge',
+            'Handoffs', 'DI on a Handoff', 'Handoff Precision', 'Escape DI', 'Which Way It Points', 'The C-Stick', "Nana's Grab", "Mash in Nana's Grab", 'Back to Popo', 'At the Ledge',
             'Down Air Regrab', 'Forward Air Regrab', 'Back Throw Regrab', 'Popo Alone', 'Wobbling'])
         for name, lines in rows.items():
             self.assertEqual(len(lines), 4, name)
@@ -423,7 +427,7 @@ class EscapeICTests(unittest.TestCase):
             for line in self.hint(choice):
                 self.assertTrue(0 < len(line) <= 47, line)  # Within the widest event menu text.
         down = ' '.join(self.hint(DOWN_THROW))
-        for advice in ("DI can't save you", "Mash in Nana's grab", 'pummels first half the time', 'down throw'):
+        for advice in ('Handoff Precision', "Mash in Nana's grab", 'pummels first half the time', 'down throw'):
             self.assertIn(advice, down)
 
     def test_a_saved_handoff_loads_with_its_hint(self):
@@ -581,9 +585,161 @@ class EscapeICTests(unittest.TestCase):
         self.assertEqual((self.info(0), self.phase(), self.info(44), self.info(45)), (loads + 1, SETUP, 0, 0))
         self.assertEqual((self.info(3), self.info(4)), (-80, -80))
 
+    # Handoff Precision.
+    def precision(self, choice):
+        """Pick a precision with Down Throw and restart into it (Popo on your left)."""
+        self.choose(PRECISION_ROW, choice)
+        self.handoff()
+
+    def precision_hint(self, choice):
+        return [self.string(self.m.call('TestICPrecisionHintLine', choice, line)) for line in range(4)]
+
+    def test_the_precision_row_offers_four_levels_and_saves(self):
+        values = [self.string(self.m.call('TestICPrecisionValue', v)) for v in range(self.info(78))]
+        self.assertEqual(values, ['Perfect', 'Tight', 'Human', 'Sloppy'])
+        self.assertEqual((self.info(71), self.info(72)), (PERFECT, PERFECT))  # Perfect by default.
+        self.choose(PRECISION_ROW, HUMAN)
+        self.assertEqual((self.info(72), self.info(20), self.info(42)), (HUMAN, 0, NONE))
+
+    def test_the_precision_row_shows_its_hint_and_hides_without_a_handoff(self):
+        self.assertEqual(self.info(73), 1)  # Handoff None: nothing to time.
+        self.choose(HANDOFF_ROW, DOWN_THROW)
+        self.assertEqual(self.info(73), 0)
+        for choice in (TIGHT, HUMAN, SLOPPY, PERFECT):
+            self.choose(PRECISION_ROW, choice)
+            self.assertEqual(self.row_desc(PRECISION_ROW), self.precision_hint(choice))
+            for line in self.precision_hint(choice):
+                self.assertTrue(0 < len(line) <= 47, line)  # Within the widest event menu text.
+            text = ' '.join(self.precision_hint(choice))
+            throw, regrab = PRECISION_LATE[choice]
+            if choice != PERFECT:
+                self.assertIn(f'0 to {throw} frames after he has', text)
+                self.assertIn(f'0 to {regrab} frame', text)
+        self.assertIn('This setting is saved.', ' '.join(self.precision_hint(PERFECT)))
+        self.choose(HANDOFF_ROW, NONE)
+        self.assertEqual(self.info(73), 1)
+
+    def test_a_saved_precision_loads_with_its_hint(self):
+        self.m.call('TestICHandoffPreference', DOWN_THROW)
+        self.m.call('TestICPrecisionPreference', SLOPPY)
+        self.m.call('TestICLoadSettings')
+        self.assertEqual((self.info(71), self.info(73)), (SLOPPY, 0))
+        self.assertEqual(self.row_desc(PRECISION_ROW), self.precision_hint(SLOPPY))
+        self.m.call('TestICPrecisionPreference', 9)  # Not a choice: Perfect's hint.
+        self.m.call('TestICLoadSettings')
+        self.assertEqual(self.row_desc(PRECISION_ROW), self.precision_hint(PERFECT))
+
+    def test_perfect_never_runs_late(self):
+        self.handoff()
+        self.assertEqual(self.info(77), PERFECT)
+        self.grab()
+        self.assertEqual(self.info(75), 0)
+        self.step(PULL_FRAMES)
+        self.assertEqual((self.info(9), self.info(74)), (THROW_LW, 0))
+
+    def test_each_precision_rolls_within_its_range(self):
+        # The probe's HSD_Randi(n) gives the queued value % n, so 7 shows each roll's n: the range is 0 to n - 1.
+        for choice in (TIGHT, HUMAN, SLOPPY):
+            with self.subTest(choice=choice):
+                throw, regrab = PRECISION_LATE[choice]
+                self.precision(choice)
+                self.assertEqual(self.info(77), choice)
+                self.m.call('TestICRandoms', 7, 7, 1, 1)
+                self.grab()
+                self.assertEqual(self.info(75), 7 % (throw + 1))  # Rolled as Popo's grab connects.
+                self.until(lambda: self.phase() == THROWN)
+                self.assertEqual(self.info(74), 7 % (regrab + 1))  # Rolled as his throw starts.
+
+    def test_popo_down_throws_late_and_your_mash_counts_until_he_does(self):
+        self.precision(HUMAN)
+        self.m.call('TestICRandoms', 3, 0, 1, 1)  # 3 frames late, then a regrab on the frame.
+        self.grab()
+        self.m.call('TestICMash', 1, 100)
+        self.step(PULL_FRAMES)  # His first CatchWait frame,
+        for _ in range(3):  # and three more holding you,
+            self.assertEqual((self.info(9), self.info(8), self.phase()), (CATCH_WAIT, CAPTURE_WAIT, GRAB))
+            self.step()
+        self.assertEqual((self.info(9), self.info(8), self.phase()), (THROW_LW, THROWN_LW, THROWN))  # then the throw.
+        # Your ticks before the throw's frame count; that frame's mash went with the throw.
+        self.assertEqual((self.info(13), self.info(14)), (2, 2))
+
+    def test_a_late_regrab_inside_your_window_still_catches_you(self):
+        self.precision(HUMAN)
+        self.m.call('TestICRandoms', 0, 3, 1, 1)  # Popo on the frame; Nana 3 frames late.
+        self.down_throw()
+        self.regrabbed()
+        released = self.info(49)
+        self.assertEqual(self.info(47), released - 6 + 3)  # Her Z, 3 frames late,
+        self.assertEqual(self.info(50) - released, 3)  # so her grab catches you 3 frames after the release.
+        self.assertEqual(self.info(44), 1)
+
+    def test_a_regrab_later_than_your_window_misses(self):
+        # The probe's window is 4 frames; Fox DI'd away has 3 (Nicki's data sheet).
+        for window, late, caught in ((4, 3, True), (3, 3, False), (4, 5, False)):
+            with self.subTest(window=window, late=late):
+                self.m.call('TestICRegrabWindow', window)
+                self.precision(SLOPPY)
+                self.m.call('TestICRandoms', 0, late, 1, 1)
+                self.down_throw()
+                self.until(lambda: self.info(49) >= 0)  # Released.
+                released = self.info(50)
+                if caught:
+                    self.until(lambda: self.info(44) == 1)
+                    self.assertEqual(self.info(50) - released, late)
+                    continue
+                self.until(lambda: self.phase() == RESULT)
+                self.assertEqual(self.info(50) - released, late + 2)  # Her grab's last frame passed without you.
+                self.assertEqual((self.info(45), self.info(44)), (OUT_MISSED, 0))
+                self.assertEqual(self.shown()[:2], ['0', 'Regrab Miss'])
+
+    def test_popos_regrab_of_nanas_down_throw_is_timed_the_same_way(self):
+        self.precision(SLOPPY)
+        self.m.call('TestICRandoms', 0, 0, 0, 0)  # Popo's throw and Nana's regrab on the frame.
+        self.down_throw()
+        self.regrabbed()
+        # Nana's hold, her AI's: no pummel, a down throw. Then Popo's regrab 2 late,
+        # and his next down throw 4 late.
+        self.m.call('TestICRandoms', 1, 1, 2, 4)
+        self.until(lambda: self.info(44) == 2)
+        self.assertEqual((self.info(48), self.info(9)), (self.info(49) - 6 + 2, CATCH_PULL))
+        self.assertEqual(self.info(75), 4)
+
+    def test_with_no_handoff_precision_changes_nothing(self):
+        self.choose(PRECISION_ROW, SLOPPY)
+        self.dpad(DPAD_LEFT)
+        self.m.call('TestICRandoms', 7, 7, 7, 7)
+        self.grab()
+        self.assertEqual(self.info(75), 0)
+        self.step(PULL_FRAMES + 30)
+        self.assertEqual((self.info(9), self.phase()), (CATCH_WAIT, GRAB))
+
+    # The mash count stops once the grab timer has run out.
+    def test_mashing_after_the_timer_runs_out_in_a_pummels_flinch_isnt_counted(self):
+        self.handoff()
+        self.m.call('TestICRandoms', 0, 0, 0, 0)  # Nana pummels.
+        self.down_throw()
+        self.regrabbed()
+        self.until(lambda: self.info(8) == CAPTURE_DAMAGE)  # Her pummel hits; you didn't mash.
+        self.assertEqual(self.info(14), 0)
+        timer = self.info(79) / 10
+        self.m.call('TestICMash', 2, 1000)  # 13 a frame once its hitlag is over.
+        self.until(lambda: self.info(79) <= 0)
+        mashed = math.ceil(timer / 13)
+        self.assertEqual((self.info(14), self.info(76), self.info(8)), (2 * mashed, self.info(13), CAPTURE_DAMAGE))
+        self.assertEqual((self.big(), self.info(24)), (f'Mash {2 * mashed}', GREEN_BIG))  # Green: you've mashed enough.
+        held = self.info(13)
+        self.step(5)  # Still in the flinch, still mashing: nothing more counts.
+        self.assertEqual((self.info(8), self.info(14), self.info(76), self.info(13)), (CAPTURE_DAMAGE, 2 * mashed, held, held + 5))
+        self.assertEqual(self.big(), f'Mash {2 * mashed}')
+        self.until(lambda: self.phase() == RESULT)  # Out as the flinch ends.
+        self.assertEqual((self.info(45), self.info(8), self.info(14)), (OUT_MASH, CAPTURE_CUT, 2 * mashed))
+        self.assertGreater(self.info(13), held)
+        self.assertEqual(self.shown()[3], f'{2 * mashed * 60 / held:.1f}/s')  # Over the frames before it ran out.
+        self.assertEqual((self.big(), self.info(24)), (f'Mash {2 * mashed}', GREEN_BIG))
+
     def test_your_percent_row_saves(self):
         self.choose(PERCENT_ROW, 13)
-        self.assertEqual((self.info(20), self.info(42), self.info(21)), (13, NONE, 2))  # Both saved rows.
+        self.assertEqual((self.info(20), self.info(42), self.info(72), self.info(21)), (13, NONE, PERFECT, 3))  # Every saved row.
 
     # Holding Nana still.
     def test_holding_still_clears_nanas_copy_flag_and_keeps_her_other_bits(self):

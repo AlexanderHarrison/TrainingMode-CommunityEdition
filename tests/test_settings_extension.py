@@ -134,6 +134,9 @@ ESCAPE_IC_COUNTS, ESCAPE_IC_DEFAULTS, ESCAPE_IC_FIELDS = (21,), (0,), ((11, 5),)
 # Escape ICs Grab's Handoff (T11, no version bump) is word 84 (version 25) bits 13-15, stored as
 # itself: None, the default, is 0, and values past the choices read as None.
 ESCAPE_IC_HANDOFF, ESCAPE_IC_HANDOFFS, ESCAPE_IC_HANDOFF_SHIFT = 1, 2, 13
+# Its Handoff Precision (T11, no version bump) is the global flags word's byte 3 bits 0-1, stored
+# as itself: Perfect, the default, is 0, and every 2-bit value is a choice.
+ESCAPE_IC_PRECISION, ESCAPE_IC_PRECISIONS = 2, 4
 ESCAPE_MASK = 0x8000FFFF  # Bits 16-30 are Grabs-ercise's.
 # Grabs-ercise (T10) in word 76's spare bits 16-28, no version bump: its timed
 # best (7 bits), Free Practice, the four movements and Fighter Collision, each
@@ -857,7 +860,7 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_HANDOFF), 0)  # None.
         snapshot = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
         m.call('Settings_Set', ESCAPE_SAMUS, 5, 1)  # Not rows.
-        m.call('Settings_Set', ESCAPE_IC, 2, 1)
+        m.call('Settings_Set', ESCAPE_IC, 3, 1)
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), snapshot)
 
     def test_escape_menus_round_trip_in_word_76_bits_0_to_15_and_31_alone(self):
@@ -3551,6 +3554,46 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual([m.call('TMExtension_Read', EXT, LINE_COLOR, line) for line in (LINE_WAVEDASH, LINE_DROP)],
                          [LINE_DEFAULTS[LINE_WAVEDASH], LINE_DEFAULTS[LINE_DROP]])
 
+    def test_escape_ic_precision_takes_the_global_flags_byte_3_bits_0_and_1(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        flags = EXT - COLORS - GLOBALS
+        record = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        self.assertEqual(m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_PRECISION), 0)  # The word's zeros read as Perfect.
+        m.call('TestClearDirty')
+        m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 2)  # Human.
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_PRECISION)), (1, 2))
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x00\x00\x00\x02')
+        m.call('Settings_Set', 11, ESCAPE_IC_DI, 1)  # Its neighbors in the word are their own.
+        m.call('Settings_Set', LINE_COLOR, LINE_DROP, 9)  # Purple: 7 past Green.
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x04\x00\x70\x02')
+        for value in range(ESCAPE_IC_PRECISIONS):
+            m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, value)
+            self.assertEqual(m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_PRECISION), value)
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x04\x00\x70\x03')
+        m.call('TestClearDirty')
+        m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 3)  # No change, no save.
+        m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, ESCAPE_IC_PRECISIONS)  # Out of range is ignored.
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_PRECISION)), (0, 3))
+        # Byte 3's other bits are free: reading ignores them and writing keeps them.
+        m.cpu.mem_write(flags + 3, b'\xFC')
+        self.assertEqual(m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_PRECISION), 0)
+        m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 1)
+        self.assertEqual(bytes(m.cpu.mem_read(flags + 3, 1)), b'\xFD')
+        # The event's other rows stay in the record, and the record never holds this one.
+        m.call('Settings_Set', ESCAPE_IC, 0, 13)
+        m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_HANDOFF, 1)
+        self.assertEqual([m.call('Settings_Get', ESCAPE_IC, i) for i in range(3)], [13, 1, 1])
+        self.assertEqual(bytes(m.cpu.mem_read(flags + 3, 1)), b'\xFD')
+        m.call('Settings_Set', ESCAPE_IC, 0, 0)
+        m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_HANDOFF, 0)
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), record)
+        # A version 27 record doesn't own the word: Perfect until it migrates.
+        old = bytearray(record); old[4] = 27
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, ESCAPE_IC, ESCAPE_IC_PRECISION), 0)
+
     def test_version_22_records_never_read_the_randall_timer_bit_and_migration_clears_it(self):
         m = self.m
         m.call('Settings_Set',11,RANDALL_TIMER,1)
@@ -3746,6 +3789,8 @@ class EventColorTests(unittest.TestCase):
         for field in (27, 28, 29, 30, 31, 33, 34, 39, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51, 53, 56):
             for index in range(40):
                 m.call('Settings_Set', field, index, 1)
+        # Not the record's: the global flags word's, which only version 28 owns.
+        m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 0)
         m.call('Settings_Set', GRABS, 18, 37)  # CPU Percent Min, in word 88.
         m.call('Settings_Set', 11, 12, 1)  # Invincibility Stoplight, word 80.
         m.call('Settings_Set', 14, 27, 3)  # Act OoAttack's palette, byte 8.
