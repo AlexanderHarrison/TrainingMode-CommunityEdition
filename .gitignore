@@ -35,7 +35,7 @@ build/
 root/
 *.iso
 TM-CE.zip
-TM-CE/
+TM-CE/patch.xdelta
 
 # Mac files
 .DS_Store
