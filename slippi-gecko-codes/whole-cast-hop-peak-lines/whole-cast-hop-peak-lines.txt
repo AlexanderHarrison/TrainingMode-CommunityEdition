@@ -1,6 +1,7 @@
-$Whole Cast Hop Peak Lines v3 (Slippi NTSC 1.02)
+$Whole Cast Hop Peak Lines v4 (Slippi NTSC 1.02)
 *Orange, short dashes: the top of your character at a short hop's peak. Teal, long dashes: a full hop's.
 *Fox and Falco: the highest laser each hop shoots. Over the floor and each platform.
+*Darker over the main floor, lighter over the top platform. Fighters draw over them.
 *Legal stages, humans only, online just you. Visual only.
 C2321900 0000017D
 48000010 00000000
@@ -210,8 +211,8 @@ FC0C5000 4C401382
 3C606800 7D2903A6
 60630002 4E800421
 393785C8 7D2903A6
-38A00000 38800007
-38600000 4E800421
+38A00000 38800003
+38600001 4E800421
 3938AF04 7D2903A6
 912100C0 38E00000
 38C00004 38A00001

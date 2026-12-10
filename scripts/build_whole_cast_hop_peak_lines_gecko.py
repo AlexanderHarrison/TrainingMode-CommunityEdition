@@ -24,6 +24,7 @@ def build():
         "$Whole Cast Hop Peak Lines (Slippi NTSC 1.02)",
         "*Orange, short dashes: the top of your character at a short hop's peak. Teal, long dashes: a full hop's.",
         "*Fox and Falco: the highest laser each hop shoots. Over the floor and each platform.",
+        "*Darker over the main floor, lighter over the top platform. Fighters draw over them.",
         "*Legal stages, humans only, online just you. Visual only."],
         "whole-cast-hop-peak-lines", None)
 

@@ -7,6 +7,8 @@
  * apart. For Fox and Falco they're where the highest laser each
  * hop can shoot flies, as in the events. Like the events, each is darker over the main
  * floor and lighter over the top platform (src/laser_lines.h's ShadedColor).
+ * Fighters, items and anything else solid in front of the plane they move in
+ * draw over the lines, as they do over the Up-B Overlay's gap fill.
  * The main floor's and top platform's lines run from blast zone to blast zone,
  * and a side platform's from its side's blast zone to the middle, from its
  * live collision line, as the Fox and Falco Hop Peak Lines codes draw them.
@@ -105,8 +107,9 @@ static int floors(const HopStage *stage, Floor *out) {
     return count;
 }
 
-/* Training Mode's stage overlay begin for lines, with depth testing off so
- * nothing hides them. */
+/* Training Mode's stage overlay begin for lines, depth tested without writing
+ * depth, as the Up-B Overlay's gap fill is: fighters, items and the stage's
+ * front hide them, and the background behind doesn't. */
 static void begin(int count) {
     Mtx mtx;
     ClearVtxDesc();
@@ -115,7 +118,7 @@ static void begin(int count) {
     LoadPosMtxImm(mtx, 0);
     SetLineWidth(LINE_WIDTH, 5);
     SetupRenderMode(0x68000002);
-    SetZMode(GX_DISABLE, GX_ALWAYS, GX_DISABLE);
+    SetZMode(GX_ENABLE, GX_LEQUAL, GX_DISABLE);
     SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
     SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
     SetVtxDesc(GX_VA_POS, GX_DIRECT);

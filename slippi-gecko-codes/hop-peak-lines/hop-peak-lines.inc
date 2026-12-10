@@ -12,13 +12,17 @@
     # far apart. Each dash starts at a multiple of its pattern's every in x
     # (src/peak_dashes.h). The main floor's and the top platform's lines run
     # from blast zone to blast zone, and a side platform's from its side's blast zone
-    # to the middle (x = 0), so the two sides read apart. Platforms come from
+    # to the middle (x = 0), so the two sides read apart. Each is darker over
+    # the main floor and lighter over the top platform, Target Practice's
+    # shades (ShadedColor in src/laser_lines.h). Platforms come from
     # their live collision lines, so Fountain's lines follow its side platforms
     # and go while one is sunk into the stage, and a platform whose line the
-    # game has turned off (Stadium's, during a transformation) has none. Depth
-    # testing is off (HSD_StateSetZMode keeps HSD's state cache in sync).
-    # Visual only: it never writes game state, so it cannot desync. The same
-    # drawing as Target Practice's Hop Peak Lines in src/targets.c.
+    # game has turned off (Stadium's, during a transformation) has none. The
+    # lines are depth tested without writing depth (HSD_StateSetZMode keeps
+    # HSD's state cache in sync), as the Up-B Overlay's gap fill is: fighters,
+    # items and anything else solid in front of the plane they move in draw
+    # over them. Visual only: it never writes game state, so it cannot desync.
+    # The same drawing as Target Practice's Hop Peak Lines in src/targets.c.
 
     .macro branchl reg, address
     lis \reg, \address @h
@@ -70,16 +74,21 @@
     .set D_DASH_FROM, 0x0C           # the first dash's start: a multiple of each pattern's every left of every blast zone
     .set D_PATTERNS, 0x10            # the short hop's dashes, then the full hop's: each one's length, then how far apart they start
     .set D_KIND, 0x20
-    .set D_COLORS, 0x24              # the short hop's line, then the full hop's
-    .set D_HEIGHTS, 0x2C             # character_data, in the same order
-    .set D_STAGES, 0x34              # stage_data
+    .set D_COLORS, 0x24              # each shade's short hop line, then its full hop's
+    .set D_HEIGHTS, 0x3C             # character_data, in the same order
+    .set D_STAGES, 0x44              # stage_data
+
+    # A floor's shade: its colors' offset from D_COLORS.
+    .set SHADE_DARK, 0x0             # the main floor
+    .set SHADE_BASE, 0x8             # a side platform
+    .set SHADE_LIGHT, 0x10           # the top platform
 
     # Draw's frame: each floor's line, then the blast zones and the main floor.
-    .set FLOORS, 0x10                # 1 + PLATFORMS x (left x, right x, y)
-    .set FLOOR_SIZE, 0xC
-    .set LEFT, 0x40
-    .set RIGHT, 0x44
-    .set MAIN_Y, 0x48
+    .set FLOORS, 0x10                # 1 + PLATFORMS x (left x, right x, y, shade)
+    .set FLOOR_SIZE, 0x10
+    .set LEFT, 0x50
+    .set RIGHT, 0x54
+    .set MAIN_Y, 0x58
 
 #############################
 ## Match start: create GObj
@@ -154,7 +163,7 @@ FoundStage:
     branchl r12, Stage_GetBlastzoneRight
     stfs f1, RIGHT(r1)
 
-    # The main floor's lines go across.
+    # The main floor's lines go across, darker.
     addi r29, r1, FLOORS             # r29 = the next floor
     li r25, 1                        # r25 = floors
     lfs f1, LEFT(r1)
@@ -164,6 +173,8 @@ FoundStage:
     stfs f1, 0x0(r29)
     stfs f2, 0x4(r29)
     stfs f3, 0x8(r29)
+    li r3, SHADE_DARK
+    stw r3, 0xC(r29)
     addi r29, r29, FLOOR_SIZE
 
     # Then each platform whose line is on, from its live vertices.
@@ -206,20 +217,24 @@ Platform:
     blt NextPlatform                 # Sunk into the stage (Fountain's, hidden).
     lfs f0, D_ZERO(r31)
     lfs f6, LEFT(r1)                 # Across the middle (the top platform): blast zone
-    lfs f7, RIGHT(r1)                # to blast zone.
+    lfs f7, RIGHT(r1)                # to blast zone, lighter.
+    li r26, SHADE_LIGHT              # r26 = its shade
     fcmpo cr0, f1, f0
     fcmpo cr1, f3, f0
     bge cr0, 0f
     bge cr1, StoreFloor
     fmr f7, f0                       # Both ends left of the middle: up to it.
-    b StoreFloor
+    b SideFloor
 0:  ble cr0, StoreFloor
     ble cr1, StoreFloor
     fmr f6, f0                       # Both right of it: from it.
+SideFloor:
+    li r26, SHADE_BASE
 StoreFloor:
     stfs f6, 0x0(r29)
     stfs f7, 0x4(r29)
     stfs f5, 0x8(r29)
+    stw r26, 0xC(r29)
     addi r29, r29, FLOOR_SIZE
     addi r25, r25, 1
 NextPlatform:
@@ -227,8 +242,8 @@ NextPlatform:
     cmpwi r28, PLATFORMS
     ble Platform
 
-    # Two dashed lines a floor, at its height plus each peak laser. First
-    # count each floor's dashes, for GXBegin.
+    # Two dashed lines a floor, at its height plus each peak laser, in its
+    # shade. First count each floor's dashes, for GXBegin.
     li r24, 0                        # r24 = vertices
     mr r27, r25
     addi r29, r1, FLOORS
@@ -259,8 +274,10 @@ CountHop:
 Floor:
     li r28, 0                        # 0 the short hop's line, 4 the full hop's
 Hop:
-    addi r3, r31, D_COLORS
-    lwzx r4, r3, r28
+    lwz r3, 0xC(r29)                 # the floor's shade
+    add r3, r3, r28
+    addi r3, r3, D_COLORS
+    lwzx r4, r31, r3                 # its color for this hop
     addi r3, r31, D_HEIGHTS
     lfsx f3, r3, r28
     lfs f2, 0x8(r29)
@@ -334,8 +351,10 @@ DashesDone:
     blr
 
 ########################################################
-## Begin(r3 shape, r4 count, r5 line width): GFX_Start
-## with depth testing off.
+## Begin(r3 shape, r4 count, r5 line width): GFX_Start,
+## depth tested without writing depth, as the Up-B
+## Overlay's gap fill is: fighters, items and the stage's
+## front hide the lines, and the background doesn't.
 ########################################################
 Begin:
     mflr r0
@@ -360,8 +379,8 @@ Begin:
     lis r3, 0x6800
     ori r3, r3, 0x0002
     branchl r12, HSD_SetupRenderMode
-    li r3, 0                         # compare off
-    li r4, 7                         # GX_ALWAYS
+    li r3, 1                         # compare on,
+    li r4, 3                         # GX_LEQUAL,
     li r5, 0                         # no depth update
     branchl r12, HSD_StateSetZMode
     li r3, 0
@@ -405,8 +424,16 @@ DataTable:
     .float 6.0                       # PEAK_FH_DASH
     .float 12.0                      # PEAK_FH_EVERY
     .long FIGHTER_KIND
-    .long 0xE68724E6                 # orange: Training Mode's FF9628 at alpha 230, premultiplied
-    .long 0x00A290E6                 # teal: 00B4A0 at alpha 230
+    # Training Mode's Orange (FF9628) and Teal (00B4A0) at alpha 230,
+    # premultiplied, in ShadedColor's shades: 3/5 of each channel over the
+    # main floor, as they are over a side platform, then halfway to white
+    # over the top platform.
+    .long 0x8A5115E6                 # SHADE_DARK: orange
+    .long 0x006156E6                 # teal
+    .long 0xE68724E6                 # SHADE_BASE: orange
+    .long 0x00A290E6                 # teal
+    .long 0xE6B684E6                 # SHADE_LIGHT: orange
+    .long 0x72C3BAE6                 # teal
     character_data
     stage_data
 

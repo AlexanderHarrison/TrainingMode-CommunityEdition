@@ -31,6 +31,9 @@ STOP, RETURN, R13, FIFO, SCRATCH = 0x80004000, 0x80004100, 0x804DB6A0, 0xCC00800
 LINES_AT, DESCS_AT, VERTS_AT = 0x80B00000, 0x80B10000, 0x80B20000
 GX_LINES, WIDTH = 0xA8, 12
 ORANGE, TEAL = 0xE68724E6, 0x00A290E6  # Premultiplied RGBA: Target Practice's default Orange and Teal.
+# Each floor's (short hop, full hop) colors, Target Practice's shades of them (ShadedColor): darker
+# over the main floor, Orange and Teal over a side platform and lighter over the top platform.
+DARK, BASE, LIGHT = (0x8A5115E6, 0x006156E6), (ORANGE, TEAL), (0xE6B684E6, 0x72C3BAE6)
 SUNK = 1.0
 # External stage ID: line count, the platform lines' live ends (as the game
 # starts them), and the main floor at x = 0. From notes/LEGAL-STAGE-PLATFORMS.md;
@@ -296,11 +299,11 @@ def expected(name, stage, lines, enabled, blast):
 
 
 def expected_lines(name, stage, lines, enabled, blast):
-    """The main floor's two lines across, then each enabled platform's, in the
-    code's stage order, on its side of the middle, unless it's sunk."""
+    """The main floor's two lines across, darker, then each enabled platform's, in the
+    code's stage order, on its side of the middle, or across it and lighter, unless it's sunk."""
     short, full = heights(name)
     platforms, main = stage_table(name)[stage]
-    floors = [(blast[0], blast[1], main)]
+    floors = [(blast[0], blast[1], main, DARK)]
     for line in platforms:
         if line not in enabled or line not in lines:
             continue
@@ -308,12 +311,13 @@ def expected_lines(name, stage, lines, enabled, blast):
         y = f32(f32(f32(ay) + f32(by)) * 0.5)
         if y < f32(main + SUNK):
             continue
+        side = (ax < 0 and bx < 0) or (ax > 0 and bx > 0)
         left = blast[0] if not (ax > 0 and bx > 0) else 0.0
         right = blast[1] if not (ax < 0 and bx < 0) else 0.0
-        floors.append((left, right, y))
-    floors = [(f32(left), f32(right), y) for left, right, y in floors]
+        floors.append((left, right, y, BASE if side else LIGHT))
+    floors = [(f32(left), f32(right), y, shade) for left, right, y, shade in floors]
     return [(left, right, f32(f32(y) + height), color)
-            for left, right, y in floors for height, color in ((short, ORANGE), (full, TEAL))]
+            for left, right, y, shade in floors for height, color in zip((short, full), shade)]
 
 
 class HookTests(unittest.TestCase):
@@ -393,17 +397,27 @@ class DrawTests(unittest.TestCase):
         source = ''.join((ROOT / 'src' / name).read_text() for name in ('targets.c', 'laser_lines.h', 'jump_lines.h'))
         self.assertIn('#define SUNK_PLATFORM 1.f', source)
         self.assertIn('#define PEAK_LINE_WIDTH 12', source)
-        # The codes draw one color a hop: the event's defaults, Orange and Teal, as it draws them
-        # over the side platforms (its base shade), at its alpha, premultiplied.
+        # The codes draw the event's default colors, Orange and Teal, at its alpha, premultiplied,
+        # in its shades: 3/5 of each channel over the main floor, halfway to white over the top
+        # platform, and as they are over the side platforms.
         self.assertIn('#define PEAK_ALPHA 230', source)
+        self.assertIn('v = shade == SHADE_DARK ? v * 3 / 5 : shade == SHADE_LIGHT ? v + (255 - v) / 2 : v;', source)
+        self.assertIn('rgb[i] = v * PEAK_ALPHA / 255;', source)
+        self.assertIn('floors[count++] = (PeakFloor){left, right, ground.Y, SHADE_DARK};', source)
+        self.assertIn('side ? SHADE_BASE : SHADE_LIGHT', source)
         # The names start with Lowest Laser Lines' Off, then the colors LineColors lists.
         names = re.findall(r'"([^"]+)"', re.search(r'LineColorText\[TM_TARGETS_LOW_LINE_COUNT\] = \{(.*?)\};', source, re.S)[1])
         self.assertEqual(names[0], 'Off')
         names = names[1:]
         rgbs = re.findall(r'\{(\d+), (\d+), (\d+)\}',
                           re.search(r'LineColors\[TM_TARGETS_COLOR_COUNT\]\[3\] = \{(.*?)\n\};', source, re.S)[1])
-        premultiplied = lambda name: int.from_bytes(bytes([int(v) * 230 // 255 for v in rgbs[names.index(name)]] + [230]), 'big')
-        self.assertEqual((ORANGE, TEAL), (premultiplied('Orange'), premultiplied('Teal')))
+        def shaded(name, shade):
+            rgb = [int(v) for v in rgbs[names.index(name)]]
+            rgb = [v * 3 // 5 if shade is DARK else v + (255 - v) // 2 if shade is LIGHT else v for v in rgb]
+            return int.from_bytes(bytes([v * 230 // 255 for v in rgb] + [230]), 'big')
+        self.assertEqual((ORANGE, TEAL), (shaded('Orange', BASE), shaded('Teal', BASE)))
+        for shade in (DARK, BASE, LIGHT):
+            self.assertEqual(shade, (shaded('Orange', shade), shaded('Teal', shade)))
         settings = (ROOT / 'src/settings.h').read_text()
         self.assertIn('#define TM_TARGETS_SH_COLOR_DEFAULT (TM_COLOR_ORANGE - TM_COLOR_WHITE)', settings)
         self.assertIn('#define TM_TARGETS_FH_COLOR_DEFAULT (TM_COLOR_TEAL - TM_COLOR_WHITE)', settings)
@@ -426,7 +440,8 @@ class DrawTests(unittest.TestCase):
                     m.draw(name)
                     self.assertEqual(sorted(args[0] for args in m.named('GrColl_CheckIfLineEnabled')),
                                      sorted(STAGES[stage][1]))
-                    self.assertTrue(all(args[:3] == (0, 7, 0) for args in m.named('HSD_StateSetZMode')))
+                    # Depth tested (GX_LEQUAL) without writing depth, as the Up-B Overlay's gap fill is.
+                    self.assertEqual([args[:3] for args in m.named('HSD_StateSetZMode')], [(1, 3, 0)])
                     self.assertEqual(len(expected_lines(name, stage, m.lines, m.enabled, m.blast)), 2 * counts[stage])
                     self.assertLines(m.drawn(), expected(name, stage, m.lines, m.enabled, m.blast))
 
@@ -440,10 +455,10 @@ class DrawTests(unittest.TestCase):
         m.draw('Fox')
         (_, _, count), lines = m.drawn()
         wanted = dashed([
-            (-224, 224, 20.197, ORANGE), (-224, 224, 40.827, TEAL),        # the main floor
-            (-224, 0, 47.397, ORANGE), (-224, 0, 68.027, TEAL),            # the left platform, to the middle
-            (-224, 224, 74.597, ORANGE), (-224, 224, 95.227, TEAL),        # the top one, across
-            (0, 224, 47.397, ORANGE), (0, 224, 68.027, TEAL),              # the right one, from the middle
+            (-224, 224, 20.197, 0x8A5115E6), (-224, 224, 40.827, 0x006156E6),  # the main floor, darker
+            (-224, 0, 47.397, ORANGE), (-224, 0, 68.027, TEAL),                # the left platform, to the middle
+            (-224, 224, 74.597, 0xE6B684E6), (-224, 224, 95.227, 0x72C3BAE6),  # the top one, across, lighter
+            (0, 224, 47.397, ORANGE), (0, 224, 68.027, TEAL),                  # the right one, from the middle
         ])
         self.assertEqual(count, 2 * len(wanted))
         got = [(round(l, 3), round(r, 3), round(y, 3), color) for l, r, y, color in lines]
@@ -464,7 +479,7 @@ class DrawTests(unittest.TestCase):
         m.set_stage(32)
         m.draw('Falco')
         (_, _, count), lines = m.drawn()
-        wanted = dashed([(-246, 246, 20.76, ORANGE), (-246, 246, 60.82, TEAL)])
+        wanted = dashed([(-246, 246, 20.76, DARK[0]), (-246, 246, 60.82, DARK[1])])  # The main floor's shade.
         self.assertEqual(count, 2 * len(wanted))
         self.assertEqual([(l, r, round(y, 3), c) for l, r, y, c in lines], wanted)
 

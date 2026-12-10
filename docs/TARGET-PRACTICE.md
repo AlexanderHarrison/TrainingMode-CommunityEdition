@@ -156,7 +156,7 @@ Each hop's lines have a base color, its row's: **Short Hop Line Color** (Orange,
 
 Each is premultiplied by alpha 230 as it's drawn (`ShadedColor`). Final Destination has only the main floor's dark lines, and Pokémon Stadium no light ones. A color change shows on the next frame drawn.
 
-The [Hop Peak Lines Gecko codes](../slippi-gecko-codes/hop-peak-lines/README.md) draw the same lines in any match, for Slippi, all in the default base colors. The [Whole Cast Hop Peak Lines](../slippi-gecko-codes/whole-cast-hop-peak-lines/README.md) code draws them for whoever you play, Grabs-ercise's lines, with the event's shades.
+The [Hop Peak Lines Gecko codes](../slippi-gecko-codes/hop-peak-lines/README.md) draw the same lines in any match, for Slippi, in the default colors and these shades. The [Whole Cast Hop Peak Lines](../slippi-gecko-codes/whole-cast-hop-peak-lines/README.md) code draws them for whoever you play, Grabs-ercise's lines, the same way. Unlike the event's, the codes' lines are depth tested without writing depth, so fighters and items draw over them, as they do over Up-B Sweetspot's gap fill.
 
 ## Lowest Laser Lines
 

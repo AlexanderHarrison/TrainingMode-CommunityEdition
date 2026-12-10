@@ -305,7 +305,7 @@ class Machine:
             return None
         assert [a[:3] for a in begins] == [(GX_LINES, 0, begins[0][2])], 'one GX_LINES batch'
         assert [a[:2] for a in self.named('HSD_StateSetLineWidth')] == [(WIDTH, 5)]
-        assert [a[:3] for a in self.named('HSD_StateSetZMode')] == [(0, 7, 0)], 'depth testing off'
+        assert [a[:3] for a in self.named('HSD_StateSetZMode')] == [(1, 3, 0)], 'GX_LEQUAL, no depth update'
         sizes = [size for size, _ in self.fifo]
         assert sizes == [4, 4, 4, 1, 1, 1, 1] * (len(sizes) // 7) and len(sizes) % 7 == 0
         words = [value for _, value in self.fifo]
@@ -438,10 +438,12 @@ class TableTests(unittest.TestCase):
         settings = (ROOT / 'src/settings.h').read_text()
         self.assertIn('#define TM_TARGETS_SH_COLOR_DEFAULT (TM_COLOR_ORANGE - TM_COLOR_WHITE)', settings)
         self.assertIn('#define TM_TARGETS_FH_COLOR_DEFAULT (TM_COLOR_TEAL - TM_COLOR_WHITE)', settings)
-        # Over the side platforms, the Fox and Falco codes' colors; darker and lighter elsewhere.
+        # Over the side platforms, Orange and Teal; darker and lighter elsewhere. The Fox and Falco
+        # codes' shades.
         self.assertEqual(COLORS[BASE], (fox_falco.ORANGE, fox_falco.TEAL))
         self.assertEqual(COLORS[DARK], (0x8A5115E6, 0x006156E6))
         self.assertEqual(COLORS[LIGHT], (0xE6B684E6, 0x72C3BAE6))
+        self.assertEqual((COLORS[DARK], COLORS[BASE], COLORS[LIGHT]), (fox_falco.DARK, fox_falco.BASE, fox_falco.LIGHT))
 
 
 class DrawTests(unittest.TestCase):
@@ -475,7 +477,7 @@ class DrawTests(unittest.TestCase):
         ]))
 
     def test_fox_and_falco_are_where_their_own_codes_draw(self):
-        # The same floors and heights as the Fox and Falco Hop Peak Lines codes, in the events' shades.
+        # The same floors, heights and shades as the Fox and Falco Hop Peak Lines codes.
         m = self.m
         for name, kind in (('Fox', FOX), ('Falco', FALCO)):
             m.players = {}
@@ -485,7 +487,7 @@ class DrawTests(unittest.TestCase):
                     m.set_stage(stage)
                     lines = m.draw()
                     theirs = fox_falco.expected(name, stage, m.lines, m.enabled, m.blast)
-                    self.assertEqual([line[:3] for line in lines], [line[:3] for line in theirs])
+                    self.assertEqual(lines, theirs)
                     self.assertLines(lines, [kind])
 
     def test_every_legal_stage_draws_each_floors_two_lines(self):

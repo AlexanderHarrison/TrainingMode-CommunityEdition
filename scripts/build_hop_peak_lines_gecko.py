@@ -25,6 +25,7 @@ CODES = {
     0x8016E930: ('falco-hop-peak-lines.txt', 'Falco Hop Peak Lines (Slippi NTSC 1.02)',
                  "Orange, short dashes: a short hop's highest laser. Teal, long dashes: a full hop's. Over each floor."),
 }
+SHADES = 'Darker over the main floor, lighter over the top platform. Fighters draw over them.'
 NOTE = 'Legal stages, while this character is in the match. Side platform lines stop at the middle. Visual only.'
 
 
@@ -40,7 +41,7 @@ def main():
         assert first >> 24 == 0xC2, f'unexpected code type {first:08X}'
         address, end = 0x80000000 | (first & 0x1FFFFFF), at + 8 + count * 8
         filename, title, description = CODES[address]
-        lines = ['$' + title, '*' + description, '*' + NOTE]
+        lines = ['$' + title, '*' + description, '*' + SHADES, '*' + NOTE]
         lines += [f'{data[i:i + 4].hex().upper()} {data[i + 4:i + 8].hex().upper()}' for i in range(at, end, 8)]
         version = gecko_versions.write(FOLDER / filename, lines)
         print(f'wrote {filename} v{version} ({count} lines at {address:08X})')
