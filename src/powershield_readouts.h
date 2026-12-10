@@ -7,7 +7,8 @@
  * Recovery Cue (your fighter flashes yellow two frames before laser stun or
  * shieldstun ends, then green). After a powershield, Act out of Laser also
  * gives (#f), the same action counted from when a regular shield hit by that
- * shot would have let you act. They follow port 1's fighter only.
+ * shot would have let you act, and takes its color from it unless Strict
+ * Powershield OSD is on. They follow port 1's fighter only.
  *
  * An event keeps a PSReadouts in its event data and passes the observer's
  * calls through, with whether its recovery cue row is on:
@@ -17,7 +18,9 @@
  *     }
  *
  * PSReadouts_Create makes the two texts in Event_Init and PSReadouts_Update
- * fills them in Event_Update. Events.h and MEX come first. */
+ * fills them in Event_Update, with the saved Strict Powershield OSD
+ * (PSReadouts_Strict), which every event with them shares. Events.h and MEX
+ * come first. */
 #include "powershield_osd.h"
 
 typedef struct PSReadouts {
@@ -84,6 +87,17 @@ static int PSReadouts_NormalShieldDelay(FighterData *ft, int damage) {
     }
     return hitlag + frames - 2;
 }
+/* Act out of Laser's (#f) after a powershield: the act frame counted from a
+ * regular shield hit's 1f. You act on 1f, so there's no 0f: the frame before
+ * 1f is -1f, and earlier ones count down from there. */
+static int PSReadouts_ShieldFrame(PSReadouts *r) {
+    int frame = r->act_frame - r->normal;
+    return frame > 0 ? frame : frame - 1;
+}
+/* Strict Powershield OSD, the row every event with these readouts shares, in
+ * the global flags word. Off by default. */
+static int PSReadouts_Strict(void) { return !!TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_STRICT_POWERSHIELD_OSD); }
+static void PSReadouts_SetStrict(int strict) { TM_SetSetting(TM_SETTING_FLAG, TM_FLAG_STRICT_POWERSHIELD_OSD, !!strict); }
 /* The observer's contact: kind, shield frame, reason, and for an accepted
  * reflection the hit's damage (0 for the other kinds). */
 static void PSReadouts_Contact(PSReadouts *r, FighterData *ft, int kind, int frame, int reason, int damage, int cue) {
@@ -166,8 +180,10 @@ static void PSReadouts_Create(PSReadouts *r, char *act_label) {
         for (int row = 0; row < 3; ++row) Text_SetColor(text, row, &white);
     }
 }
-/* Fills both readouts, or hides them. missile names Samus's missile in place of the laser. */
-static void PSReadouts_Update(PSReadouts *r, int hidden, int missile) {
+/* Fills both readouts, or hides them. missile names Samus's missile in place
+ * of the laser. strict is Strict Powershield OSD: after a powershield, color
+ * Act out of Laser by its act frame, not its (#f). */
+static void PSReadouts_Update(PSReadouts *r, int hidden, int missile, int strict) {
     static const char *laser_sources[] = {"Laser hit", "Shield hit", "Powershield"};
     static const char *missile_sources[] = {"Missile hit", "Shield hit", "Powershield"};
     const char **sources = missile ? missile_sources : laser_sources;
@@ -175,21 +191,26 @@ static void PSReadouts_Update(PSReadouts *r, int hidden, int missile) {
     static const char *fails[] = {"", "ROLL", "DODGE"};
     GXColor white = {255,255,255,255}, cyan = {0,255,255,255}, green = {141,255,110,255}, yellow = {255,240,0,255}, red = {255,80,80,255};
     GXColor fail = {255,162,186,255}; /* Jump Out Of Shine's FAIL color. */
+    GXColor early = {200,160,255,255}; /* The OSD palette's Lavender: before a regular shield's 1f. */
     for (int i = 0; i < 2; ++i) if (r->text[i]) r->text[i]->hidden = hidden;
     if (r->text[0]) {
         /* After a powershield, (#f) counts the same action from when a regular
          * shield hit by that shot would have let you act ("(s)"), since you
-         * can't count on getting the powershield. */
+         * can't count on getting the powershield. Its color follows (#f),
+         * Lavender before that 1f, unless Strict Powershield OSD holds you to
+         * the powershield's own frames. */
         int normal = r->act_frame >= 0 && !r->act_fail &&
             r->act_kind == TM_LASER_POWERSHIELD && r->normal >= 0;
+        int shield = normal ? PSReadouts_ShieldFrame(r) : 0;
+        int timing = normal && !strict ? shield : r->act_frame;
         if (r->act_frame < 0) Text_SetText(r->text[0], 1, "-");
         else if (r->act_fail) Text_SetText(r->text[0], 1, "%s", fails[r->act_fail]);
-        else if (normal) Text_SetText(r->text[0], 1, "%df (%df)", r->act_frame, r->act_frame - r->normal);
+        else if (normal) Text_SetText(r->text[0], 1, "%df (%df)", r->act_frame, shield);
         else Text_SetText(r->text[0], 1, "%df", r->act_frame);
         Text_SetText(r->text[0], 2, "%s", !r->ps_valid ? "-" : normal ? "Powershield (s)" :
             sources[r->act_kind]);
-        Text_SetColor(r->text[0], 1, r->act_frame < 0 ? &white : r->act_fail ? &fail : r->act_frame == 1 ? &cyan :
-            r->act_frame == 2 ? &green : r->act_frame == 3 ? &yellow : &red);
+        Text_SetColor(r->text[0], 1, r->act_frame < 0 ? &white : r->act_fail ? &fail : timing < 1 ? &early :
+            timing == 1 ? &cyan : timing == 2 ? &green : timing == 3 ? &yellow : &red);
     }
     if (r->text[1]) {
         if (!r->ps_valid || !r->ps_frame || r->ps_kind == TM_LASER_HIT) Text_SetText(r->text[1], 1, "-");

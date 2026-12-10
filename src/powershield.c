@@ -66,6 +66,7 @@ int GetRandomLaserDelay(void);
 void ChangeAllowNana(GOBJ *event_menu, int value);
 static void ChangePreference(GOBJ *menu, int value);
 static void ChangeOverlay(GOBJ *menu, int value);
+static void ChangeStrict(GOBJ *menu, int value);
 static void ChangeSamusPattern(GOBJ *menu, int value);
 static void ChangeHeightMin(GOBJ *menu, int value);
 static void ChangeHeightMax(GOBJ *menu, int value);
@@ -90,6 +91,7 @@ enum menu_options {
     OPT_MOVEMENT,
     OPT_ALLOW_NANA,
     OPT_OSDS,
+    OPT_STRICT,
     OPT_SUPPRESS,
     OPT_OVERLAY,
     OPT_HELP,
@@ -190,6 +192,11 @@ static EventOption help_options[] = {
               "Laser / Missile hit, Shield hit or Powershield: the source.",
               "Shielding and walking do not finish the count.",
               "1f Cyan, 2f Green, 3f Yellow, 4+f Red; ROLL or DODGE fails."}},
+    {.kind = OPTKIND_INFO, .name = "Read Powershield (s)",
+     .desc = {"After a powershield, (#f) counts from when a regular",
+              "shield hit's shieldstun would have let you act: 1f is",
+              "its first frame and -1f the one before. Its color too,",
+              "Lavender if early, unless Strict Powershield OSD is On."}},
     {.kind = OPTKIND_INFO, .name = "Recovery Cue",
      .desc = {"Yellow: final two frames of hitstun / shieldstun.",
               "Green: first 2 recovery frames; 4 after a reflection.",
@@ -356,6 +363,11 @@ static EventOption Options_Main[] = {
               "Powershield (s): the number in parentheses counts",
               "from when regular shieldstun would have ended.",
               "Defaults On. This setting is saved."}},
+    {.kind = OPTKIND_TOGGLE, .name = "Strict Powershield OSD", .OnChange = ChangeStrict,
+     .desc = {"Off: after a powershield, Act out of Laser's color",
+              "follows (s), Lavender before regular shieldstun ends.",
+              "On: its color counts from the powershield instead.",
+              "Defaults Off. Saved, shared with Powershielded Laser."}},
     {.kind = OPTKIND_TOGGLE, .name = "Suppress Global OSDs", .OnChange = ChangePreference,
      .desc = {"Hide global OSDs during this event only.", "Keeps the event's two OSDs independent.", "Defaults Off. This setting is saved."}},
     {.kind = OPTKIND_TOGGLE, .name = "Laser Recovery Cue", .val = 1, .OnChange = ChangeOverlay,
@@ -491,6 +503,8 @@ static void LabelRows(void) {
         "Green on recovery, including reflected lasers.";
     Options_Main[OPT_OSDS].desc[0] = samus ? "Show Act out of Missile and Powershield side by side." :
         "Show Act out of Laser and Powershield side by side.";
+    Options_Main[OPT_STRICT].desc[0] = samus ? "Off: after a powershield, Act out of Missile's color" :
+        "Off: after a powershield, Act out of Laser's color";
     Options_Main[OPT_SAMUS_PATTERN].disable = !samus;
     Options_Main[OPT_SAMUS_PATTERN].values = Stage_GetExternalID() == GRKINDEXT_FD ?
         Options_SamusPatternFD : Options_SamusPattern;
@@ -543,6 +557,7 @@ void Event_Init(GOBJ *event) {
             option->val = option->val_prev = value;
         }
     }
+    Options_Main[OPT_STRICT].val = Options_Main[OPT_STRICT].val_prev = PSReadouts_Strict();
     if (Options_Main[OPT_FIRE_DELAY_RANDOM_MIN].val > Options_Main[OPT_FIRE_DELAY_RANDOM_MAX].val)
         Options_Main[OPT_FIRE_DELAY_RANDOM_MAX].val = Options_Main[OPT_FIRE_DELAY_RANDOM_MAX].val_prev = Options_Main[OPT_FIRE_DELAY_RANDOM_MIN].val;
     Options_Main[OPT_FIRE_DELAY_RANDOM_MIN].disable = Options_Main[OPT_FIRE_DELAY_RANDOM_MAX].disable =
@@ -561,7 +576,8 @@ void Event_Init(GOBJ *event) {
 }
 void Event_Update(void) {
     int paused = ((MenuData *)event_vars->menu_gobj->userdata)->mode == MenuMode_Paused;
-    PSReadouts_Update(&Data()->readouts, paused || !Options_Main[OPT_OSDS].val, CPUIsSamus());
+    PSReadouts_Update(&Data()->readouts, paused || !Options_Main[OPT_OSDS].val, CPUIsSamus(),
+        Options_Main[OPT_STRICT].val);
 }
 static void ChangePreference(GOBJ *menu, int value) {
     for (unsigned i = 0; i < TM_PS_PREF_COUNT; ++i)
@@ -569,6 +585,9 @@ static void ChangePreference(GOBJ *menu, int value) {
             i == TM_PS_POSITION ? position_code : Options_Main[preference_rows[i]].val);
 }
 static void ChangeOverlay(GOBJ *menu, int value) { ChangePreference(menu, value); ApplyCue(); }
+/* Strict Powershield OSD is in the global flags word, shared with Powershield
+ * Powershielded Laser, not one of this event's preferences. */
+static void ChangeStrict(GOBJ *menu, int value) { PSReadouts_SetStrict(value); }
 
 /* Live stage geometry. */
 static float SideScale(int side) {

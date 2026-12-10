@@ -28,7 +28,7 @@
 /* Melee's L/R-held bit, set beside the button. */
 #define PAD_LR_ANY 0x80000000u
 
-enum { OPT_CHARACTERS, OPT_SIDE, OPT_OSDS, OPT_SUPPRESS, OPT_CUE, OPT_HELP, OPT_EXIT };
+enum { OPT_CHARACTERS, OPT_SIDE, OPT_OSDS, OPT_STRICT, OPT_SUPPRESS, OPT_CUE, OPT_HELP, OPT_EXIT };
 enum { SIDE_LEFT, SIDE_RIGHT };
 
 typedef struct RallyData {
@@ -45,6 +45,7 @@ typedef char rally_data_fits[(sizeof(RallyData) <= EVENT_DATASIZE) ? 1 : -1];
 static void Exit(GOBJ *menu);
 static void ChangeSide(GOBJ *menu, int value);
 static void ChangeCue(GOBJ *menu, int value);
+static void ChangeStrict(GOBJ *menu, int value);
 static void Detach(void);
 static int restarting;
 
@@ -94,6 +95,11 @@ static EventOption Options_Main[] = {
      .desc = {"Show Act out of Laser and Powershield side by side.",
               "Powershield (s): the number in parentheses counts",
               "from when regular shieldstun would have ended."}},
+    {.kind = OPTKIND_TOGGLE, .name = "Strict Powershield OSD", .OnChange = ChangeStrict,
+     .desc = {"Off: after a powershield, Act out of Laser's color",
+              "follows (s), Lavender before regular shieldstun ends.",
+              "On: its color counts from the powershield instead.",
+              "Saved, and shared with Powershield Training."}},
     {.kind = OPTKIND_TOGGLE, .name = "Suppress Global OSDs",
      .desc = {"Hide global OSDs during this event only.", "Keeps the event's two OSDs independent."}},
     {.kind = OPTKIND_TOGGLE, .name = "Laser Recovery Cue", .val = 1, .OnChange = ChangeCue,
@@ -268,6 +274,7 @@ void Event_Init(GOBJ *event) {
     memset(data, 0, sizeof(*data));
     data->desc = desc;
     restarting = 0;
+    Options_Main[OPT_STRICT].val = Options_Main[OPT_STRICT].val_prev = PSReadouts_Strict();
     Menu_Main.cursor = Menu_Main.scroll = help_menu.cursor = help_menu.scroll = 0;
     Menu_Characters.cursor = Menu_Characters.scroll = 0;
     FighterSwap_Restrict(0, player_kinds, countof(player_kinds));
@@ -300,10 +307,12 @@ void Event_Think(GOBJ *event) {
 }
 void Event_Update(void) {
     int paused = ((MenuData *)event_vars->menu_gobj->userdata)->mode == MenuMode_Paused;
-    PSReadouts_Update(&Data()->readouts, paused || !Options_Main[OPT_OSDS].val, 0);
+    PSReadouts_Update(&Data()->readouts, paused || !Options_Main[OPT_OSDS].val, 0, Options_Main[OPT_STRICT].val);
 }
 static void ChangeSide(GOBJ *menu, int value) { if (Data()->placed) PlaceFighters(); }
 static void ChangeCue(GOBJ *menu, int value) { PSReadouts_ApplyCue(&Data()->readouts, value); }
+/* Strict Powershield OSD, saved in the global flags word and shared with Powershield Training. */
+static void ChangeStrict(GOBJ *menu, int value) { PSReadouts_SetStrict(value); }
 
 /* Restarting for other fighters: let go of what Exit lets go of. */
 static void Detach(void) {

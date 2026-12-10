@@ -11,6 +11,9 @@ from test_techchase import plco_common
 
 ROOT = Path(__file__).resolve().parents[1]
 YELLOW, GREEN = 0xFFF000DC, 0x50FF5ADC
+# Act out of Laser's timing colors: 1f, 2f, 3f, 4+f, and the OSD palette's
+# Lavender for acting before a regular shield's 1f (only a powershield can).
+ACT_CYAN, ACT_GREEN, ACT_YELLOW, ACT_RED, ACT_EARLY = 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF, 0xFF5050FF, 0xC8A0FFFF
 _spec = importlib.util.spec_from_file_location('airdodge_ledge_lines', ROOT / 'scripts/airdodge_ledge_lines.py')
 iso_data = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(iso_data)
@@ -20,10 +23,12 @@ def regular_shield_frame(damage):
     """Act out of Laser's (s) number for acting on a hard powershield's 1f, from
     the community's formulas: hitlag floor(d / 3 + 3), at most 20, and hard
     shieldstun floor((0.45d + 2) * 200 / 201). A regular shield hit's 1f is
-    hitlag + shieldstun frames after the hit, and a powershield's the frame after it."""
+    hitlag + shieldstun frames after the hit, and a powershield's the frame after it.
+    You act on 1f, so there's no 0f: the frame before it is -1f."""
     hitlag = min(damage // 3 + 3, 20)
     stun = int((0.45 * damage + 2) * 200 / 201)
-    return 1 - (hitlag + stun - 1)
+    frame = 1 - (hitlag + stun - 1)
+    return frame if frame > 0 else frame - 1
 
 
 def build():
@@ -263,26 +268,73 @@ class EventTests(unittest.TestCase):
     def test_powershield_act_also_counts_from_regular_shieldstun(self):
         self.m.cpu.mem_write(self.info(18), plco_common())
         # Falco's laser (3%): 4 frames of hitlag and 3 of hard shieldstun, so a
-        # powershield's 7f is when a regular shield hit's 1f would be.
-        for frame, regular in ((1, -5), (6, 0), (7, 1), (9, 3)):
+        # powershield's 7f is when a regular shield hit's 1f would be. There's
+        # no (0f): the frame before (1f) is (-1f). Strict Powershield OSD is
+        # Off, so the color follows (s), Lavender before its 1f.
+        for frame, regular, color in ((1, -6, ACT_EARLY), (5, -2, ACT_EARLY), (6, -1, ACT_EARLY),
+                                      (7, 1, ACT_CYAN), (8, 2, ACT_GREEN), (9, 3, ACT_YELLOW), (10, 4, ACT_RED)):
             with self.subTest(frame=frame):
                 self.assertEqual(self.powershield_act(3, frame), (frame, regular))
                 self.assertEqual(self.label(0, 1), '%df (%df)')
                 self.assertEqual(self.label(0, 2), 'Powershield (s)')
-                self.assertEqual(self.info(7) & 0xFFFFFFFF,
-                    (0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF)[frame - 1] if frame < 4 else 0xFF5050FF)
+                self.assertEqual(self.info(7) & 0xFFFFFFFF, color)
         # Staled lasers, missiles and the hitlag cap, against the usual formulas.
         for damage in list(range(1, 31)) + [60]:
             with self.subTest(damage=damage):
                 self.assertEqual(self.powershield_act(damage), (1, regular_shield_frame(damage)))
         # A lighter press has more shieldstun: GuardSetOff's 20 frames play at
         # 20.1 / (1.5d(0.95 - 0.65 light) + 2) a frame.
-        self.assertEqual(self.powershield_act(3, light=50)[1], -6)
-        self.assertEqual(self.powershield_act(3, light=0)[1], -8)
+        self.assertEqual(self.powershield_act(3, light=50)[1], -7)
+        self.assertEqual(self.powershield_act(3, light=0)[1], -9)
         # Yoshi's egg shield has no GuardDamage animation, so only hitlag.
         self.m.call('TestPSYoshi')
-        self.assertEqual(self.powershield_act(3)[1], -2)
+        self.assertEqual(self.powershield_act(3)[1], -3)
+        self.assertEqual(self.powershield_act(3, 3)[1], -1)
         self.assertEqual(self.powershield_act(3, 4)[1], 1)
+
+    def test_strict_powershield_osd_colors_by_the_powershields_own_frames(self):
+        self.m.cpu.mem_write(self.info(18), plco_common())
+        self.m.call('TestPSSetRow', self.info(24), 1)
+        # The same numbers, (s) still without a 0f, but the color is the act
+        # frame's, counted from the powershield, never Lavender.
+        for frame, regular, color in ((1, -6, ACT_CYAN), (2, -5, ACT_GREEN), (3, -4, ACT_YELLOW),
+                                      (6, -1, ACT_RED), (7, 1, ACT_RED)):
+            with self.subTest(frame=frame):
+                self.assertEqual(self.powershield_act(3, frame), (frame, regular))
+                self.assertEqual((self.label(0, 1), self.label(0, 2)), ('%df (%df)', 'Powershield (s)'))
+                self.assertEqual(self.info(7) & 0xFFFFFFFF, color)
+        # Turning it Off recolors the result on screen by (s).
+        self.m.call('TestPSSetRow', self.info(24), 0)
+        self.assertEqual(self.info(7) & 0xFFFFFFFF, ACT_CYAN)
+        # A Laser hit or Shield hit has no (s), so it's colored by its frame either way.
+        for strict in (0, 1):
+            self.m.call('TestPSSetRow', self.info(24), strict)
+            for kind in (0, 1):
+                with self.subTest(strict=strict, kind=kind):
+                    self.m.call('TestPSRestore'); self.contact(kind, damage=3)
+                    self.sample(1, 179 if kind else 14); self.phase(0); self.phase(2, 24)
+                    self.assertEqual((self.info(0), self.info(7) & 0xFFFFFFFF), (1, ACT_CYAN))
+
+    def test_strict_powershield_osd_defaults_off_and_saves_in_the_global_flags(self):
+        m = self.m
+        strict = self.info(24)
+        self.assertEqual(strict, m.call('TestPSPrefRow', 7) + 1)  # Right under Event OSDs.
+        options = self.info(15)
+        name = struct.unpack('>I', m.cpu.mem_read(options + strict * 44 + 12, 4))[0]
+        self.assertEqual(bytes(m.cpu.mem_read(name, 32)).split(b'\0', 1)[0], b'Strict Powershield OSD')
+        self.assertEqual((self.info(20), self.info(21), self.info(22), self.info(23)), (0, 0, 0, 0))
+        prefs = tuple(m.call('TestPSPreference', i) for i in range(13))
+        m.call('TestPSSetRow', strict, 1)
+        self.assertEqual((self.info(22), self.info(23)), (1, 1))
+        # Not one of the event's own preferences.
+        self.assertEqual(tuple(m.call('TestPSPreference', i) for i in range(13)), prefs)
+        m.call('TestPSSetRow', strict, 0)
+        self.assertEqual((self.info(22), self.info(23)), (0, 2))
+        # The next Event_Init loads the saved value into both val and val_prev.
+        for saved in (1, 0):
+            m.call('TestPSSavedStrict', saved)
+            m.call('TestPSReenter')
+            self.assertEqual((self.info(20), self.info(21)), (saved, saved))
 
     def test_regular_shield_frame_only_follows_a_counted_powershield(self):
         self.m.cpu.mem_write(self.info(18), plco_common())
@@ -357,7 +409,7 @@ class EventTests(unittest.TestCase):
         # Each saved preference's menu row: Samus Pattern (10, T11) sits under the
         # heights and Laser Pattern (11, T11), Falco Position (12, T11) under Falco
         # Location. The height's range (3) is the Min row, then Max.
-        self.assertEqual(tuple(m.call('TestPSPrefRow',i) for i in range(13)),(2,3,4,5,9,12,13,14,15,16,8,7,11))
+        self.assertEqual(tuple(m.call('TestPSPrefRow',i) for i in range(13)),(2,3,4,5,9,12,13,14,16,17,8,7,11))
         for index,value in [(0,3),(1,50),(2,12),(3,2),(4,1),(5,3),(6,0),(7,0),(8,1),(9,0),(10,2),(11,4),(12,3)]:
             m.call('TestPSChoice',index,value)
         # Min Mid with Max High is the range Mid-High (9); ground row 3 is Center (3).
@@ -417,7 +469,7 @@ TOLERANCE = .75
 RISING = 34.54
 # Menu rows.
 ROW_CHARACTERS, ROW_STAGE, ROW_HEIGHT, ROW_HEIGHT_MAX, ROW_LASER_PATTERN, ROW_PATTERN = 0, 1, 5, 6, 7, 8
-ROW_DIRECTION, ROW_LOCATION, ROW_POSITION, ROW_MOVEMENT, ROW_OVERLAY = 9, 10, 11, 12, 16
+ROW_DIRECTION, ROW_LOCATION, ROW_POSITION, ROW_MOVEMENT, ROW_STRICT, ROW_OVERLAY = 9, 10, 11, 12, 15, 17
 
 
 class StageCase(unittest.TestCase):
@@ -671,6 +723,7 @@ class SamusTests(StageCase):
         self.assertEqual(self.text(self.row(ROW_HEIGHT, 2)), 'Min Laser Height')
         self.assertEqual(self.text(self.row(ROW_HEIGHT_MAX, 2)), 'Max Laser Height')
         self.assertEqual(self.text(self.row(ROW_OVERLAY, 2)), 'Laser Recovery Cue')
+        self.assertEqual(self.text(self.row(ROW_STRICT, 6)), "Off: after a powershield, Act out of Laser's color")
         self.assertEqual(self.label(0, 0), 'Act out of Laser')
         self.match(samus=True)
         self.assertEqual((self.row(ROW_PATTERN, 0), self.row(ROW_MOVEMENT, 0)), (0, 1))
@@ -678,6 +731,7 @@ class SamusTests(StageCase):
         self.assertEqual(self.text(self.row(ROW_HEIGHT, 2)), 'Min Missile Height')
         self.assertEqual(self.text(self.row(ROW_HEIGHT_MAX, 2)), 'Max Missile Height')
         self.assertEqual(self.text(self.row(ROW_OVERLAY, 2)), 'Missile Recovery Cue')
+        self.assertEqual(self.text(self.row(ROW_STRICT, 6)), "Off: after a powershield, Act out of Missile's color")
         self.assertEqual(self.text(self.m.call('TestPSRowValue', ROW_PATTERN, 1)), 'Platform')
         self.assertEqual(self.label(0, 0), 'Act out of Missile')
         self.m.call('TestPSContact', 0, 0, 4, 0)
@@ -1238,7 +1292,7 @@ class NativePowershieldTests(unittest.TestCase):
             m.call(event_functions[1])
             # The real hook's damage (3) and the real hitlag routine: 4 frames
             # of hitlag and 3 of shieldstun put a regular shield's 1f at 7f.
-            self.assertIn((texts[0],1,'%df (%df)',(1,-5)),updates)
+            self.assertIn((texts[0],1,'%df (%df)',(1,-6)),updates)
             self.assertIn((texts[0],2,'%s','Powershield (s)'),updates)
             # Run each other actual hook and displaced instruction, with the
             # original live registers at its injection point.

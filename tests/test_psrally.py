@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 REFLECTED, SHIELD, HURT = 1, 2, 3
 PAD_R, PAD_LR_ANY = 0x20, 0x80000000
 CKIND_FOX, CKIND_MARTH, CKIND_FALCO = 2, 9, 20
-OPT_SIDE, OPT_OSDS, OPT_CUE = 1, 2, 4
+OPT_SIDE, OPT_OSDS, OPT_STRICT, OPT_CUE = 1, 2, 3, 5
+# Act out of Laser's colors: 1f, 2f, 3f, 4+f, and Lavender before a regular shield's 1f.
+ACT_CYAN, ACT_GREEN, ACT_YELLOW, ACT_RED, ACT_EARLY = 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF, 0xFF5050FF, 0xC8A0FFFF
 ASID_WAIT, ASID_SQUAT, ASID_GUARDREFLECT = 14, 39, 182
 DPAD_LEFT, DPAD_RIGHT, DPAD_DOWN, DPAD_UP = 1, 2, 4, 8
 
@@ -193,6 +195,32 @@ class RallyTests(unittest.TestCase):
         self.m.call('TestRallySetRow', OPT_CUE, 0)
         self.assertEqual(self.info(24), 0)
         self.assertEqual(self.info(21), 0)  # Suppress Global OSDs, registered and Off.
+
+    def test_strict_powershield_osd_is_powershield_trainings_saved_row(self):
+        self.assertEqual(self.info(47), OPT_STRICT)  # Right under Event OSDs.
+        self.assertEqual(self.text(self.info(48)), 'Strict Powershield OSD')
+        self.assertEqual([self.info(k) for k in (41, 42, 43, 44, 45)], [0, 0, 0, 0, 0])  # Off, and nothing else read.
+        self.m.call('TestRallySetRow', OPT_STRICT, 1)
+        self.assertEqual([self.info(k) for k in (43, 44, 45)], [1, 1, 0])
+        self.m.call('TestRallySetRow', OPT_STRICT, 0)
+        self.assertEqual([self.info(k) for k in (43, 44)], [0, 2])
+        for saved in (1, 0):  # Event_Init loads the shared bit into val and val_prev.
+            self.m.call('TestRallySavedStrict', saved)
+            self.m.call('TestRallyReinit')
+            self.assertEqual((self.info(41), self.info(42)), (saved, saved))
+
+    def test_strict_powershield_osd_picks_act_out_of_lasers_color(self):
+        # Falco's 3% laser: a regular shield hit's 1f is 7 frames after the powershield's.
+        for act, color, strict_color in ((1, ACT_EARLY, ACT_CYAN), (6, ACT_EARLY, ACT_RED),
+                                         (7, ACT_CYAN, ACT_RED), (8, ACT_GREEN, ACT_RED)):
+            with self.subTest(act=act):
+                self.m.call('TestRallySetRow', OPT_STRICT, 0)
+                self.m.call('TestRallyPowershieldAct', act, 6)
+                self.assertEqual(self.text(self.m.call('TestRallyLabel', 0, 1)), '%df (%df)')
+                self.assertEqual(self.info(46) & 0xFFFFFFFF, color)
+                self.m.call('TestRallySetRow', OPT_STRICT, 1)
+                self.m.call('TestRallyPowershieldAct', act, 6)
+                self.assertEqual(self.info(46) & 0xFFFFFFFF, strict_color)
 
     def test_change_characters_keeps_you_falco_and_offers_every_cpu_but_ice_climbers_and_yoshi(self):
         self.assertEqual((self.info(29), self.info(32)), (1, 0))

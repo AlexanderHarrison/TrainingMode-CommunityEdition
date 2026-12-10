@@ -22,6 +22,7 @@ of the six legal stages, from the stage select or **Change Stage**. See
 | Movement | In-Place; available only for Falco |
 | Nana | On; available only for Ice Climbers |
 | Event OSDs | On; controls both event readouts |
+| Strict Powershield OSD | Off; shared with Powershield Powershielded Laser |
 | Suppress Global OSDs | Off |
 | Laser Recovery Cue | On |
 
@@ -31,6 +32,9 @@ Equal bounds are valid; the generator never calls `HSD_Randi(0)`. Falco's rows
 are in [Falco's lasers](#falcos-lasers). Exit queues the existing native save
 path. Global suppression leaves saved global preferences intact and does not
 hide the event readouts. Event OSDs and Laser Recovery Cue are independent.
+Strict Powershield OSD isn't one of the event's own preferences: it's a bit of
+the save's global flags word (`TM_FLAG_STRICT_POWERSHIELD_OSD`), which Powershield
+Powershielded Laser's row of the same name reads and writes too.
 
 ## Act out of Laser
 
@@ -49,9 +53,25 @@ After a powershield it reads **#f (#f)** over **Powershield (s)**. You can act
 the frame after a reflection, but you can't count on getting the powershield, so
 the number in parentheses counts the same action from when a regular shield hit
 by that shot would have let you act: **(1f)** is the regular shield's frame 1,
-and **(0f)** or less acted before it. The Event OSDs row's description says so.
-For Falco's 3% laser on a hard shield, the regular hit has 4 frames of hitlag
-and 3 of shieldstun, so a powershield's **7f** reads **(1f)**.
+and **(-1f)** the frame before it. There's no **(0f)**, since you act on frame 1,
+not frame 0, so earlier frames count down from -1f. The Event OSDs row's
+description says so. For Falco's 3% laser on a hard shield, the regular hit has
+4 frames of hitlag and 3 of shieldstun, so a powershield's **7f** reads **(1f)**,
+its **6f** **(-1f)** and its **1f** **(-6f)**.
+
+**Strict Powershield OSD** (Off by default) picks which number colors the
+readout after a powershield:
+
+- **Off:** the color follows **(#f)**, so it's graded against regular
+  shieldstun: **(1f)** cyan, **(2f)** green, **(3f)** yellow, **(4f)** on red,
+  and Lavender (the OSD palette's) for **(-1f)** or earlier, acting before a
+  regular shield hit would have let you.
+- **On:** the color follows the first number, counted from the powershield, as
+  it did before this row: you have to act out of the powershield itself.
+
+The text is the same either way, and a Laser hit or Shield hit, which has no
+parentheses, is colored by its frame either way. Help's **Read Powershield (s)**
+page explains it.
 
 The regular hit is worked out from the shot that was reflected:
 

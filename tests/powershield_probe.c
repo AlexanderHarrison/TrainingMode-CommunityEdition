@@ -18,8 +18,19 @@ static const s16 *suppression;
 static void (*contact_cb)(FighterData *, int, int, int, int);
 static void (*timing_cb)(FighterData *, int, int);
 static void (*clear_cb)(void);
-static u32 Read(unsigned field, unsigned index) { return preferences[index]; }
-static void Write(unsigned field, unsigned index, u32 value) { preferences[index] = value; }
+/* Strict Powershield OSD, the global flags word's bit the powershield events share. */
+static unsigned strict_flag, strict_writes;
+static u32 Read(unsigned field, unsigned index) {
+    if (field == TM_SETTING_FLAG) return index == TM_FLAG_STRICT_POWERSHIELD_OSD ? strict_flag : 0;
+    return preferences[index];
+}
+static void Write(unsigned field, unsigned index, u32 value) {
+    if (field == TM_SETTING_FLAG) {
+        if (index == TM_FLAG_STRICT_POWERSHIELD_OSD) { strict_flag = value; ++strict_writes; }
+        return;
+    }
+    preferences[index] = value;
+}
 static const TMSettingsAPI settings_api = {Read, Write, 0};
 void memset(void *to, int value, int size) { u8 *p = to; while (size--) *p++ = value; }
 void memcpy(void *to, const void *from, int size) { u8 *d = to; const u8 *s = from; while(size--) *d++ = *s++; }
@@ -724,8 +735,15 @@ int TestPSInfo(unsigned field) {
     case 17: return (unsigned)&ft[0];
     case 18: return (unsigned)common_data;
     case 19: return second[0];
+    case 20: return Options_Main[OPT_STRICT].val;
+    case 21: return Options_Main[OPT_STRICT].val_prev;
+    case 22: return strict_flag;
+    case 23: return strict_writes;
+    case 24: return OPT_STRICT;
     }
     return 0;
 }
 unsigned TestPSLabel(unsigned which, unsigned row, unsigned index) { return labels[which][row][index]; }
 unsigned TestPSPreference(unsigned index) { return preferences[index]; }
+/* The saved Strict Powershield OSD, as the next Event_Init reads it. */
+void TestPSSavedStrict(int value) { strict_flag = value; }

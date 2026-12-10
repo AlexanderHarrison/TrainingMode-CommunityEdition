@@ -25,6 +25,18 @@ static const s16 *suppression;
 static void (*contact_cb)(FighterData *, int, int, int, int);
 static void (*timing_cb)(FighterData *, int, int);
 static void (*clear_cb)(void);
+/* Strict Powershield OSD, the global flags word's bit the powershield events
+ * share, and the only setting this event reads. */
+static unsigned strict_flag, strict_writes, other_settings;
+static u32 Read(unsigned field, unsigned index) {
+    if (field == TM_SETTING_FLAG && index == TM_FLAG_STRICT_POWERSHIELD_OSD) return strict_flag;
+    ++other_settings; return 0;
+}
+static void Write(unsigned field, unsigned index, u32 value) {
+    if (field == TM_SETTING_FLAG && index == TM_FLAG_STRICT_POWERSHIELD_OSD) { strict_flag = value; ++strict_writes; }
+    else ++other_settings;
+}
+static const TMSettingsAPI settings_api = {Read, Write, 0};
 void memset(void *to, int value, int size) { u8 *p = to; while (size--) *p++ = value; }
 void memcpy(void *to, const void *from, int size) { u8 *d = to; const u8 *s = from; while (size--) *d++ = *s++; }
 float sqrtf(float x) {
@@ -281,7 +293,7 @@ void TestRallyMatch(void) {
 }
 void TestRallyInit(void) {
     *event_vars_ptr_loc = &vars;
-    vars.event_gobj = &event; vars.menu_gobj = &menu_object;
+    vars.event_gobj = &event; vars.menu_gobj = &menu_object; vars.settings = &settings_api;
     vars.set_powershield_observer = Observe; vars.set_osd_suppression = Suppress; vars.set_timing_overlay = Overlay;
     vars.restart_on_fighters = RestartFighters;
     event.userdata = &data; menu_object.userdata = &menu_data;
@@ -346,8 +358,27 @@ int TestRallyInfo(int key) {
     case 38: return text_count;
     case 39: return Options_Main[OPT_SIDE].val;
     case 40: return Options_Main[OPT_SIDE].val_prev;
+    case 41: return Options_Main[OPT_STRICT].val;
+    case 42: return Options_Main[OPT_STRICT].val_prev;
+    case 43: return strict_flag;
+    case 44: return strict_writes;
+    case 45: return other_settings;
+    case 46: return text_colors[0][1];
+    case 47: return OPT_STRICT;
+    case 48: return (unsigned)Options_Main[OPT_STRICT].name;
     }
     return -999999;
 }
 unsigned TestRallyLabel(int which, int row) { return (unsigned)labels[which][row]; }
+/* The saved Strict Powershield OSD, as the next Event_Init reads it. */
+void TestRallySavedStrict(int value) { strict_flag = value; }
+void TestRallyReinit(void) { text_count = rows[0] = rows[1] = 0; Event_Init(&event); Event_Update(); }
+/* A finished act out of a powershield: its act frame and the regular shield's
+ * delay (PSReadouts_NormalShieldDelay), then the readouts' update. */
+void TestRallyPowershieldAct(int act_frame, int normal) {
+    PSReadouts *r = &data.readouts;
+    r->ps_valid = 1; r->ps_kind = r->act_kind = TM_LASER_POWERSHIELD; r->ps_reason = TM_PS_SUCCESS;
+    r->act_frame = act_frame; r->act_fail = ACT_OK; r->normal = normal;
+    Event_Update();
+}
 unsigned TestRallyName(int slot, int index) { return (unsigned)FighterSwap_Options[slot].values[index]; }

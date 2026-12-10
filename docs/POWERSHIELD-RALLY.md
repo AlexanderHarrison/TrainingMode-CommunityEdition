@@ -8,17 +8,17 @@ The pause menu contains:
 
 - **Change Characters:** your costume (Falco only) and the CPU, anyone but Ice Climbers (Nana would act on her own) and Yoshi (his shield and its reflector are his own). A restarts the match with them, skipping the character select, as the shared fighter swap does ([notes/MID-EVENT-CHARACTER-STAGE-SWAP.md](../notes/MID-EVENT-CHARACTER-STAGE-SWAP.md)).
 - **Your Side:** Left (default) or Right. The CPU takes the other side, and both go back to their spots facing each other. D-pad left or right (out of the pause menu) picks that side the same way, and pressing the side you're already on puts you both back on your spots.
-- **Event OSDs**, **Suppress Global OSDs** and **Laser Recovery Cue:** Powershield Training's, below. On, Off and On.
+- **Event OSDs**, **Strict Powershield OSD**, **Suppress Global OSDs** and **Laser Recovery Cue:** Powershield Training's, below. On, Off, Off and On.
 - **Help:** how the rally works and what the CPU can't do.
 - **Exit:** back to the event select. The exit combo does the same.
 
-Nothing is saved yet: the rows start at their defaults each time the event loads, a character change included.
+Only Strict Powershield OSD is saved, and it's the same setting as Powershield Training's: changing it in either event changes it in both. The other rows start at their defaults each time the event loads, a character change included.
 
 ## The OSDs
 
 Powershield Training's two readouts and its recovery cue, from the same code ([src/powershield_readouts.h](../src/powershield_readouts.h)), fed by the same shared powershield observer ([src/powershield_osd_game.c](../src/powershield_osd_game.c)). See [POWERSHIELD-TRAINING.md](POWERSHIELD-TRAINING.md) for how each reads. They follow you, never the CPU:
 
-- **Act out of Laser:** the first frame you act after the CPU's laser hits you, your shield, or your powershield, or ROLL or DODGE. After a powershield it reads **#f (#f)** over **Powershield (s)**: the number in parentheses counts from when a regular shield hit by that laser would have let you act.
+- **Act out of Laser:** the first frame you act after the CPU's laser hits you, your shield, or your powershield, or ROLL or DODGE. After a powershield it reads **#f (#f)** over **Powershield (s)**: the number in parentheses counts from when a regular shield hit by that laser would have let you act, with no 0f (-1f is the frame before its 1f). With **Strict Powershield OSD** Off, the default, the color follows that number, Lavender if you acted before it; On, it follows the first number, from the powershield.
 - **Powershield:** the frame your shield came up and whether the laser was reflected ("Reflected laser", "Reflect active", "Reflect ended", "No hard press", "No shield").
 - **Laser Recovery Cue:** you flash yellow for the last two frames of laser stun or shieldstun, then green.
 
