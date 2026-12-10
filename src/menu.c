@@ -501,11 +501,11 @@ void EventMenu_MenuThink(GOBJ *gobj, EventMenu *curr_menu) {
     {
         EventMenu_SelectOption(gobj, curr_option);
     }
-    else if (curr_option->kind == OPTKIND_INT && MenuController_CStickStep(inputs))
+    else if (curr_option->kind == OPTKIND_INT && MenuController_NumberStep(inputs))
     {
-        // C-stick left/right changes a number row by 10, stopping at its ends
+        // C-stick or D-pad left/right changes a number row by 10, stopping at its ends
         int val = MenuController_Step(curr_option->val, curr_option->value_min,
-                curr_option->value_num, MenuController_CStickStep(inputs));
+                curr_option->value_num, MenuController_NumberStep(inputs));
         if (val != curr_option->val)
         {
             EventMenu_ChangeOptionVal(gobj, curr_option, val);

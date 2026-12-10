@@ -325,7 +325,7 @@ static void MC_Think(GOBJ *gobj)
     int inputs = pad->down; /* One movement per press/deflection, no rapid repeat. */
     int vertical = inputs & (HSD_BUTTON_UP | HSD_BUTTON_DPAD_UP) ? -1 : inputs & (HSD_BUTTON_DOWN | HSD_BUTTON_DPAD_DOWN) ? 1 : 0;
     int horizontal = inputs & (HSD_BUTTON_LEFT | HSD_BUTTON_DPAD_LEFT) ? -1 : inputs & (HSD_BUTTON_RIGHT | HSD_BUTTON_DPAD_RIGHT) ? 1 : 0;
-    int cstick = MenuController_CStickStep(inputs);
+    int number_step = MenuController_NumberStep(inputs); /* C-stick or D-pad on a number row. */
     EventOption *option = EventMenu_SelectedOption(data);
     if (data->picker) {
         if (inputs & HSD_BUTTON_B) data->picker = 0;
@@ -351,8 +351,8 @@ static void MC_Think(GOBJ *gobj)
         }
         data->selector = index == -1;
         if (index >= 0) MC_Select(data, index);
-    } else if (cstick && !data->selector && option && !option->disable && option->kind == OPTKIND_INT) {
-        int value = MenuController_Step(option->val, option->value_min, option->value_num, cstick);
+    } else if (number_step && !data->selector && option && !option->disable && option->kind == OPTKIND_INT) {
+        int value = MenuController_Step(option->val, option->value_min, option->value_num, number_step);
         if (value == option->val) return;
         EventMenu_ChangeOptionVal(gobj, option, value); return;
     } else if (horizontal) {

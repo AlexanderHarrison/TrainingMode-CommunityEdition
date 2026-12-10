@@ -9,7 +9,7 @@
 int TestMenuInit(void) { Lab_InitMenuUI(); return 1; }
 int TestMenuMove(int i, int n, int selector, int direction) { return MenuController_Move(i, n, selector, direction); }
 int TestMenuStep(int value, int minimum, int count, int step) { return MenuController_Step(value, minimum, count, step); }
-int TestMenuCStickStep(int buttons) { return MenuController_CStickStep(buttons); }
+int TestMenuNumberStep(int buttons) { return MenuController_NumberStep(buttons); }
 int TestMenuScroll(int first, int index, int count, int visible) { return MenuController_Scroll(first, index, count, visible); }
 int TestMenuPreviewStart(int lines) { return MenuController_PreviewStart(lines); }
 int TestMenuPreviewCapacity(int first) { return MenuController_PreviewCapacity(first); }
