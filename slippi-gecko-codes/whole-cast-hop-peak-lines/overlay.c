@@ -11,7 +11,7 @@
  * draw over the lines, as they do over the Up-B Overlay's gap fill.
  * The main floor's and top platform's lines run from blast zone to blast zone,
  * and a side platform's from its side's blast zone to the middle, from its
- * live collision line, as the Fox and Falco Hop Peak Lines codes draw them.
+ * live collision line, as the Hop Peak Lines codes draw them.
  * Above them all, a light red dotted line from blast zone to blast zone at the
  * highest double jump: from a full hop's apex off the highest floor there is
  * now (the top platform, Stadium's side ones, or the main floor), as

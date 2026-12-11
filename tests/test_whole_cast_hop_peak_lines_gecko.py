@@ -27,7 +27,7 @@ from unicorn import (Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CO
                      UC_HOOK_MEM_WRITE)
 from unicorn import ppc_const as reg
 
-import test_hop_peak_lines_gecko as fox_falco  # noqa: E402  The Fox and Falco codes' tests and fixtures.
+import test_hop_peak_lines_gecko as fox_falco  # noqa: E402  The Hop Peak Lines codes' tests and fixtures.
 from peak_dashes import DOTS, HOPS, JUMP_DOTS, SHORT_HOP, dashed, dashes  # noqa: E402
 groups = fox_falco.groups
 

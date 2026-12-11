@@ -1,14 +1,15 @@
     # To be inserted at 8016e740
-    # Fox Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi.
-    # While Fox is in the match on a legal stage, draws an orange line
-    # in short dashes where the highest laser of Fox's short hop flies,
-    # and a teal one in long dashes for a full hop, over the main floor
-    # and each platform, then a light red dotted one where the highest
+    # Fox Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While Fox
+    # is in the match on a legal stage, draws an orange line in short
+    # dashes where the highest laser of Fox's short hop flies, and a
+    # teal one in long dashes for a full hop, over the main floor and
+    # each platform, then a light red dotted one where the highest
     # double jump's laser flies, from a full hop's apex off the highest
     # floor. Written by scripts/hop_peak_lines.py from the ISO; the
     # drawing is shared in hop-peak-lines.inc.
 
     .set FIGHTER_KIND, 1
+    .set HIGHESTS, 1
 
     .macro character_data
     .float 20.197140                # short hop: B on frame 2 shoots from 10.6500 up, laser 9.5471 over TopN
