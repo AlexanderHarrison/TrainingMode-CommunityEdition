@@ -167,17 +167,23 @@ ColorHint_Z:
 CheckToSwitchPage_Turn:
     li r3, 4
     branchl r12, Inputs_GetPlayerRapidInputs
+    # The menu's left and right (r3, the repeat's high word) are the D-pad's or
+    # the stick's. The C-stick's are in the low word (r4), the raw buttons:
+    # PAD_SUBSTICK_LEFT is 0x400000, _RIGHT 0x800000, _UP 0x100000 and _DOWN
+    # 0x200000, so they repeat while held like the stick.
     # Check For Left
     li r5, -1
     rlwinm. r0, r3, 0, 25, 25
+    bne SwitchPage
+    andis. r0, r4, 0x0040
     bne SwitchPage
     # Check For Right
     li r5, 1
     rlwinm. r0, r3, 0, 24, 24
     bne SwitchPage
-    # C-stick up and down turn a screen of the list (PageEvents). The repeat's
-    # low word (r4) has the raw buttons: PAD_SUBSTICK_UP is 0x100000 and
-    # PAD_SUBSTICK_DOWN 0x200000, so they repeat while held like the stick.
+    andis. r0, r4, 0x0080
+    bne SwitchPage
+    # C-stick up and down turn a screen of the list (PageEvents).
     li r25, -9
     andis. r0, r4, 0x0010
     bne PageEvents

@@ -18,6 +18,8 @@ ALL_EVENTS = 4  # TM_EVENT_PAGE_ALL
 NAME = 'All Events (Alphabetized)'
 PAGE, SELECTION = 2, 26  # TM_SETTING_EVENT_PAGE, TM_SETTING_EVENT_SELECTION
 LEFT, RIGHT = 0x40, 0x80  # Inputs_GetPlayerRapidInputs' left and right
+# PAD_SUBSTICK_*: the C-stick, in the raw buttons the menu repeats (the repeat's low word).
+CSTICK_UP, CSTICK_DOWN, CSTICK_LEFT, CSTICK_RIGHT = 0x100000, 0x200000, 0x400000, 0x800000
 ROW_HEIGHT = -1.32  # The cursor's Y per row, as the X and Y jumps set it.
 ESS = 0x80600000  # The Event Select Screen's data, at -0x4A40(r13).
 CURSOR, CURSOR_JOBJ = ESS + 0x100, ESS + 0x200  # Its row (byte) and scroll (word at 4); the cursor's JObj.
@@ -175,12 +177,13 @@ class PageSwitchTests(unittest.TestCase):
             uc.mem_write(uc.reg_read(gpr(4)), struct.pack('>I', CURSOR_JOBJ))
         self.calls.append((name, uc.reg_read(gpr(3)), uc.reg_read(gpr(4)), uc.reg_read(gpr(5))))
 
-    def press(self, button, row=0, scroll=0):
-        """One frame on the screen with the cursor at row and scroll, pressing button."""
+    def press(self, button, row=0, scroll=0, raw=0):
+        """One frame on the screen with the cursor at row and scroll, pressing
+        button (the menu's own directions) or raw buttons (the C-stick's)."""
         a = self.a
         a.m.cpu.mem_write(CURSOR, bytes((row, 0, 0, 0)) + struct.pack('>I', scroll))
         a.m.cpu.mem_write(CURSOR_JOBJ + 0x3C, struct.pack('>f', 99))
-        self.pressed, self.calls = button, []
+        self.pressed, self.raw, self.calls = button, raw, []
         a.m.call(0x8024D92C, stop=0x8024D930, count=5000000)
         calls = lambda kind: [call for call in self.calls if call[0] == kind]
         self.assertEqual([(r3, r4) for _, r3, r4, _ in calls('row')], [(i, self.scroll() + i) for i in range(9)])
@@ -211,6 +214,11 @@ class PageSwitchTests(unittest.TestCase):
         for button, page in ((LEFT, 4), (LEFT, 3), (LEFT, 2), (LEFT, 1), (LEFT, 0), (LEFT, 4),
                              (RIGHT, 0), (RIGHT, 1), (RIGHT, 2), (RIGHT, 3), (RIGHT, 4), (RIGHT, 0)):
             self.assertShows(self.press(button), page, 0, (0, 0))
+
+    def test_the_c_stick_turns_the_page_like_the_d_pad(self):
+        for raw, page in ((CSTICK_LEFT, 4), (CSTICK_LEFT, 3), (CSTICK_RIGHT, 4), (CSTICK_RIGHT, 0),
+                          (CSTICK_RIGHT, 1), (CSTICK_LEFT | CSTICK_DOWN, 0)):  # A diagonal turns the page.
+            self.assertShows(self.press(0, raw=raw), page, 0, (0, 0))
 
     def test_each_list_keeps_its_own_cursor(self):
         # Leaving Minigames' sixth event for All Events, which starts at the top.
@@ -505,7 +513,6 @@ class RecolorTests(unittest.TestCase):
         self.assertEqual([self.a.get(EVENT_COLOR_SLOT, s) for s in range(COLOR_SLOTS)], [0] * COLOR_SLOTS)
 
 
-CSTICK_UP, CSTICK_DOWN = 0x100000, 0x200000  # PAD_SUBSTICK_UP and _DOWN, raw buttons the menu repeats.
 REDRAWN = 0x8024DAA0  # The end of the X jump's native redraw, which C-stick pages use too.
 NATIVE_INPUT = 0x8024D930  # Back from the hook: the native screen reads its own buttons.
 REDRAW_STUBS = {  # The native redraw's calls into the screen's models and the event table.
@@ -596,8 +603,10 @@ class CStickPageTests(unittest.TestCase):
 
     def test_holding_z_it_doesn_t_page(self):
         self.a.set(PAGE, 0, ALL_EVENTS)
-        self.assertIsNone(self.flick(CSTICK_DOWN, row=2, scroll=9, held=Z))
-        self.assertEqual((self.row(), self.scroll()), (2, 9))
+        for raw in (CSTICK_DOWN, CSTICK_LEFT, CSTICK_RIGHT):
+            self.assertIsNone(self.flick(raw, row=2, scroll=9, held=Z))
+            self.assertEqual((self.row(), self.scroll(), self.a.get(PAGE)), (2, 9, ALL_EVENTS))
+        self.assertEqual(self.a.get(EVENT_COLOR, 11), 0)  # Nor does it pick a color.
 
     def test_the_d_pad_and_stick_still_turn_the_page(self):
         self.pressed, self.raw = LEFT, CSTICK_DOWN
@@ -608,15 +617,15 @@ class CStickPageTests(unittest.TestCase):
 
 
 class CameraTiltTests(unittest.TestCase):
-    """No C-Stick Up and Down Tilt.asm, at 8022bbe0: on the Event Select
-    Screen, the menus' camera doesn't tilt up or down by the C-stick."""
+    """No C-Stick Tilt.asm, at 8022bbe0: on the Event Select Screen, the
+    menus' camera doesn't tilt by the C-stick, which turns pages there."""
 
     def test_only_the_event_select_screen_keeps_it_level(self):
         from test_score_storage import NativeMachine as Machine
         m = Machine()
         m.install_hook(0x8022BBE0, 0x80620000)
         bits = lambda value: struct.unpack('>Q', struct.pack('>d', value))[0]
-        for menu, up_down in ((7, 0.0), (1, 12.5), (0, 12.5), (8, 12.5)):
+        for menu, up_down, left_right in ((7, 0.0, 0.0), (1, 12.5, -20.0), (0, 12.5, -20.0), (8, 12.5, -20.0)):
             with self.subTest(menu=menu):
                 m.cpu.mem_write(0x804A04F0, bytes((menu,)))
                 m.cpu.reg_write(reg.UC_PPC_REG_FPR30, bits(12.5))
@@ -625,7 +634,7 @@ class CameraTiltTests(unittest.TestCase):
                 m.cpu.emu_start(0x8022BBE0, 0x8022BBE4, count=1000)
                 self.assertEqual(m.cpu.reg_read(reg.UC_PPC_REG_PC), 0x8022BBE4)
                 self.assertEqual(m.cpu.reg_read(reg.UC_PPC_REG_FPR30), bits(up_down))
-                self.assertEqual(m.cpu.reg_read(reg.UC_PPC_REG_FPR31), bits(-20.0))  # Left and right still turn it.
+                self.assertEqual(m.cpu.reg_read(reg.UC_PPC_REG_FPR31), bits(left_right))
                 self.assertEqual(m.cpu.reg_read(gpr(3)), 0x80123456)
 
 
