@@ -391,25 +391,29 @@ static bool ServeLost(FighterData *enemy) {
 // The HUD --------------------------------------------------------------------
 
 /* Under the match timer, as in Passing Practice CPU Partner: the team's passes
- * this volley, then smaller, on one row, the session's best and the team's
- * kills. Each player's counts are in a bottom corner in their port's color:
- * the lower port's on the left and the higher port's on the right, as the
- * controller ports are. A black outline of four, then the colored text on top.
+ * this volley. At the bottom of the screen, smaller, on one row: the session's
+ * best and the team's kills. Each player's counts are just under the stock
+ * icons in their port's color: the lower port's on the left and the higher
+ * port's on the right, as the controller ports are. A black outline of four,
+ * then the colored text on top.
  *
- * The canvas is the 640 x 480 screen, and a row fills its line from trans.Y
- * down (14 tall at the smaller scale). The three fighters' percents take the
- * bottom of the screen from about 60 to 560 across and from 350 down, so the
- * corner rows sit just above them, 50 in from the sides like Eggs-ercise's
- * corner counters. */
+ * The canvas is the 640 x 480 screen. Measured from a Dolphin screenshot, a
+ * smaller row's letters run from about 20 to 36 below its y, the stock icons
+ * end about 389 down, and the version watermark in the bottom right ends about
+ * 463 down. So the corner rows start just under the stock icons and can cover
+ * the top of the percents, 50 in from the sides like Eggs-ercise's corner
+ * counters. The team's row starts just under the watermark, which it would
+ * otherwise cross, and ends at the bottom edge. */
 #define HUD_Y 70
+#define TEAM_Y 443
 #define CORNER_X 50
-#define CORNER_Y 326
+#define CORNER_Y 371
 #define SMALL_SCALE .5625f
 #define ROW_SUBTEXTS 5
 #define ROW_FOREGROUND (ROW_SUBTEXTS - 1)
 enum hud_row { ROW_PASSES, ROW_TEAM, ROW_COUNT };
-static Text *hud_text, *corner_text[2]; // The corners: the lower port's, then the higher's.
-static int shown[ROW_COUNT + 2][3];     // The top rows', then each corner's.
+static Text *hud_text, *team_text, *corner_text[2]; // The corners: the lower port's, then the higher's.
+static int shown[ROW_COUNT + 2][3];     // The team's rows, then each corner's.
 static GXColor Green = {0x50, 0xff, 0x50, 0xff};
 static GXColor Port_Colors[4] = {
     {0xff, 0x50, 0x50, 0xff}, {0x5a, 0x8c, 0xff, 0xff}, {0xff, 0xe1, 0x41, 0xff}, {0x50, 0xdc, 0x50, 0xff},
@@ -440,14 +444,15 @@ static void CreateHUD(void) {
     for (int row = 0; row < ROW_COUNT + 2; ++row) shown[row][0] = shown[row][1] = shown[row][2] = -2;
     int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
     hud_text = CreateText(canvas, 320, HUD_Y, 1);
+    team_text = CreateText(canvas, 320, TEAM_Y, 1);
     corner_text[0] = CreateText(canvas, CORNER_X, CORNER_Y, 0);
     corner_text[1] = CreateText(canvas, 640 - CORNER_X, CORNER_Y, 2);
-    if (!hud_text || !corner_text[0] || !corner_text[1]) {
+    if (!hud_text || !team_text || !corner_text[0] || !corner_text[1]) {
         hud_text = 0;
         return;
     }
     AddRow(hud_text, 0, &White, 1);
-    AddRow(hud_text, 34, &Gold, SMALL_SCALE);
+    AddRow(team_text, 0, &Gold, SMALL_SCALE);
     for (int i = 0; i < 2; i++) AddRow(corner_text[i], 0, &Gold, SMALL_SCALE);
 }
 
@@ -466,7 +471,7 @@ void Event_Update(void) {
     if (!hud_text) return;
     bool hidden = !roles_found || !RolesReady() ||
         ((MenuData *)event_vars->menu_gobj->userdata)->mode == MenuMode_Paused;
-    hud_text->hidden = corner_text[0]->hidden = corner_text[1]->hidden = hidden;
+    hud_text->hidden = team_text->hidden = corner_text[0]->hidden = corner_text[1]->hidden = hidden;
     int mode = Options_Main[OPT_MODE].val;
     struct record *record = &records[mode];
     GXColor *color = phase != PHASE_RESULT ? &White : volley.new_best ? &Cyan : volley.killed ? &Green : &Red;
@@ -475,9 +480,9 @@ void Event_Update(void) {
     // Session Best Frozen %: 5, with the mode named apart so its % isn't a format.
     if (RowChanged(ROW_TEAM, record->played ? record->best : -1, mode, team_kills)) {
         if (record->played)
-            SHOW_ROW(hud_text, ROW_TEAM, "Session Best %s: %d  Team Kills: %d", Values_Mode[mode], record->best,
+            SHOW_ROW(team_text, 0, "Session Best %s: %d  Team Kills: %d", Values_Mode[mode], record->best,
                      team_kills);
-        else SHOW_ROW(hud_text, ROW_TEAM, "Session Best %s: --  Team Kills: %d", Values_Mode[mode], team_kills);
+        else SHOW_ROW(team_text, 0, "Session Best %s: --  Team Kills: %d", Values_Mode[mode], team_kills);
     }
     for (int i = 0; i < 2; i++) {
         int port = players[i] >= 0 ? players[i] : i;

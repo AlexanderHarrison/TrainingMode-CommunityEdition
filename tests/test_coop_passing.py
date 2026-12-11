@@ -387,14 +387,15 @@ class CoopPassingTests(unittest.TestCase):
         e.press(1, DPAD_LEFT)
         self.assertEqual((e.loads(), e.preference(1, 0)), (loads, RIGHT))
 
-    def test_the_team_rows_are_under_the_timer_and_each_player_has_a_bottom_corner(self):
+    def test_passes_are_under_the_timer_the_team_row_at_the_bottom_and_each_player_under_the_stocks(self):
         e = Event()
         self.assertEqual(e.info(29), 1)
         self.assertEqual(e.hud()[:2], ['Passes: 0', 'Session Best Frozen %: --  Team Kills: 0'])
-        self.assertEqual((e.place(0), e.place(1)), ((320, 70, 1), (320, 70, 1)))
+        # Passes under the timer, and the team's row centered at the bottom edge.
+        self.assertEqual((e.place(0), e.place(1)), ((320, 70, 1), (320, 443, 1)))
         # The lower port lines up on the left side, the higher port on the right,
-        # both on one line under the team's rows.
-        self.assertEqual((e.place(2), e.place(3)), ((50, 326, 0), (590, 326, 2)))
+        # both on one line just under the stock icons.
+        self.assertEqual((e.place(2), e.place(3)), ((50, 371, 0), (590, 371, 2)))
         # By port, like the controller ports: P2 is on the left with P3, and on
         # the right with P1.
         for kinds, corners in (((CPU, HMN, HMN), ('P2', 'P3')), ((HMN, HMN, CPU), ('P1', 'P2')),

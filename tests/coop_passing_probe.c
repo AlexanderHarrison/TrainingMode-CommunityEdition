@@ -28,9 +28,9 @@ static unsigned passing_prefs[TM_PASS_PREF_COUNT] = {
 static unsigned coop_prefs[TM_COOP_PREF_COUNT] = {0, 0, 0, TM_COOP_DEFAULT_SPOT, 0, TM_COOP_DEFAULT_FRIENDLY_FIRE};
 static int loads, saves, sfx, randi, enemy;
 /* The HUD's texts, in the order the event makes them, and their rows in the
- * order it adds them: the top text's, then each corner's. Each text's rows by
- * their place in it, and each row's text. */
-#define HUD_TEXTS 3
+ * order it adds them: the top text's, the bottom one's, then each corner's.
+ * Each text's rows by their place in it, and each row's text. */
+#define HUD_TEXTS 4
 #define HUD_ROWS (ROW_COUNT + 2)
 static Text hud[HUD_TEXTS];
 static int texts, rows, added[HUD_TEXTS], text_rows[HUD_TEXTS][HUD_ROWS], row_text_index[HUD_ROWS];
