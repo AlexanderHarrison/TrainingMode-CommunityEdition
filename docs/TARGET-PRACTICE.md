@@ -159,7 +159,7 @@ Each hop's lines have a base color, its row's: **Short Hop Line Color** (Orange,
 
 Each is premultiplied by alpha 230 as it's drawn (`ShadedColor`). Final Destination has only the main floor's dark lines, and Pokémon Stadium no light ones. The highest double jump's dotted line is the Global Overlays & Gameplay page's **Double Jump Lines** color, the Double Jump Height line's, made light as the top platform's lines are, so it reads as the faded, highest of the double jump lines: Red (`FF4646`, the default) draws `FFA2A2`. A color change shows on the next frame drawn.
 
-The [Hop Peak Lines Gecko codes](../slippi-gecko-codes/hop-peak-lines/README.md) draw the same lines in any match, for Slippi, in the default colors and these shades, with the highest double jump's in light red. The [Whole Cast Hop Peak Lines](../slippi-gecko-codes/whole-cast-hop-peak-lines/README.md) code draws them for whoever you play, Grabs-ercise's lines, the same way. Their lines are depth tested without writing depth too, so fighters and items draw over them, as in the event.
+The Fox and Falco [Hop Peak Lines Gecko codes](../slippi-gecko-codes/hop-peak-lines/README.md) draw the same lines in any match, for Slippi, in the default colors and these shades, with the highest double jump's in light red. The same folder has a code for every other character, with Grabs-ercise's lines, and the [Whole Cast Hop Peak Lines](../slippi-gecko-codes/whole-cast-hop-peak-lines/README.md) code draws them for whoever you play, the same way. Their lines are depth tested without writing depth too, so fighters and items draw over them, as in the event.
 
 ## Lowest Laser Lines
 

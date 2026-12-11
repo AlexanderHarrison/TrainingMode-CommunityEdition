@@ -1,5 +1,5 @@
 """src/peak_dashes.h's dashes, for the tests of the lines that draw with them: the Hop Peak
-Lines (Target Practice's and Grabs-ercise's, and the Fox, Falco and Whole Cast Gecko codes)
+Lines (Target Practice's and Grabs-ercise's, and the Hop Peak Lines and Whole Cast Gecko codes)
 and Double Jump Height's dots (the events' and the Gecko code's)."""
 import struct
 

@@ -1,32 +1,39 @@
-    # Shared body of the Fox and Falco Hop Peak Lines codes. Each character's
-    # .asm sets FIGHTER_KIND, defines character_data (its three heights),
+    # Shared body of the Hop Peak Lines codes, one for each character. Each
+    # character's .asm sets FIGHTER_KIND and HIGHESTS (its jumps in the air's
+    # lines: 1, or Kirby's and Jigglypuff's 5), defines character_data (its
+    # heights: the short hop's, the full hop's, then each jump in the air's),
     # stage_data (the legal stages) and original_instruction (the instruction
     # its hook replaces), then includes this file. scripts/hop_peak_lines.py
     # writes the .asm files from the ISO.
     #
-    # Match start (StartMelee) creates one GObj with a GX link 5 callback. Each
-    # frame, while a fighter of FIGHTER_KIND is in the match on a legal stage,
-    # the callback draws two dashed lines over the main floor and over each
-    # platform: orange where the highest laser of a short hop flies, in short
-    # dashes close together, and teal where a full hop's does, in long dashes
-    # far apart. Each dash starts at a multiple of its pattern's every in x
-    # (src/peak_dashes.h). The main floor's and the top platform's lines run
-    # from blast zone to blast zone, and a side platform's from its side's blast zone
-    # to the middle (x = 0), so the two sides read apart. Each is darker over
-    # the main floor and lighter over the top platform, Target Practice's
-    # shades (ShadedColor in src/laser_lines.h). Above them all, a light red
-    # dotted line from blast zone to blast zone where the highest double
-    # jump's laser flies: from a full hop's apex off the highest floor there
-    # is now (the top platform, Stadium's side ones, or the main floor), as
-    # src/jump_lines.h's JumpLines_DrawHops draws it. Platforms come from
-    # their live collision lines, so Fountain's lines follow its side platforms
-    # and go while one is sunk into the stage, and a platform whose line the
-    # game has turned off (Stadium's, during a transformation) has none. The
-    # lines are depth tested without writing depth (HSD_StateSetZMode keeps
-    # HSD's state cache in sync), as the Up-B Overlay's gap fill is: fighters,
-    # items and anything else solid in front of the plane they move in draw
-    # over them. Visual only: it never writes game state, so it cannot desync.
-    # The same drawing as Target Practice's Hop Peak Lines in src/targets.c.
+    # Match start creates one GObj with a GX link 5 callback. Each frame,
+    # while a fighter of FIGHTER_KIND is in the match on a legal stage, the
+    # callback draws two dashed lines over the main floor and over each
+    # platform: orange at a short hop's height, in short dashes close
+    # together, and teal at a full hop's, in long dashes far apart. That's the
+    # top of the character at the hop's peak (src/jump_lines.h's JumpTops), or
+    # for Fox and Falco, where the highest laser the hop can shoot flies. Each
+    # dash starts at a multiple of its pattern's every in x (src/peak_dashes.h).
+    # The main floor's and the top platform's lines run from blast zone to
+    # blast zone, and a side platform's from its side's blast zone to the
+    # middle (x = 0), so the two sides read apart. Each is darker over the main
+    # floor and lighter over the top platform, Target Practice's shades
+    # (ShadedColor in src/laser_lines.h). Above them all, a light red dotted
+    # line from blast zone to blast zone at the highest double jump: from a
+    # full hop's apex off the highest floor there is now (the top platform,
+    # Stadium's side ones, or the main floor), as src/jump_lines.h's
+    # JumpLines_DrawHops draws it. Kirby and Jigglypuff get one for each of
+    # their five jumps in the air, each from the last one's apex, each in its
+    # jump's dots (PeakDots), sparser and in groups for each next jump.
+    # Platforms come from their live collision lines, so Fountain's lines
+    # follow its side platforms and go while one is sunk into the stage, and a
+    # platform whose line the game has turned off (Stadium's, during a
+    # transformation) has none. The lines are depth tested without writing
+    # depth (HSD_StateSetZMode keeps HSD's state cache in sync), as the Up-B
+    # Overlay's gap fill is: fighters, items and anything else solid in front
+    # of the plane they move in draw over them. Visual only: it never writes
+    # game state, so it cannot desync. The same drawing as Target Practice's
+    # and Grabs-ercise's Hop Peak Lines (src/targets.c, src/jump_lines.h).
 
     .macro branchl reg, address
     lis \reg, \address @h
@@ -71,19 +78,38 @@
     .float \main
     .endm
 
+    # A PeakPattern (src/peak_dashes.h): each dash's length, how far apart
+    # they (or their groups) start, how many in each group, and how far apart
+    # those start.
+    .macro pattern dash, every, group, apart
+    .float \dash
+    .float \every
+    .long \group
+    .float \apart
+    .endm
+    .set P_DASH, 0x0
+    .set P_EVERY, 0x4
+    .set P_GROUP, 0x8
+    .set P_APART, 0xC
+    .set P_SIZE, 0x10
+
+    .if HIGHESTS != 1 && HIGHESTS != 5
+    .error "HIGHESTS is 1, or Kirby's and Jigglypuff's 5"
+    .endif
+
     # Data table offsets
     .set D_ZERO, 0x00
     .set D_HALF, 0x04
     .set D_SUNK, 0x08                # a platform closer than this to the main floor is sunk
     .set D_DASH_FROM, 0x0C           # the first dash's start: a multiple of each pattern's every left of every blast zone
-    .set D_PATTERNS, 0x10            # the short hop's dashes, then the full hop's: each one's length, then how far apart they start
-    .set D_DOTS, 0x20                # the highest double jump's dots, the same way
-    .set D_KIND, 0x28
-    .set D_COLORS, 0x2C              # each shade's short hop line, then its full hop's
-    .set D_DJ_COLOR, 0x44            # the highest double jump's line
-    .set D_HEIGHTS, 0x48             # character_data, in the same order: the short hop's, the full hop's,
-    .set D_HIGHEST, 0x50             # then the highest double jump's
-    .set D_STAGES, 0x54              # stage_data
+    .set D_KIND, 0x10
+    .set D_COLORS, 0x14              # each shade's short hop line, then its full hop's
+    .set D_DJ_COLOR, 0x2C            # the jumps in the air's lines
+    .set D_PATTERNS, 0x30            # the short hop's dashes, then the full hop's,
+    .set D_DOTS, D_PATTERNS + 2 * P_SIZE  # then each jump in the air's dots,
+    .set D_HEIGHTS, D_DOTS + HIGHESTS * P_SIZE  # character_data, in the same order: the short hop's, the full hop's,
+    .set D_HIGHEST, D_HEIGHTS + 8    # then each jump in the air's
+    .set D_STAGES, D_HIGHEST + HIGHESTS * 4  # stage_data
 
     # A floor's shade: its colors' offset from D_COLORS.
     .set SHADE_DARK, 0x0             # the main floor
@@ -255,8 +281,8 @@ NextPlatform:
     cmpwi r28, PLATFORMS
     ble Platform
 
-    # Two dashed lines a floor, at its height plus each peak laser, in its
-    # shade. First count each floor's dashes, for GXBegin.
+    # Two dashed lines a floor, at its height plus each hop's, in its shade.
+    # First count each floor's dashes, for GXBegin.
     li r24, 0                        # r24 = vertices
     mr r27, r25
     addi r29, r1, FLOORS
@@ -266,7 +292,7 @@ CountHop:
     lfs f1, 0x0(r29)
     lfs f2, 0x4(r29)
     li r5, 0
-    slwi r7, r28, 1
+    slwi r7, r28, 2
     addi r7, r7, D_PATTERNS
     add r7, r7, r31
     bl Dashes
@@ -277,12 +303,18 @@ CountHop:
     addi r29, r29, FLOOR_SIZE
     subic. r27, r27, 1
     bgt CountFloor
-    lfs f1, LEFT(r1)                 # and the highest double jump's dots.
+    li r27, 0                        # and each jump in the air's dots (r27 its pattern's offset).
+CountJump:
+    lfs f1, LEFT(r1)
     lfs f2, RIGHT(r1)
     li r5, 0
-    addi r7, r31, D_DOTS
+    addi r7, r27, D_DOTS
+    add r7, r7, r31
     bl Dashes
     add r24, r24, r3
+    addi r27, r27, P_SIZE
+    cmpwi r27, HIGHESTS * P_SIZE
+    blt CountJump
     mr r4, r24
     li r3, GX_LINES
     li r5, LINE_WIDTH
@@ -304,7 +336,7 @@ Hop:
     lfs f1, 0x0(r29)
     lfs f2, 0x4(r29)
     li r5, 1
-    slwi r7, r28, 1
+    slwi r7, r28, 2
     addi r7, r7, D_PATTERNS
     add r7, r7, r31
     bl Dashes
@@ -315,17 +347,25 @@ Hop:
     subic. r25, r25, 1
     bgt Floor
 
-    # Then the highest double jump's dotted line, across, over the highest
-    # floor.
+    # Then each jump in the air's dotted line, across, over the highest
+    # floor, in its jump's dots.
+    li r27, 0                        # r27 = its pattern's offset from D_DOTS
+    addi r28, r31, D_HIGHEST         # r28 = its height
+Jump:
     lfs f1, LEFT(r1)
     lfs f2, RIGHT(r1)
     lfs f3, TOP_Y(r1)
-    lfs f0, D_HIGHEST(r31)
+    lfs f0, 0x0(r28)
     fadds f3, f3, f0
     lwz r4, D_DJ_COLOR(r31)
     li r5, 1
-    addi r7, r31, D_DOTS
+    addi r7, r27, D_DOTS
+    add r7, r7, r31
     bl Dashes
+    addi r28, r28, 4
+    addi r27, r27, P_SIZE
+    cmpwi r27, HIGHESTS * P_SIZE
+    blt Jump
 
 DrawExit:
     lmw r24, 0x60(r1)
@@ -336,28 +376,33 @@ DrawExit:
 
 ########################################################
 ## Dashes(f1 left, f2 right, f3 y, r4 color, r5 draw,
-## r7 pattern): src/peak_dashes.h's PeakDashes, dots too. The
-## dashes of the line from left to right at y, each the
-## pattern's length from every multiple of its every,
-## cut to the line, to the GX FIFO (r26) unless r5 is 0.
-## Returns r3, how many vertices. A leaf: it uses only
-## r3, r6, f0 and f4 to f7.
+## r7 pattern): src/peak_dashes.h's PeakDashes. The
+## dashes of the line from left to right at y: each of
+## the pattern's group of them, apart, from every multiple
+## of its every, its length, cut to the line, to the GX
+## FIFO (r26) unless r5 is 0. Returns r3, how many
+## vertices. A leaf: it uses only r3, r6, r8, f0 and f4
+## to f9.
 ########################################################
 Dashes:
     li r3, 0
     li r6, 0                         # z: 0.0's bits
-    lfs f4, D_DASH_FROM(r31)         # f4 = x, each dash's start
-    lfs f5, 0x0(r7)                  # f5 = each dash's length
-    lfs f6, 0x4(r7)                  # f6 = how far apart they start
-NextDash:
+    lfs f4, D_DASH_FROM(r31)         # f4 = x, each group's start
+    lfs f5, P_DASH(r7)               # f5 = each dash's length
+    lfs f6, P_EVERY(r7)              # f6 = how far apart the groups start
+    lfs f9, P_APART(r7)              # f9 = how far apart a group's dashes start
+NextGroup:
     fcmpo cr0, f4, f2
     bge DashesDone                   # Past the line's right end.
-    fmr f7, f4                       # f7 = its start, no further left than the line's
-    fcmpo cr0, f4, f1
+    lwz r8, P_GROUP(r7)              # r8 = its dashes left
+    fmr f8, f4                       # f8 = each one's start
+NextDash:
+    fmr f7, f8                       # f7 = its start, no further left than the line's
+    fcmpo cr0, f8, f1
     bge DashFrom
     fmr f7, f1
 DashFrom:
-    fadds f0, f4, f5                 # f0 = its end, no further right than the line's
+    fadds f0, f8, f5                 # f0 = its end, no further right than the line's
     fcmpo cr0, f0, f2
     ble DashTo
     fmr f0, f2
@@ -376,8 +421,11 @@ DashTo:
     stw r6, 0(r26)
     stw r4, 0(r26)
 SkipDash:
+    fadds f8, f8, f9
+    subic. r8, r8, 1
+    bgt NextDash
     fadds f4, f4, f6
-    b NextDash
+    b NextGroup
 DashesDone:
     blr
 
@@ -450,12 +498,6 @@ DataTable:
     .float 0.5
     .float 1.0                       # SUNK_PLATFORM in src/targets.c
     .float -600.0                    # D_DASH_FROM: every legal stage's blast zones are inside 300
-    .float 3.0                       # PEAK_SH_DASH in src/peak_dashes.h
-    .float 5.0                       # PEAK_SH_EVERY
-    .float 6.0                       # PEAK_FH_DASH
-    .float 12.0                      # PEAK_FH_EVERY
-    .float 0.5                       # PEAK_DOT
-    .float 1.5                       # PEAK_DOT_EVERY
     .long FIGHTER_KIND
     # Training Mode's Orange (FF9628) and Teal (00B4A0) at alpha 230,
     # premultiplied, in ShadedColor's shades: 3/5 of each channel over the
@@ -468,6 +510,15 @@ DataTable:
     .long 0xE6B684E6                 # SHADE_LIGHT: orange
     .long 0x72C3BAE6                 # teal
     .long 0xE69292E6                 # D_DJ_COLOR: red (FF4646, the Double Jump Lines default), SHADE_LIGHT
+    pattern 3.0, 5.0, 1, 0.0         # PeakShortHop in src/peak_dashes.h
+    pattern 6.0, 12.0, 1, 0.0        # PeakFullHop
+    pattern 0.5, 1.5, 1, 0.0         # PeakDots: the first jump in the air's,
+    .if HIGHESTS > 1
+    pattern 0.5, 6.0, 2, 1.5         # then Kirby's and Jigglypuff's next four
+    pattern 0.5, 10.0, 3, 1.5
+    pattern 0.5, 15.0, 4, 1.5
+    pattern 0.5, 20.0, 5, 1.5
+    .endif
     character_data
     stage_data
 
