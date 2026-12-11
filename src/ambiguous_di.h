@@ -2,9 +2,12 @@
 #define TM_AMBIGUOUS_DI_H
 /* Ambiguous DI, a Trajectory DI choice in Grabs-ercise's CPU DI and the
  * Training Lab's Trajectory DI: the CPU DIs a throw or a hit just enough to
- * land barely behind you, AMBIGUOUS_PAST past you on the other side of you
- * from where it would land with no DI. When no DI can get it that far, it DIs
- * as far toward there as it can.
+ * land nearly on top of you, AMBIGUOUS_PAST past you on the other side of you
+ * from where it would land with no DI, so which side it comes down on is hard
+ * to read. When no DI can get it that far, it DIs as far toward there as it
+ * can. The stick's deadzone can keep DI from turning a launch only a little
+ * (a nearly straight up one), and then it lands past there by as little as
+ * DI can.
  *
  * The game turns a launch by 18 degrees (PlCo 0x1A8) times the square of the
  * stick's part across it, toward that side (ftCo_8008E5A4), so the CPU holds
@@ -30,7 +33,7 @@
  * where the CPU is then. */
 #include "stage_points.h"
 
-#define AMBIGUOUS_PAST 8.f    // How far past you it lands: behind you, but only just.
+#define AMBIGUOUS_PAST 2.f    // How far past you it lands: overlapping you, just past your middle.
 #define AMBIGUOUS_STICK 126.f // The stick's length: all the way out, and never past 127 once rounded.
 #define AMBIGUOUS_LEANS 16    // Leans tried, from along the launch to straight across it,
 #define AMBIGUOUS_HONE 10     // then halved this many times between the last short one and the first far enough.

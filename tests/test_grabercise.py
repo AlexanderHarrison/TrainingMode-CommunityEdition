@@ -1742,7 +1742,7 @@ class GrabDITests(unittest.TestCase):
 
 # Ambiguous DI (ambiguous_di.h), from the decomp with PlCo.dat's values ------------
 
-AMBIGUOUS_PAST = 8  # How far past you Ambiguous Only lands.
+AMBIGUOUS_PAST = 2  # How far past you Ambiguous Only lands.
 FOX_FALL = (2300, 28000)  # Fox's gravity and fall speed, x 10000, for the CPU.
 _plco = []
 
