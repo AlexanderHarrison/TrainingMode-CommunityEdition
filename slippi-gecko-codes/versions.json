@@ -4,7 +4,7 @@
   "blast-zone-overlay/blast-zone-overlay.txt": {"version": 1, "sha256": "f7bf05ac4f18ad96"},
   "dj-height-indicator/falco-dj-height-indicator.txt": {"version": 1, "sha256": "7c7a5ada56c2d209"},
   "dj-height-indicator/fox-dj-height-indicator.txt": {"version": 1, "sha256": "5cbf6c62072ce9f0"},
-  "double-jump-height/double-jump-height.txt": {"version": 2, "sha256": "606ae9d48dabdab8"},
+  "double-jump-height/double-jump-height.txt": {"version": 3, "sha256": "83cc020f22b4570a"},
   "hitbox-trails/hitbox-trails-instant-translucent.txt": {"version": 1, "sha256": "834fa59f167a0d6d"},
   "hitbox-trails/hitbox-trails-instant.txt": {"version": 1, "sha256": "67fa763ddad67697"},
   "hitbox-trails/hitbox-trails-very-fast-translucent.txt": {"version": 1, "sha256": "e0f57d3c4ed2014e"},
@@ -46,5 +46,5 @@
   "up-b-overlay/sheik-up-b-overlay.txt": {"version": 1, "sha256": "a4de132f3a4b65e0"},
   "up-b-overlay/zelda-b0xx-up-b-overlay.txt": {"version": 1, "sha256": "719adf113ed346c9"},
   "up-b-overlay/zelda-up-b-overlay.txt": {"version": 1, "sha256": "e7ce8da92dbcadad"},
-  "whole-cast-hop-peak-lines/whole-cast-hop-peak-lines.txt": {"version": 5, "sha256": "0cc22cd44befaf59"}
+  "whole-cast-hop-peak-lines/whole-cast-hop-peak-lines.txt": {"version": 6, "sha256": "9a9ceeaff060878a"}
 }

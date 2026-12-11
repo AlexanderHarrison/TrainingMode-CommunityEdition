@@ -24,7 +24,7 @@ from unicorn import (Uc, UC_ARCH_PPC, UC_MODE_32, UC_MODE_BIG_ENDIAN, UC_HOOK_CO
 from unicorn import ppc_const as reg
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from peak_dashes import DOTS, dashes  # noqa: E402
+from peak_dashes import DOTS, JUMP_DOTS, dashes  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location('double_jump_height', ROOT / 'scripts/double_jump_height.py')
 numbers = importlib.util.module_from_spec(_spec)
@@ -76,6 +76,11 @@ MAX = {KIRBY: 6, PUFF: 6}
 # (IsoTests checks them against the ISO): hop, jump, air jump multiplier,
 # gravity, terminal speed.
 ATTRIBUTES = {FOX: (2.1, 3.68, 1.2, 0.23, 2.8), FALCO: (1.9, 4.1, 0.94, 0.17, 3.1)}
+# Kirby's and Jigglypuff's speeds for each jump in the air, which the events read
+# through multi_jump_desc (0x2D0) to measure their highest jumps (IsoTests checks
+# them against the ISO). The code doesn't use them.
+MULTI_DESC, MULTI_DESC_AT, JUMP_VEL_Y = 0x2D0, 0x2600, 0x14
+MULTI_SPEEDS = {KIRBY: (2.0, 2.0, 1.73, 1.56, 1.33), PUFF: (1.65, 1.59, 1.47, 1.36, 1.25)}
 
 
 def gpr(n):
@@ -139,6 +144,9 @@ def put_fighter(cpu, at, kind, y=0.0, air=1, used=1, state=FALL, atk=ATK_NONE, m
     for offset, value in ((HOP_V, hop), (JUMP_V, jump), (AIR_JUMP_MULT, mult), (GRAVITY, gravity),
                           (TERMINAL, terminal)):
         cpu.mem_write(at + offset, struct.pack('>f', value))
+    if kind in MULTI_SPEEDS:  # Where the game points it: their special attributes, here past FighterData.
+        cpu.mem_write(at + MULTI_DESC, struct.pack('>I', at + MULTI_DESC_AT))
+        cpu.mem_write(at + MULTI_DESC_AT + JUMP_VEL_Y, struct.pack('>5f', *MULTI_SPEEDS[kind]))
 
 
 class Machine:
@@ -267,8 +275,9 @@ class Machine:
         self.run(self.track_proc, GOBJ)
 
     def draw(self, pass_number=2):
-        """The draw callback. Returns its lines, each (left x, right x, y, color), or None.
-        Each line must be the dots (PeakDots) of the blast zones, no farther out than REACH."""
+        """The draw callback. Returns its lines, each (left x, right x, y, color), or None, and
+        keeps which jump's dots each is in (PeakDots) in self.patterns. Each line must be one
+        jump's dots across the blast zones, no farther out than REACH."""
         self.run(self.draw_link, GOBJ, pass_number)
         begins, widths = self.named('GXBegin'), self.named('HSD_StateSetLineWidth')
         if not begins:
@@ -283,17 +292,22 @@ class Machine:
                     for i in range(0, len(words), 4)]
         assert len(vertices) == begins[0][2], 'every vertex in the batch'
         left, right = max(f32(self.blast[0]), -REACH), min(f32(self.blast[1]), REACH)
-        dots = dashes(left, right, DOTS)
-        assert dots and len(vertices) % (2 * len(dots)) == 0, 'whole lines of dots'
-        lines = []
-        for at in range(0, len(vertices), 2 * len(dots)):
-            pieces = []
-            for a, b in zip(vertices[at:at + 2 * len(dots):2], vertices[at + 1:at + 2 * len(dots):2]):
-                assert (a[1], a[3]) == (b[1], b[3]) and a[2] == b[2] == 0.0, (a, b)  # Level, one color, z 0.
-                pieces.append((a[0], b[0], a[1], a[3]))
-            assert [p[:2] for p in pieces] == dots, 'the dots of the line'
+        lines, self.patterns, at = [], [], 0
+        while at < len(vertices):
+            for jump, pattern in enumerate(JUMP_DOTS):
+                dots = dashes(left, right, pattern)
+                pieces = []
+                for a, b in zip(vertices[at:at + 2 * len(dots):2], vertices[at + 1:at + 2 * len(dots):2]):
+                    assert (a[1], a[3]) == (b[1], b[3]) and a[2] == b[2] == 0.0, (a, b)  # Level, one color, z 0.
+                    pieces.append((a[0], b[0], a[1], a[3]))
+                if dots and [p[:2] for p in pieces] == dots:
+                    break
+            else:
+                raise AssertionError('the dots of a line')
             assert len({p[2:] for p in pieces}) == 1, 'one height and color'
             lines.append((left, right, *pieces[0][2:]))
+            self.patterns.append(jump)
+            at += 2 * len(dots)
         return lines
 
     def frame(self):
@@ -359,10 +373,11 @@ class Probe:
         return self.cpu.reg_read(gpr(3))
 
     def frame(self):
-        """TrackLines, then the line DrawDoubleJump would draw: its height, or None."""
+        """TrackLines, then the line DrawDoubleJump would draw: its height and which jump's dots
+        it's in, or None."""
         self.call('TestStep', self.FIGHTER)
-        if self.call('TestLine', self.FIGHTER, self.OUT):
-            return struct.unpack('>f', self.cpu.mem_read(self.OUT, 4))[0]
+        if self.call('TestLine', self.FIGHTER, self.OUT, self.OUT + 4):
+            return struct.unpack('>fi', self.cpu.mem_read(self.OUT, 8))
         return None
 
 
@@ -444,8 +459,10 @@ class LineTests(unittest.TestCase):
     def line(self, kind, y, used=1):
         return f32(f32(y) + height(kind, used))
 
-    def assertLines(self, actual, ys):
+    def assertLines(self, actual, ys, jumps=None):
+        """The lines at ys across the blast zones in red, each in jumps' dots (the first's)."""
         self.assertEqual(actual, [(-224.0, 224.0, y, RED) for y in ys])
+        self.assertEqual(self.m.patterns, jumps or [0] * len(ys))
 
     def test_the_table_is_the_events(self):
         # Everyone but Fox and Falco: src/jump_lines.h's JumpTops double jumps and MultiJumpTops, which
@@ -476,18 +493,35 @@ class LineTests(unittest.TestCase):
                       (ROOT / 'src/settings.h').read_text())
         self.assertIn('{255, 255, 255}, {255, 70, 70},', (ROOT / 'src/laser_lines.h').read_text())
         self.assertIn('GXColor c = ShadedColor(color, shade);', source)
-        self.assertIn('if (JumpLines_Ready(ft)) JumpLines_DrawDots(JumpLines_DoubleJumpLine(lines, ft), color, SHADE_BASE, true);',
-                      source)
-        self.assertIn('else if (lines->frozen) JumpLines_DrawDots(lines->held, color, SHADE_BASE, true);', source)
+        self.assertIn('float y = JumpLines_DoubleJumpLine(lines, ft);', source)
+        self.assertIn('JumpLines_DrawDots(&y, JumpLines_NextJump(ft), 1, color, SHADE_BASE, true);', source)
+        self.assertIn('JumpLines_DrawDots(&lines->held, 0, 1, color, SHADE_BASE, true);', source)
         self.assertEqual(RED, int.from_bytes(bytes([255 * 230 // 255, 70 * 230 // 255, 70 * 230 // 255, 230]), 'big'))
-        # The dots, as far out.
-        self.assertIn('PeakDashes(left, right, y, &PeakDots, ', source)
+        # The dots, as far out: each jump in the air's (PeakDots), the first dense and Kirby's and
+        # Jigglypuff's later ones in groups, the code's table.
+        self.assertIn('PeakDashes(left, right, ys[i], &PeakDots[first + i], ', source)
         self.assertIn('#define JUMP_LINES_DOTS_REACH 1200.f', source)
         dots = (ROOT / 'src/peak_dashes.h').read_text()
         self.assertIn('#define PEAK_DOT .5f', dots)
         self.assertIn('#define PEAK_DOT_EVERY 1.5f', dots)
-        self.assertIn('#define JUMP_LINES_MULTI 5', source)
-        self.assertIn('#define MULTI_JUMP_FIRST 341', source)
+        self.assertIn('#define PEAK_JUMPS 5', dots)
+        self.assertIn('#define JUMP_LINES_MULTI PEAK_JUMPS', source)
+        rows = re.findall(r'\{PEAK_DOT, ([\w.]+?)f?, (\d), ([\w.]+?)f?\}', re.search(
+            r'PeakDots\[PEAK_JUMPS\] = \{(.*?)\n\};', dots, re.S)[1])
+        names = {'PEAK_DOT_EVERY': 1.5, '0': 0.0}
+        self.assertEqual([(0.5, float(names.get(e, e)), int(g), names.get(a, a)) for e, g, a in rows],
+                         [(*p, 1, 0.0)[:4] if len(p) == 2 else p for p in JUMP_DOTS])
+        inc = (numbers.FOLDER / 'double-jump-height.inc').read_text()
+        table = re.search(r'^(\s*\.float [\d.]+\s+# D_PATTERNS.*?)^\s*height_data', inc, re.S | re.M)[1]
+        words = re.findall(r'\.(?:float|long) ([\d.]+)', table)
+        self.assertEqual([(float(words[i]), int(words[i + 1])) for i in range(0, len(words), 2)],
+                         [(p[1], (*p, 1)[2]) for p in JUMP_DOTS])
+        # The code steps out to the first dots by 60 from -1200: whole numbers of each every.
+        self.assertIn('.float 60.0                      # D_SKIP', inc)
+        for pattern in JUMP_DOTS:
+            self.assertEqual((60 % pattern[1], 1200 % pattern[1]), (0, 0))
+        # Kirby's and Jigglypuff's jumps in the air aren't JumpAerialF or B: their line never holds.
+        self.assertIn('return ft->state_id == ASID_JUMPAERIALF || ft->state_id == ASID_JUMPAERIALB;', source)
         # Over everything (on_top true above), as the code draws it with depth testing off.
         self.assertIn('.size = PEAK_LINE_WIDTH, .no_depth = on_top', source)
         self.assertIn('#define PEAK_LINE_WIDTH 12', (ROOT / 'src/laser_lines.h').read_text())
@@ -571,20 +605,51 @@ class LineTests(unittest.TestCase):
     def test_kirby_and_jigglypuff_each_jump_in_the_air(self):
         for kind, met in ((KIRBY, 5), (PUFF, 0)):
             with self.subTest(kind=kind):
-                m = Machine()
+                self.m = m = Machine()
                 m.start_match()
                 m.fighter(0, kind, y=0.0, used=1)
                 self.assertLines(m.frame(), [self.line(kind, 0.0, 1)])
-                for used in range(2, 7):
+                for used in range(2, 6):  # Each jump shows the next one's, live, in its sparser dots.
                     y = used * 10.0
                     m.set(0, used=used, y=y, state=MULTI_JUMP_FIRST + used - 2 + met)  # Kirby's Met states too.
-                    wanted = self.line(kind, y, used) if used < 6 else self.line(kind, (used - 1) * 10.0, 5)
-                    self.assertLines(m.frame(), [wanted])
-                m.set(0, y=100.0, state=FALLAERIAL)  # The last jump holds.
-                self.assertLines(m.frame(), [self.line(kind, 50.0, 5)])
+                    self.assertLines(m.frame(), [self.line(kind, y, used)], [used - 1])
+                # After the last, none: it doesn't hold, through aerials and the fall either.
+                for state in (MULTI_JUMP_FIRST + 4 + met, ATTACKAIRN, FALLAERIAL):
+                    m.set(0, used=6, y=60.0, state=state)
+                    self.assertIsNone(m.frame())
+                m.set(0, air=0, used=0, y=0.0, state=42)  # Landing gives them back.
+                self.assertIsNone(m.frame())
+                m.set(0, air=1, used=1, state=FALL)
+                self.assertLines(m.frame(), [self.line(kind, 0.0, 1)])
         # Off the ledge, none used: the first jump's.
         self.m.fighter(0, KIRBY, y=0.0, used=0)
         self.assertLines(self.m.frame(), [self.line(KIRBY, 0.0, 1)])
+
+    def test_kirbys_later_jumps_dots_by_hand(self):
+        # Two jumps used, his second in the air next: pairs of dots from each multiple of 6, so from
+        # -228 (both before -224), -222 and -220.5, then -216 and -214.5, and on to 222 and 223.5.
+        m = self.m
+        m.fighter(0, KIRBY, y=0.0, used=2, state=MULTI_JUMP_FIRST)
+        m.frame()
+        words = [value for _, value in m.fifo]
+        xs = [struct.unpack('>f', struct.pack('>I', words[i]))[0] for i in range(0, len(words), 4)]
+        self.assertEqual(m.named('GXBegin')[0][2], 2 * 2 * 75)
+        self.assertEqual((xs[:8], xs[-4:]), ([-222, -221.5, -220.5, -220, -216, -215.5, -214.5, -214],
+                                             [222, 222.5, 223.5, 224]))
+        # His fifth: fives from each multiple of 20, the one from 220 cut after 223.5's.
+        m.set(0, used=5, state=MULTI_JUMP_FIRST + 3)
+        m.frame()
+        self.assertEqual(m.named('GXBegin')[0][2], 2 * (5 * 22 + 3))
+        self.assertEqual(m.patterns, [4])
+
+    def test_lines_in_different_dots_share_the_batch(self):
+        m = self.m
+        m.fighter(0, MARTH, y=0.0)
+        m.fighter(1, PUFF, y=20.0, used=3, state=MULTI_JUMP_FIRST + 1)
+        m.fighter(2, KIRBY, y=-10.0, used=1)
+        self.assertLines(m.frame(), [self.line(MARTH, 0.0), self.line(PUFF, 20.0, 3), self.line(KIRBY, -10.0, 1)],
+                         [0, 2, 0])
+        self.assertEqual(m.named('GXBegin')[0][2], sum(2 * len(dashes(-224.0, 224.0, JUMP_DOTS[j])) for j in (0, 2, 0)))
 
     def test_zelda_turning_into_sheik(self):
         m = self.m
@@ -747,8 +812,9 @@ class EventTests(unittest.TestCase):
                     else:
                         self.assertIsNotNone(drawn, (frame, fields))
                         (left, right, y, color), = drawn
-                        self.assertAlmostEqual(y, wanted, delta=.0002, msg=(frame, fields))
-                        live = abs(wanted - (fields['y'] + height(kind, fields['used']))) < .001
+                        self.assertAlmostEqual(y, wanted[0], delta=.0002, msg=(frame, fields))
+                        self.assertEqual(m.patterns, [wanted[1]], (frame, fields))
+                        live = abs(wanted[0] - (fields['y'] + height(kind, fields['used']))) < .001
                         shown['live' if live else 'held'] += 1
         # Every way the line shows, many times over.
         self.assertGreater(min(shown.values()), 1000, shown)
@@ -766,7 +832,7 @@ class EventTests(unittest.TestCase):
             drawn, wanted = m.frame(), probe.frame()
             self.assertEqual(drawn is None, wanted is None, (frame, kind, fields))
             if drawn:
-                self.assertAlmostEqual(drawn[0][2], wanted, delta=.0002)
+                self.assertAlmostEqual(drawn[0][2], wanted[0], delta=.0002)
 
 
 @unittest.skipUnless((ROOT / "melee.iso").exists(), "needs a vanilla melee.iso at the repo root")
@@ -795,6 +861,11 @@ class IsoTests(unittest.TestCase):
             a = laser_heights.Fighter(self.iso, name).attr
             want = (a['hop_v'], a['jump_v'], a['air_jump_mult'], a['gravity'], a['terminal'])
             self.assertEqual(tuple(map(f32, ATTRIBUTES[kind])), tuple(map(f32, want)))
+        import jump_tops
+        attrs = {}
+        jump_tops.measure(self.iso, attrs)
+        for kind in (KIRBY, PUFF):
+            self.assertEqual(tuple(map(f32, MULTI_SPEEDS[kind])), tuple(map(f32, attrs[kind]['multi'])))
 
     def test_the_hook_replaces_the_vanilla_instruction_in_a_function_only_start_melee_calls(self):
         hook, words = code()

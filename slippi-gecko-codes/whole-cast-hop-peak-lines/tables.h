@@ -6,9 +6,12 @@
  * JumpTops), or for Fox and Falco the highest laser the hop can shoot (as their own
  * Hop Peak Lines codes). Then the highest double jump's: from the full hop's apex,
  * the top of the character in its double jump, or Fox's and Falco's laser. Then
- * each legal stage: its external ID, its platform lines (NO_LINE: none) and the main
- * floor's height at x = 0. */
+ * Kirby's and Jigglypuff's for each of their five jumps in the air, each from the
+ * last one's apex, the first the same as their highest double jump. Then each legal
+ * stage: its external ID, its platform lines (NO_LINE: none) and the main floor's
+ * height at x = 0. */
 #define HOP_KINDS 27
+#define MULTI_JUMPS 5
 #define PLATFORMS 3
 #define NO_LINE 0xFF
 
@@ -40,6 +43,10 @@ static const float hop_heights[HOP_KINDS][3] = {
     {21.079012f, 39.079011f, 66.011486f},     /* Mr. Game & Watch */
     {38.267656f, 46.867908f, 64.693874f},     /* Ganondorf */
     {26.941976f, 47.268138f, 65.647390f},     /* Roy */
+};
+static const float multi_heights[2][MULTI_JUMPS] = {
+    {62.526153f, 85.997550f, 103.319037f, 117.230265f, 127.097839f}, /* Kirby */
+    {56.032991f, 74.343481f, 89.858506f, 102.975794f, 113.927094f}, /* Jigglypuff */
 };
 
 typedef struct HopStage {

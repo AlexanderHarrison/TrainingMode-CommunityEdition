@@ -268,7 +268,8 @@ class Fighter:
 def measure(iso, attrs=None):
     """{kind: (short hop, full hop, double jump)} and {kind: [jumps in the air]}: the top's
     highest above where each jump started. `attrs`, a dict if given, gets each kind's jump
-    attributes (Fighter.attr: jump_v, hop_v, air_jump_mult, gravity, terminal)."""
+    attributes (Fighter.attr: jump_v, hop_v, air_jump_mult, gravity, terminal), and Kirby's
+    and Jigglypuff's also their five jumps in the air's speeds (multi)."""
     tops, multi = {}, {}
     co = f.archive(f.read_file(iso, 'PlCo.dat'))
     for kind, prefix in enumerate(CAST):
@@ -279,6 +280,7 @@ def measure(iso, attrs=None):
         if kind in (KIRBY, JIGGLYPUFF):
             multi[kind] = [ft.multi_jump(n)[0] for n in range(1, MULTI_JUMPS + 1)]
             dj = multi[kind][0]
+            a = dict(a, multi=ft.multi)
         else:
             dj = ft.double_jump()[0]
         tops[kind] = (ft.hop(a['hop_v'])[0], ft.hop(a['jump_v'])[0], dj)

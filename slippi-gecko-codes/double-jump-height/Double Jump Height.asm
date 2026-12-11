@@ -3,8 +3,10 @@
     # While your fighter can jump in the air, a dotted red line from blast
     # zone to blast zone where its next jump in the air peaks from where it
     # is now; once it jumps, the line holds there until it lands, grabs the
-    # ledge or dies. Written by scripts/double_jump_height.py from the ISO;
-    # the code is double-jump-height.inc.
+    # ledge or dies. Kirby's and Jigglypuff's is for each of their five jumps
+    # in turn, sparser each time, and goes once they have used the last.
+    # Written by scripts/double_jump_height.py from the ISO; the code is
+    # double-jump-height.inc.
 
     # The line over the feet, by internal kind: the top of the character at its
     # double jump's peak, or for Fox and Falco a laser shot there; then Kirby's

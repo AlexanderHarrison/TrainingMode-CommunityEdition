@@ -46,21 +46,20 @@ static const float JumpTops[FTKIND_ROY + 1][3] = {
 };
 /* Kirby and Jigglypuff jump five times in the air, each from its own speed
  * (ftCo_800D74A4), so each has its own height; JumpTops' double jump is the
- * first. */
-#define JUMP_LINES_MULTI 5
+ * first. Each jump's line has its own dots (PeakDots). */
+#define JUMP_LINES_MULTI PEAK_JUMPS
 static const float MultiJumpTops[2][JUMP_LINES_MULTI] = {
     {36.5262f, 35.9975f, 29.3190f, 25.3803f, 20.8078f}, // Kirby
     {35.2330f, 33.0935f, 29.6485f, 26.6178f, 23.7931f}, // Jigglypuff
 };
-/* Kirby's and Jigglypuff's jumps in the air, JumpAerialF1 to F5, are their
- * first states after the common ones; Kirby's next five are the same jumps
- * (the decomp's JumpAerialF1Met to F5Met). */
-#define MULTI_JUMP_FIRST 341
 
 static inline bool JumpLines_Lasers(const FighterData *ft) {
     return ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO;
 }
 static inline bool JumpLines_Cast(const FighterData *ft) { return ft->kind >= 0 && ft->kind <= FTKIND_ROY; }
+static inline bool JumpLines_Multi(const FighterData *ft) {
+    return ft->kind == FTKIND_KIRBY || ft->kind == FTKIND_JIGGLYPUFF;
+}
 
 /* Apex rise for a jump that applies gravity before moving from its first
  * frame: a double jump (ftCo_JumpAerial_Phys). */
@@ -93,7 +92,12 @@ typedef struct JumpLines {
     int kind;           // -1 until measured.
     float hops[2];      // A short hop's and a full hop's line, above the floor.
     float dj_rise;      // Fox and Falco: a double jump's rise.
-    float highest;      // The highest double jump's line above the floor: from a full hop's apex.
+    /* The highest each jump in the air can go, its line above the floor: a
+     * double jump from a full hop's apex, then Kirby's and Jigglypuff's next
+     * four, each from the last one's apex. `highests` of them: 1, Kirby's
+     * and Jigglypuff's JUMP_LINES_MULTI, or none for a kind outside the cast. */
+    float highest[JUMP_LINES_MULTI];
+    int highests;
     bool ready;         // The double jump could come last frame.
     bool frozen;        // It came: the line holds at `held` until the fighter lands.
     float held;
@@ -109,34 +113,54 @@ static inline void JumpLines_Reset(JumpLines *lines) {
  * double jump's rise. The highest double jump is one from a full hop's apex
  * (FullHopApex, from the live attributes too): its laser line for Fox and
  * Falco, and everyone else's top at its highest (JumpTops' double jump, which
- * is Kirby's and Jigglypuff's first jump in the air). */
+ * is Kirby's and Jigglypuff's first jump in the air). Kirby and Jigglypuff
+ * then jump again from each one's apex, which is its speed's Rise above where
+ * it started (the game's own speeds, multi_jump_desc, which their OnLoad
+ * points at their special attributes), to the top of the character in the
+ * next one (MultiJumpTops). */
 static inline void JumpLines_Measure(JumpLines *lines, FighterData *ft) {
     if (lines->kind == ft->kind) return;
     lines->kind = ft->kind;
-    lines->hops[0] = lines->hops[1] = lines->dj_rise = lines->highest = 0;
+    lines->hops[0] = lines->hops[1] = lines->dj_rise = 0;
+    lines->highests = 0;
     if (JumpLines_Lasers(ft)) {
         const Blaster *blaster = BlasterOf(ft);
         PeakPress(ft, blaster, ft->attr.hop_v_initial_velocity, &lines->hops[0]);
         PeakPress(ft, blaster, ft->attr.jump_v_initial_velocity, &lines->hops[1]);
         lines->dj_rise = DoubleJumpRise(ft);
-        lines->highest = FullHopApex(ft) + lines->dj_rise + blaster->air;
+        lines->highest[0] = FullHopApex(ft) + lines->dj_rise + blaster->air;
+        lines->highests = 1;
+    } else if (JumpLines_Multi(ft)) {
+        const float *tops = MultiJumpTops[ft->kind == FTKIND_JIGGLYPUFF];
+        float apex = FullHopApex(ft);
+        lines->hops[0] = JumpTops[ft->kind][0];
+        lines->hops[1] = JumpTops[ft->kind][1];
+        for (int jump = 0; jump < JUMP_LINES_MULTI; ++jump) {
+            lines->highest[jump] = apex + tops[jump];
+            apex += Rise(ft->multi_jump_desc->jump_vel_y[jump], ft->attr.gravity);
+        }
+        lines->highests = JUMP_LINES_MULTI;
     } else if (JumpLines_Cast(ft)) {
         lines->hops[0] = JumpTops[ft->kind][0];
         lines->hops[1] = JumpTops[ft->kind][1];
-        lines->highest = FullHopApex(ft) + JumpTops[ft->kind][2];
+        lines->highest[0] = FullHopApex(ft) + JumpTops[ft->kind][2];
+        lines->highests = 1;
     }
+}
+/* Which jump in the air comes next, as PeakDots and MultiJumpTops count them:
+ * Kirby's and Jigglypuff's the one they're on (their first in the air comes
+ * with one jump used, or none off a ledge), and everyone else's the first. */
+static inline int JumpLines_NextJump(const FighterData *ft) {
+    if (!JumpLines_Multi(ft)) return 0;
+    int jump = ft->jump.jumps_used > 1 ? ft->jump.jumps_used - 1 : 0;
+    return jump < JUMP_LINES_MULTI ? jump : JUMP_LINES_MULTI - 1;
 }
 /* The next jump in the air's line above TopN now: a laser at a double jump's
  * peak for Fox and Falco, the top of the character for everyone else, Kirby's
- * and Jigglypuff's for the jump they're on (their first in the air comes with
- * one jump used). */
+ * and Jigglypuff's for the jump they're on. */
 static inline float JumpLines_DoubleJump(const JumpLines *lines, const FighterData *ft) {
     if (JumpLines_Lasers(ft)) return lines->dj_rise + BlasterOf((FighterData *)ft)->air;
-    if (ft->kind == FTKIND_KIRBY || ft->kind == FTKIND_JIGGLYPUFF) {
-        int jump = ft->jump.jumps_used > 1 ? ft->jump.jumps_used - 1 : 0;
-        if (jump >= JUMP_LINES_MULTI) jump = JUMP_LINES_MULTI - 1;
-        return MultiJumpTops[ft->kind == FTKIND_JIGGLYPUFF][jump];
-    }
+    if (JumpLines_Multi(ft)) return MultiJumpTops[ft->kind == FTKIND_JIGGLYPUFF][JumpLines_NextJump(ft)];
     return JumpLines_Cast(ft) ? JumpTops[ft->kind][2] : 0;
 }
 static inline float JumpLines_DoubleJumpLine(const JumpLines *lines, const FighterData *ft) {
@@ -165,19 +189,18 @@ static inline bool JumpLines_Ready(const FighterData *ft) {
     if (ft->atk_kind == ATKKIND_SPECIALHI) return ft->kind == FTKIND_YOSHI || ft->kind == FTKIND_JIGGLYPUFF;
     return ft->atk_kind != ATKKIND_SPECIALS || !SideBHelpless(ft->kind);
 }
-/* A jump in the air's first state: JumpAerialF or B, or Kirby's and
- * Jigglypuff's own (MULTI_JUMP_FIRST). */
+/* A double jump's first state: JumpAerialF or B. Kirby's and Jigglypuff's
+ * jumps in the air are their own states (JumpAerialF1 to F5, from 341), so
+ * their line never holds: it's always for the jump they'd do next, and goes
+ * once they've done the last. */
 static inline bool JumpLines_AirJump(const FighterData *ft) {
-    int state = ft->state_id;
-    if (state == ASID_JUMPAERIALF || state == ASID_JUMPAERIALB) return true;
-    int jumps = ft->kind == FTKIND_KIRBY ? 2 * JUMP_LINES_MULTI : ft->kind == FTKIND_JIGGLYPUFF ? JUMP_LINES_MULTI : 0;
-    return state >= MULTI_JUMP_FIRST && state < MULTI_JUMP_FIRST + jumps;
+    return ft->state_id == ASID_JUMPAERIALF || ft->state_id == ASID_JUMPAERIALB;
 }
 /* Each frame, after the fighters move: the jump comes on the frame its state
  * starts, the frame after it was last ready, and the line holds at last
  * frame's height, the one the jump peaks at, until the fighter lands, grabs
- * the ledge or dies. A jump left after it (Kirby's and Jigglypuff's), or the
- * jump coming back (it does on the ledge), shows the line live again. */
+ * the ledge or dies. The jump coming back (it does on the ledge) shows the
+ * line live again. */
 static inline void JumpLines_Track(JumpLines *lines, FighterData *ft) {
     int state = ft->state_id;
     bool ready = JumpLines_Ready(ft);
@@ -206,23 +229,28 @@ static inline int JumpLines_HopColor(int value, int hop) {
     return value;
 }
 /* How far out from the middle the double jump's dots go at most, whatever
- * the blast zones: a multiple of PEAK_DOT_EVERY, past every legal stage's. */
+ * the blast zones: past every legal stage's, and a multiple of each PeakDots
+ * pattern's every. */
 #define JUMP_LINES_DOTS_REACH 1200.f
-/* A densely dotted line (PeakDots) at y from blast zone to blast zone, as the
- * main floor's Hop Peak Lines go, in line color `color` (the Global Overlays
- * page's Double Jump Lines, TM_LINE_DOUBLE_JUMP: red unless picked otherwise)
- * in `shade`. One GX_LINES batch, 2 pixels wide, over everything if on_top,
- * and otherwise behind fighters and items (DrawOverFloors). */
-static inline void JumpLines_DrawDots(float y, int color, int shade, bool on_top) {
+/* `count` dotted lines from blast zone to blast zone, as the main floor's Hop
+ * Peak Lines go, line i at ys[i] in PeakDots[first + i], in line color
+ * `color` (the Global Overlays page's Double Jump Lines, TM_LINE_DOUBLE_JUMP:
+ * red unless picked otherwise) in `shade`. One GX_LINES batch, 2 pixels wide,
+ * over everything if on_top, and otherwise behind fighters and items
+ * (DrawOverFloors). */
+static inline void JumpLines_DrawDots(const float *ys, int first, int count, int color, int shade, bool on_top) {
     if (color < 0 || color >= TM_TARGETS_COLOR_COUNT) color = TM_LINE_DOUBLE_JUMP_DEFAULT;
     float left = Stage_GetBlastzoneLeft(), right = Stage_GetBlastzoneRight();
     if (left < -JUMP_LINES_DOTS_REACH) left = -JUMP_LINES_DOTS_REACH;
     if (right > JUMP_LINES_DOTS_REACH) right = JUMP_LINES_DOTS_REACH;
     GXColor c = ShadedColor(color, shade);
-    int count = PeakDashes(left, right, y, &PeakDots, 0, 0);
-    if (!count) return;
-    event_vars->GFX_Start(count, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = on_top});
-    PeakDashes(left, right, y, &PeakDots, (unsigned)c.r << 24 | c.g << 16 | c.b << 8 | c.a, PeakVertex);
+    int vertices = 0;
+    for (int i = 0; i < count; ++i) vertices += PeakDashes(left, right, ys[i], &PeakDots[first + i], 0, 0);
+    if (!vertices) return;
+    event_vars->GFX_Start(vertices, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = on_top});
+    for (int i = 0; i < count; ++i)
+        PeakDashes(left, right, ys[i], &PeakDots[first + i], (unsigned)c.r << 24 | c.g << 16 | c.b << 8 | c.a,
+                   PeakVertex);
 }
 /* Hop Peak Lines: each hop's dashed line over each floor (DrawOverFloors, in
  * laser_lines.h), in its row's color, darker over the main floor and lighter
@@ -231,26 +259,36 @@ static inline void JumpLines_DrawDots(float y, int color, int shade, bool on_top
  * highest a double jump goes: from a full hop's apex off the highest floor
  * there is now (the top platform, Stadium's side ones, or the main floor),
  * dotted like Double Jump Height's line, in line color `dj_color` lightened as
- * over the top platform. All of them behind fighters and items, so they don't
- * cover the characters, as the Hop Peak Lines Gecko codes draw them. */
+ * over the top platform. Kirby and Jigglypuff get one for each of their five
+ * jumps in the air, each from the last one's apex, in that jump's dots: the
+ * first dense, the rest in groups of 2 to 5. All of them behind fighters and
+ * items, so they don't cover the characters, as the Hop Peak Lines Gecko codes
+ * draw them. */
 static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, int full_color, int dj_color) {
     int colors[2] = {JumpLines_HopColor(short_color, 0), JumpLines_HopColor(full_color, 1)};
     const PeakPattern *patterns[2] = {&PeakShortHop, &PeakFullHop};
     PeakFloor floors[PEAK_FLOORS];
     int count = PeakFloors(floors);
     DrawOverFloors(floors, count, 2, lines->hops, colors, patterns, false);
-    if (!count || lines->highest <= 0) return;
-    float top = floors[0].y;
+    if (!count || !lines->highests) return;
+    float top = floors[0].y, ys[JUMP_LINES_MULTI];
     for (int f = 1; f < count; ++f)
         if (floors[f].y > top) top = floors[f].y;
-    JumpLines_DrawDots(top + lines->highest, dj_color, SHADE_LIGHT, false);
+    for (int jump = 0; jump < lines->highests; ++jump) ys[jump] = top + lines->highest[jump];
+    JumpLines_DrawDots(ys, 0, lines->highests, dj_color, SHADE_LIGHT, false);
 }
-/* Double Jump Height: a densely dotted line from blast zone to blast zone, live
- * while the jump can come and held once it has, in line color `color` as it
- * is (JumpLines_DrawDots), over everything, as its Gecko code draws it. */
+/* Double Jump Height: a dotted line from blast zone to blast zone, live while
+ * the jump can come and held once it has, in line color `color` as it is
+ * (JumpLines_DrawDots), over everything, as its Gecko code draws it. Its dots
+ * are the next jump's, so Kirby's and Jigglypuff's get sparser with each jump
+ * they use, as their Hop Peak Lines do. */
 static inline void JumpLines_DrawDoubleJump(const JumpLines *lines, const FighterData *ft, int color) {
-    if (JumpLines_Ready(ft)) JumpLines_DrawDots(JumpLines_DoubleJumpLine(lines, ft), color, SHADE_BASE, true);
-    else if (lines->frozen) JumpLines_DrawDots(lines->held, color, SHADE_BASE, true);
+    if (JumpLines_Ready(ft)) {
+        float y = JumpLines_DoubleJumpLine(lines, ft);
+        JumpLines_DrawDots(&y, JumpLines_NextJump(ft), 1, color, SHADE_BASE, true);
+    } else if (lines->frozen) {
+        JumpLines_DrawDots(&lines->held, 0, 1, color, SHADE_BASE, true);
+    }
 }
 
 #endif

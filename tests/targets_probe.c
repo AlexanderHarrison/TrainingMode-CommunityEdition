@@ -77,7 +77,7 @@ int TestTargetsDraw(int pass) {
 }
 int TestTargetsDrawInfo(int draw, int key) { return draw < DRAWS ? draw_info[draw][key] : -1; }
 // A short hop's (0) and a full hop's (1) peak laser, and the highest double jump's (2).
-int TestTargetsPeak(int hop) { return (hop < 2 ? jump_lines.hops[hop] : jump_lines.highest) * 10000; }
+int TestTargetsPeak(int hop) { return (hop < 2 ? jump_lines.hops[hop] : jump_lines.highest[0]) * 10000; }
 
 /* Airborne or not, the jumps used and allowed, the state and which way the
  * fighter faces (1 right, -1 left). The state's attack kind is its move ID,

@@ -1236,6 +1236,14 @@ void TestGrabsYou(int kind, int jump_v, int hop_v, int air_jump_mult, int gravit
     f->attr.gravity = gravity / 10000.f;
     f->attr.terminal_velocity = terminal / 10000.f;
 }
+/* Kirby's or Jigglypuff's speeds for each jump in the air (x 10000), where the
+ * game points multi_jump_desc. */
+static FtMultiJumpDesc multi_jumps;
+void TestGrabsYouMultiJumps(int v1, int v2, int v3, int v4, int v5) {
+    int speeds[JUMP_LINES_MULTI] = {v1, v2, v3, v4, v5};
+    for (int i = 0; i < JUMP_LINES_MULTI; ++i) multi_jumps.jump_vel_y[i] = speeds[i] / 10000.f;
+    ft[HMN_FT].multi_jump_desc = &multi_jumps;
+}
 /* Airborne or not, the jumps used and allowed, the state and its attack kind
  * (the move ID Fighter_ChangeMotionState sets it to), and where you are (x 1000). */
 void TestGrabsYouAir(int air, int used, int max, int state, int atk_kind, int x1000, int y1000) {
@@ -1275,10 +1283,14 @@ int TestGrabsLines(int key) {
         case 12: return target_writes;
         case 13: return lines_gobjs;
         case 14: return JumpLines_Ready(&ft[HMN_FT]);
-        case 15: return jump_lines.highest * 10000;
+        case 15: return jump_lines.highest[0] * 10000;
+        case 16: return jump_lines.highests;
+        case 17: return JumpLines_NextJump(&ft[HMN_FT]);
     }
     return -1;
 }
+// The highest line jump `jump` in the air can reach, above the floor (x 10000).
+int TestGrabsHighest(int jump) { return jump_lines.highest[jump] * 10000; }
 // The Jump Lines submenu's rows: their value, kind and number of values, as TestGrabsRow.
 int TestGrabsLinesRow(int row, int key) {
     EventOption *option = &Options_Lines[row];

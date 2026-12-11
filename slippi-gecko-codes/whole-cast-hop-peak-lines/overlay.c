@@ -16,7 +16,9 @@
  * highest double jump: from a full hop's apex off the highest floor there is
  * now (the top platform, Stadium's side ones, or the main floor), as
  * src/jump_lines.h's JumpLines_DrawHops draws it, in the Double Jump Lines
- * default, red, lightened as over the top platform.
+ * default, red, lightened as over the top platform. Kirby and Jigglypuff get
+ * five, one for each of their jumps in the air, each from the last one's
+ * apex, the first densely dotted and the rest in groups of 2 to 5.
  * The dashes and dots are src/peak_dashes.h's, as in the events.
  * tables.h, which scripts/whole_cast_hop_peak_lines.py writes from the ISO,
  * has the heights and the stages. No Training Mode exports; it only reads
@@ -143,12 +145,24 @@ static void vertex(float x, float y, unsigned rgba) {
     gx_pipe->d.U8 = rgba;
 }
 
+/* The kind's highest jumps' lines above the floor, and how many: everyone's
+ * double jump from a full hop's apex, and Kirby's and Jigglypuff's five jumps
+ * in the air, one after another (src/jump_lines.h's JumpLines.highest). */
+static const float *highest(int kind, int *count) {
+    if (kind == FTKIND_KIRBY || kind == FTKIND_JIGGLYPUFF) {
+        *count = MULTI_JUMPS;
+        return multi_heights[kind == FTKIND_JIGGLYPUFF];
+    }
+    *count = 1;
+    return &hop_heights[kind][2];
+}
+
 /* Each character that's yours, once, in port order (two humans on the same
  * character share its lines), then on a legal stage each one's two dashed
- * lines over each floor, then each one's dotted highest double jump over the
- * highest floor (the main floor's line runs blast zone to blast zone), in one
- * GX_LINES batch. Every frame, so Zelda's and Sheik's swap when they
- * transform. */
+ * lines over each floor, then each one's dotted highest jumps over the
+ * highest floor (the main floor's line runs blast zone to blast zone), each
+ * in its jump's dots (PeakDots), in one GX_LINES batch. Every frame, so
+ * Zelda's and Sheik's swap when they transform. */
 static void draw(GOBJ *gobj, int pass) {
     if (pass != 2) return; /* The match camera draws three passes: the lines once. */
     int kinds[PORTS], count = 0;
@@ -173,7 +187,10 @@ static void draw(GOBJ *gobj, int pass) {
         for (int hop = 0; hop < 2; ++hop) vertices += count * PeakDashes(list[f].left, list[f].right, 0, patterns[hop], 0, 0);
         if (list[f].y > top) top = list[f].y;
     }
-    vertices += count * PeakDashes(left, right, 0, &PeakDots, 0, 0);
+    for (int k = 0, jumps; k < count; ++k) {
+        highest(kinds[k], &jumps);
+        for (int jump = 0; jump < jumps; ++jump) vertices += PeakDashes(left, right, 0, &PeakDots[jump], 0, 0);
+    }
     begin(vertices);
     for (int f = 0; f < n; ++f) {
         unsigned colors[2] = {shaded(COLOR_SHORT_HOP, list[f].shade), shaded(COLOR_FULL_HOP, list[f].shade)};
@@ -182,8 +199,12 @@ static void draw(GOBJ *gobj, int pass) {
                 PeakDashes(list[f].left, list[f].right, list[f].y + hop_heights[kinds[k]][hop], patterns[hop], colors[hop],
                            vertex);
     }
-    unsigned highest = shaded(COLOR_DOUBLE_JUMP, SHADE_LIGHT);
-    for (int k = 0; k < count; ++k) PeakDashes(left, right, top + hop_heights[kinds[k]][2], &PeakDots, highest, vertex);
+    unsigned light_red = shaded(COLOR_DOUBLE_JUMP, SHADE_LIGHT);
+    for (int k = 0, jumps; k < count; ++k) {
+        const float *lines = highest(kinds[k], &jumps);
+        for (int jump = 0; jump < jumps; ++jump)
+            PeakDashes(left, right, top + lines[jump], &PeakDots[jump], light_red, vertex);
+    }
 }
 
 void gecko_match_start(void) {

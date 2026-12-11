@@ -3,10 +3,12 @@ Lines (Target Practice's and Grabs-ercise's, and the Fox, Falco and Whole Cast G
 and Double Jump Height's dots (the events' and the Gecko code's)."""
 import struct
 
-# (dash, every) of PeakShortHop, PeakFullHop and PeakDots.
+# (dash, every) of PeakShortHop, PeakFullHop and PeakDots' first, and (dash, every, group,
+# apart) of PeakDots' grouped ones: Kirby's and Jigglypuff's second to fifth jumps in the air.
 SHORT_HOP = (3.0, 5.0)  # PEAK_SH_DASH, PEAK_SH_EVERY
 FULL_HOP = (6.0, 12.0)  # PEAK_FH_DASH, PEAK_FH_EVERY
 DOTS = (0.5, 1.5)  # PEAK_DOT, PEAK_DOT_EVERY
+JUMP_DOTS = (DOTS, (0.5, 6.0, 2, 1.5), (0.5, 10.0, 3, 1.5), (0.5, 15.0, 4, 1.5), (0.5, 20.0, 5, 1.5))
 HOPS = (SHORT_HOP, FULL_HOP)
 
 
@@ -16,18 +18,20 @@ def f32(value):
 
 def dashes(left, right, pattern):
     """PeakDashes' dashes on the line from left to right, as [(start, end)], left first:
-    each the pattern's dash long from a multiple of its every, cut to the line, in single
-    precision."""
-    dash, every = pattern
+    each the pattern's dash long from a multiple of its every (a group of them, apart, if the
+    pattern has one), cut to the line, in single precision."""
+    dash, every, group, apart = (*pattern, 1, 0.0)[:4]
     left, right = f32(left), f32(right)
     k = int(f32(left / every))
     if k * every > left:
         k -= 1
     out, x = [], f32(k * every)
     while x < right:
-        s, e = max(x, left), min(f32(x + dash), right)
-        if s < e:
-            out.append((s, e))
+        for i in range(group):
+            d = f32(x + f32(i * apart))
+            s, e = max(d, left), min(f32(d + dash), right)
+            if s < e:
+                out.append((s, e))
         x = f32(x + every)
     return out
 

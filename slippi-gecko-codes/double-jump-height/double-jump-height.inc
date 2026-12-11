@@ -6,18 +6,21 @@
     # Match start creates one GObj with HSD_MemAlloc'd userdata (each port's
     # tracking, freed with the match), a proc after the fighters move (Track)
     # and a GX link 5 callback (Draw). For each of your fighters (a human's, or
-    # online only the local player's), Draw shows a densely dotted red line
-    # from blast zone to blast zone, at most DOTS_REACH out from the middle
-    # (Dots: each dot D_DOT long from every multiple of D_DOT_EVERY in x, as
-    # src/peak_dashes.h's PeakDots): while it's in the air and can jump (Ready), at its height
-    # plus its kind's line, and once it has jumped, held at the height it
-    # showed the frame before the jump (Track) until it lands, grabs the ledge
-    # or dies. Kirby's and Jigglypuff's line is for the jump they're on next,
-    # so it shows live again after each but the last. Depth testing is off
-    # (HSD_StateSetZMode keeps HSD's state cache in sync). Visual only: it
-    # never writes game state, so it cannot desync. The same rules and drawing
-    # as Double Jump Height in src/jump_lines.h (JumpLines_Ready,
-    # JumpLines_AirJump, JumpLines_Track, JumpLines_DrawDoubleJump).
+    # online only the local player's), Draw shows a dotted red line from blast
+    # zone to blast zone, at most D_REACH out from the middle: while it's in
+    # the air and can jump (Ready), at its height plus its kind's line, and
+    # once it has jumped, held at the height it showed the frame before the
+    # jump (Track) until it lands, grabs the ledge or dies. Its dots are its
+    # next jump's (Dots: groups of D_DOT long dots D_DOT_EVERY apart from
+    # every multiple of the pattern's every in x, as src/peak_dashes.h's
+    # PeakDots): densely dotted, but for Kirby's and Jigglypuff's later jumps
+    # in the air, sparser and in groups of 2 to 5. Their line is for the jump
+    # they're on next, so it shows live again after each, and once they've
+    # used the last it goes. Depth testing is off (HSD_StateSetZMode keeps
+    # HSD's state cache in sync). Visual only: it never writes game state, so
+    # it cannot desync. The same rules and drawing as Double Jump Height in
+    # src/jump_lines.h (JumpLines_Ready, JumpLines_AirJump, JumpLines_Track,
+    # JumpLines_DrawDoubleJump).
 
     .macro branchl reg, address
     lis \reg, \address @h
@@ -71,7 +74,6 @@
     .set ASID_ESCAPEAIR, 236
     .set ASID_CLIFFCATCH, 252        # to ASID_CLIFFESCAPEQUICK: on the ledge
     .set ASID_CLIFFESCAPEQUICK, 259
-    .set MULTI_JUMP_FIRST, 341       # Kirby's and Jigglypuff's JumpAerialF1
     .set ATKKIND_SPECIALS, 19
     .set ATKKIND_SPECIALHI, 20
 
@@ -96,16 +98,21 @@
     .set D_ZERO, 0x00
     .set D_COLOR, 0x04
     .set D_REACH, 0x08               # how far out from the middle the dots go at most (JUMP_LINES_DOTS_REACH)
-    .set D_SKIP, 0x0C                # a multiple of D_DOT_EVERY to step by to the first dot
+    .set D_SKIP, 0x0C                # a multiple of every pattern's every to step by to the first dots
     .set D_DOT, 0x10                 # each dot's length (PEAK_DOT)
-    .set D_DOT_EVERY, 0x14           # and how far apart they start (PEAK_DOT_EVERY)
-    .set D_HEIGHTS, 0x18             # height_data: Mario to Roy,
+    .set D_DOT_EVERY, 0x14           # and how far apart a group's start (PEAK_DOT_EVERY)
+    .set D_PATTERNS, 0x18            # PeakDots: each jump in the air's dots,
+    .set P_EVERY, 0x0                # how far apart its groups start
+    .set P_GROUP, 0x4                # and how many dots in each,
+    .set P_SIZE, 0x8
+    .set D_HEIGHTS, D_PATTERNS + MULTI_JUMPS * P_SIZE  # height_data: Mario to Roy,
     .set D_MULTI, D_HEIGHTS + (KIND_ROY + 1) * 4  # then Kirby's five and Jigglypuff's five.
 
     # Draw's frame
-    .set LINES, 0x10                 # up to PLAYER_COUNT heights
-    .set LEFT, 0x28
-    .set RIGHT, 0x2C
+    .set LINES, 0x10                 # up to PLAYER_COUNT heights,
+    .set PATTERNS, 0x28              # and each one's dots (D_PATTERNS and on)
+    .set LEFT, 0x40
+    .set RIGHT, 0x44
 
 #############################
 ## Match start: create GObj
@@ -240,8 +247,8 @@ Draw:
     bnelr
     mflr r0
     stw r0, 0x4(r1)
-    stwu r1, -0x50(r1)
-    stmw r26, 0x38(r1)
+    stwu r1, -0x70(r1)
+    stmw r26, 0x58(r1)
     lwz r28, 0x2C(r3)                # r28 = this port's tracking
     bl DataTable
     mflr r31
@@ -258,7 +265,7 @@ DrawPort:
     bl IsPlayer                      # only yours
     cmpwi r3, 0
     beq DrawNext
-    bl Height
+    bl Height                        # f1, and r6 its dots
     cmpwi r3, 0
     beq DrawNext
     bl Ready
@@ -272,10 +279,13 @@ DrawHeld:
     cmpwi r0, 0
     beq DrawNext
     lfs f0, S_HELD(r28)
+    li r6, D_PATTERNS                # Held: a double jump's, the first jump's dots.
 DrawLine:
     slwi r3, r26, 2
     addi r4, r1, LINES
     stfsx f0, r4, r3
+    addi r4, r1, PATTERNS
+    stwx r6, r4, r3
     addi r26, r26, 1
 DrawNext:
     addi r28, r28, S_SIZE
@@ -299,50 +309,66 @@ DrawNext:
     ble 0f
     fmr f1, f0
 0:  stfs f1, RIGHT(r1)
-    lfs f1, LEFT(r1)                 # Every line has as many dots.
+    slwi r26, r26, 2                 # r26 = past the last line's slot
+    li r28, 0                        # r28 = each line's slot,
+    li r29, 0                        # r29 = all their vertices.
+CountLines:
+    lfs f1, LEFT(r1)
     lfs f2, RIGHT(r1)
+    addi r4, r1, PATTERNS
+    lwzx r7, r4, r28
     li r5, 0
     bl Dots
-    cmpwi r3, 0
+    add r29, r29, r3
+    addi r28, r28, 4
+    cmpw r28, r26
+    blt CountLines
+    cmpwi r29, 0
     beq DrawExit
-    mullw r4, r3, r26
+    mr r4, r29
     li r3, GX_LINES
     li r5, LINE_WIDTH
     bl Begin
     lis r27, 0xCC00
     ori r27, r27, 0x8000             # GX FIFO
-    lwz r4, D_COLOR(r31)
-    addi r28, r1, LINES - 4
+    li r28, 0
 DrawLines:
-    lfsu f3, 4(r28)
+    addi r4, r1, LINES
+    lfsx f3, r4, r28
+    addi r4, r1, PATTERNS
+    lwzx r7, r4, r28
+    lwz r4, D_COLOR(r31)
     lfs f1, LEFT(r1)
     lfs f2, RIGHT(r1)
     li r5, 1
     bl Dots
-    subic. r26, r26, 1
-    bgt DrawLines
+    addi r28, r28, 4
+    cmpw r28, r26
+    blt DrawLines
 
 DrawExit:
-    lmw r26, 0x38(r1)
-    lwz r0, 0x54(r1)
-    addi r1, r1, 0x50
+    lmw r26, 0x58(r1)
+    lwz r0, 0x74(r1)
+    addi r1, r1, 0x70
     mtlr r0
     blr
 
 ########################################################
-## Dots(f1 left, f2 right, f3 y, r4 color, r5 draw):
-## src/peak_dashes.h's PeakDashes with PeakDots. The dots
-## of the line from left to right at y, each D_DOT long
-## from every multiple of D_DOT_EVERY, cut to the line,
-## to the GX FIFO (r27) unless r5 is 0. Left is no
-## farther out than D_REACH. Returns r3, how many
-## vertices. A leaf: it uses only r3, r6, f0 and f4 to
-## f7.
+## Dots(f1 left, f2 right, f3 y, r4 color, r5 draw, r7
+## pattern): src/peak_dashes.h's PeakDashes with one of
+## PeakDots, at D_PATTERNS and on. The dots of the line
+## from left to right at y: from every multiple of the
+## pattern's every, its group of dots, each D_DOT long
+## and D_DOT_EVERY after the last, cut to the line, to
+## the GX FIFO (r27) unless r5 is 0. Left is no farther
+## out than D_REACH. Returns r3, how many vertices. A
+## leaf: it uses only r3, r6 to r8, f0 and f4 to f9.
 ########################################################
 Dots:
     li r3, 0
     li r6, 0                         # z: 0.0's bits
-    lfs f4, D_REACH(r31)             # f4 = x, each dot's start: from -D_REACH,
+    add r7, r7, r31                  # r7 = the pattern
+    lfs f4, D_REACH(r31)             # f4 = each group's start: from -D_REACH,
     fneg f4, f4
     lfs f6, D_SKIP(r31)              # by D_SKIP up to the last start that many
 SkipDots:                            # before left,
@@ -352,17 +378,21 @@ SkipDots:                            # before left,
     fmr f4, f0
     b SkipDots
 FirstDot:
-    lfs f5, D_DOT(r31)               # then by D_DOT_EVERY.
-    lfs f6, D_DOT_EVERY(r31)
-NextDot:
+    lfs f5, D_DOT(r31)               # then by the pattern's every.
+    lfs f6, P_EVERY(r7)
+    lfs f9, D_DOT_EVERY(r31)
+NextGroup:
     fcmpo cr0, f4, f2
     bge DotsDone                     # Past the line's right end.
-    fmr f7, f4                       # f7 = its start, no further left than the line's
-    fcmpo cr0, f4, f1
+    lwz r8, P_GROUP(r7)              # r8 = the group's dots to go,
+    fmr f8, f4                       # f8 = the next one's start.
+NextDot:
+    fmr f7, f8                       # f7 = its start, no further left than the line's
+    fcmpo cr0, f8, f1
     bge DotFrom
     fmr f7, f1
 DotFrom:
-    fadds f0, f4, f5                 # f0 = its end, no further right than the line's
+    fadds f0, f8, f5                 # f0 = its end, no further right than the line's
     fcmpo cr0, f0, f2
     ble DotTo
     fmr f0, f2
@@ -381,19 +411,25 @@ DotTo:
     stw r6, 0(r27)
     stw r4, 0(r27)
 SkipDot:
+    fadds f8, f8, f9
+    subic. r8, r8, 1
+    bgt NextDot
     fadds f4, f4, f6
-    b NextDot
+    b NextGroup
 DotsDone:
     blr
 
 ########################################################
 ## Height(r29 FighterData, r31 data): r3 = 0 if it isn't
 ## one of the cast, or 1 and f1 = its next jump in the
-## air's line over its feet: Kirby's and Jigglypuff's for
-## the jump they're on (their first in the air comes with
-## one jump used). Leaf: r3-r5, f1.
+## air's line over its feet, and r6 = that jump's dots:
+## Kirby's and Jigglypuff's for the jump they're on
+## (their first in the air comes with one jump used),
+## everyone else's the first jump's (JumpLines_NextJump).
+## Leaf: r3-r6, f1.
 ########################################################
 Height:
+    li r6, D_PATTERNS
     lwz r4, FT_KIND(r29)
     cmplwi r4, KIND_ROY
     bgt NotCast
@@ -414,7 +450,9 @@ MultiHeight:
 0:  cmpwi r5, MULTI_JUMPS - 1
     ble 1f
     li r5, MULTI_JUMPS - 1
-1:  li r3, D_MULTI
+1:  slwi r6, r5, 3                   # P_SIZE apart
+    addi r6, r6, D_PATTERNS
+    li r3, D_MULTI
     cmpwi r4, KIND_KIRBY
     beq 2f
     li r3, D_MULTI + MULTI_JUMPS * 4
@@ -478,11 +516,11 @@ NotReady:
     blr
 
 ########################################################
-## AirJump(r29 FighterData): r3 = 1 in a jump in the
-## air's first state: JumpAerialF or B, or Kirby's and
-## Jigglypuff's own, JumpAerialF1 to F5 (Kirby's next five
-## states are the same jumps) (JumpLines_AirJump). Leaf:
-## r3-r5.
+## AirJump(r29 FighterData): r3 = 1 in a double jump's
+## first state, JumpAerialF or B (JumpLines_AirJump).
+## Kirby's and Jigglypuff's jumps in the air are their
+## own states, so theirs never holds: it's for their next
+## jump, and goes once they've used the last. Leaf: r3.
 ########################################################
 AirJump:
     lwz r3, FT_STATE(r29)
@@ -490,19 +528,8 @@ AirJump:
     beq 0f
     cmpwi r3, ASID_JUMPAERIALB
     beq 0f
-    lwz r4, FT_KIND(r29)
-    li r5, 2 * MULTI_JUMPS
-    cmpwi r4, KIND_KIRBY
-    beq 1f
-    li r5, MULTI_JUMPS
-    cmpwi r4, KIND_JIGGLYPUFF
-    beq 1f
     li r3, 0
     blr
-1:  subi r3, r3, MULTI_JUMP_FIRST
-    cmplw r3, r5
-    li r3, 0
-    bgelr
 0:  li r3, 1
     blr
 
@@ -608,9 +635,19 @@ DataTable:
     .float 0.0
     .long 0xE63F3FE6                 # red: Training Mode's FF4646 at alpha 230, premultiplied (TM_LINE_DOUBLE_JUMP_DEFAULT)
     .float 1200.0                    # D_REACH: JUMP_LINES_DOTS_REACH in src/jump_lines.h
-    .float 48.0                      # D_SKIP
+    .float 60.0                      # D_SKIP
     .float 0.5                       # PEAK_DOT in src/peak_dashes.h
     .float 1.5                       # PEAK_DOT_EVERY
+    .float 1.5                       # D_PATTERNS: PeakDots, each jump in the air's every
+    .long 1                          # and dots in a group
+    .float 6.0
+    .long 2
+    .float 10.0
+    .long 3
+    .float 15.0
+    .long 4
+    .float 20.0
+    .long 5
     height_data
 
 StartExit:
