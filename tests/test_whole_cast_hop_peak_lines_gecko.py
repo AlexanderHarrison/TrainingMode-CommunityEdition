@@ -126,8 +126,8 @@ def shade(rgb, which):
     return premultiply([v * 3 // 5 if which == DARK else v + (255 - v) // 2 if which == LIGHT else v for v in rgb])
 
 
-ORANGE, TEAL, RED = (255, 150, 40), (0, 180, 160), (255, 70, 70)
-COLORS = {which: (shade(ORANGE, which), shade(TEAL, which)) for which in (DARK, BASE, LIGHT)}
+SKY_BLUE, GRAY, RED = (120, 200, 255), (160, 160, 160), (255, 70, 70)
+COLORS = {which: (shade(SKY_BLUE, which), shade(GRAY, which)) for which in (DARK, BASE, LIGHT)}
 
 
 def code():
@@ -455,20 +455,20 @@ class TableTests(unittest.TestCase):
         self.assertIn('rgb[i] = v * PEAK_ALPHA / 255;', source)
         self.assertIn('floors[count++] = (PeakFloor){left, right, ground.Y, SHADE_DARK};', source)
         self.assertIn('side ? SHADE_BASE : SHADE_LIGHT', source)
-        # The defaults, Orange and Teal, from LineColors, named in jump_lines.h's LineColorText.
+        # The defaults, Sky Blue and Gray, from LineColors, named in jump_lines.h's LineColorText.
         names = re.findall(r'"([^"]+)"', re.search(r'LineColorText\[TM_TARGETS_LOW_LINE_COUNT\] = \{(.*?)\};',
                                                    (ROOT / 'src/jump_lines.h').read_text(), re.S)[1])[1:]
         rgbs = [tuple(map(int, rgb)) for rgb in re.findall(r'\{(\d+), (\d+), (\d+)\}', re.search(
             r'LineColors\[TM_TARGETS_COLOR_COUNT\]\[3\] = \{(.*?)\n\};', source, re.S)[1])]
-        self.assertEqual((rgbs[names.index('Orange')], rgbs[names.index('Teal')]), (ORANGE, TEAL))
+        self.assertEqual((rgbs[names.index('Sky Blue')], rgbs[names.index('Gray')]), (SKY_BLUE, GRAY))
         settings = (ROOT / 'src/settings.h').read_text()
-        self.assertIn('#define TM_TARGETS_SH_COLOR_DEFAULT (TM_COLOR_ORANGE - TM_COLOR_WHITE)', settings)
-        self.assertIn('#define TM_TARGETS_FH_COLOR_DEFAULT (TM_COLOR_TEAL - TM_COLOR_WHITE)', settings)
-        # Over the side platforms, Orange and Teal; darker and lighter elsewhere. The Fox and Falco
+        self.assertIn('#define TM_TARGETS_SH_COLOR_DEFAULT (TM_COLOR_SKY_BLUE - TM_COLOR_WHITE)', settings)
+        self.assertIn('#define TM_TARGETS_FH_COLOR_DEFAULT (TM_COLOR_GRAY - TM_COLOR_WHITE)', settings)
+        # Over the side platforms, Sky Blue and Gray; darker and lighter elsewhere. The Fox and Falco
         # codes' shades.
-        self.assertEqual(COLORS[BASE], (fox_falco.ORANGE, fox_falco.TEAL))
-        self.assertEqual(COLORS[DARK], (0x8A5115E6, 0x006156E6))
-        self.assertEqual(COLORS[LIGHT], (0xE6B684E6, 0x72C3BAE6))
+        self.assertEqual(COLORS[BASE], (fox_falco.SKY_BLUE, fox_falco.GRAY))
+        self.assertEqual(COLORS[DARK], (0x406C8AE6, 0x565656E6))
+        self.assertEqual(COLORS[LIGHT], (0xA8CCE6E6, 0xBABABAE6))
         # The highest double jump's: the Double Jump Lines default, red, lightened as over the top
         # platform, the Fox and Falco codes' too.
         self.assertEqual(rgbs[names.index('Red')], RED)

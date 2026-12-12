@@ -2,10 +2,10 @@
  * (You), with -DOPPONENTS its Threat Lines (Opps), or with -DALL both.
  * For each fighter that's yours (online, the local player's; offline, every
  * human's), or every other fighter, or every fighter, it draws colored lines
- * on the floors around it, as far as its dash (cyan), and its short hop
- * (orange) and full hop (teal) out of a dash, reach on each, and below a
- * platform it stands on its drop through it (green); in a run, its short hop
- * (orange) and wavedash (magenta) out of the run. Each is
+ * on the floors around it, as far as its dash (teal), and its short hop
+ * (sky blue) and full hop (gray) out of a dash, reach on each, and below a
+ * platform it stands on its drop through it (blue); in a run, its short hop
+ * (sky blue) and wavedash (lavender) out of the run. Each is
  * drawn over a black outline, so it shows on any stage.
  * src/threat_lines.h, which Training Mode draws them with, has the flights and
  * places them: where the fighter stands, held in the air, through landing lag

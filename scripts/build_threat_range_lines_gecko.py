@@ -15,10 +15,10 @@ from build_invincibility_gecko import ROOT, build_code  # noqa: E402
 
 SOURCE = ROOT / "slippi-gecko-codes/threat-range-lines"
 HOOK = 0x802F390C  # InitHUD, first instruction (mflr r0); only StartMelee calls it. Every code uses it: enable one.
-COLORS = "*Cyan: dash. Orange: short hop. Teal: full hop. Green: platform drop."
+COLORS = "*Teal: dash. Sky blue: short hop. Gray: full hop. Blue: platform drop."
 TICKS = "*Each hop's line: shortest landing (tick down) to farthest (tick up)."
-DASH = "*In a dash, ahead: orange short hop, teal full hop, magenta wavedash."
-RUN = "*In a run, ahead: orange short hop and magenta wavedash."
+DASH = "*In a dash, ahead: sky blue short hop, gray full hop, lavender wavedash."
+RUN = "*In a run, ahead: sky blue short hop and lavender wavedash."
 SAME_HOOK = "*Enable only one Threat Range Lines code."
 # Stem, name, who it's for and the define for each code.
 CODES = [

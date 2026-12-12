@@ -1,12 +1,13 @@
     # To be inserted at 801a12ac
     # Young Link Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi.
-    # While Young Link is in the match on a legal stage, draws an orange
-    # line in short dashes at the top of Young Link at a short hop's
-    # peak, and a teal one in long dashes at a full hop's, over the main
-    # floor and each platform, then a light red dotted one at the top of
-    # Young Link at the highest double jump's peak, from a full hop's
-    # apex off the highest floor. Written by scripts/hop_peak_lines.py
-    # from the ISO; the drawing is shared in hop-peak-lines.inc.
+    # While Young Link is in the match on a legal stage, draws a sky
+    # blue line in short dashes at the top of Young Link at a short
+    # hop's peak, and a gray one in long dashes at a full hop's, over
+    # the main floor and each platform, then a light red dotted one at
+    # the top of Young Link at the highest double jump's peak, from a
+    # full hop's apex off the highest floor. Written by
+    # scripts/hop_peak_lines.py from the ISO; the drawing is shared in
+    # hop-peak-lines.inc.
 
     .set FIGHTER_KIND, 20
     .set HIGHESTS, 1

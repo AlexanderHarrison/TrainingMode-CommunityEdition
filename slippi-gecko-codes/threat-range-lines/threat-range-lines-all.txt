@@ -1,9 +1,9 @@
-$Threat Range Lines (All) v9 (Slippi NTSC 1.02) [Tyro]
+$Threat Range Lines (All) v10 (Slippi NTSC 1.02) [Tyro]
 *How far every character can dash, hop and drop, on every floor it reaches.
-*Cyan: dash. Orange: short hop. Teal: full hop. Green: platform drop.
+*Teal: dash. Sky blue: short hop. Gray: full hop. Blue: platform drop.
 *Each hop's line: shortest landing (tick down) to farthest (tick up).
-*In a dash, ahead: orange short hop, teal full hop, magenta wavedash.
-*In a run, ahead: orange short hop and magenta wavedash.
+*In a dash, ahead: sky blue short hop, gray full hop, lavender wavedash.
+*In a run, ahead: sky blue short hop and lavender wavedash.
 *Enable only one Threat Range Lines code.
 C22F390C 0000053E
 48000010 00000000
@@ -1182,10 +1182,10 @@ C19D0014 4BFFFF40
 4E800420 80010014
 83C10008 83E1000C
 7C0803A6 38210010
-4E800020 00E6E6E6
-E68724E6 00A290E6
-7FE663E6 E63F3FE6
-E648E6E6 41580000
+4E800020 00A290E6
+6CB4E6E6 909090E6
+3F82E6E6 E63F3FE6
+B490E6E6 41580000
 40999999 3FC00000
 406B00A8 40651F1A
 425C0000 4043C6F2

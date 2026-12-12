@@ -1,8 +1,8 @@
     # To be inserted at 801a115c
     # Ice Climbers Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi.
-    # While the Ice Climbers are in the match on a legal stage, draws an
-    # orange line in short dashes at the top of Popo at a short hop's
-    # peak, and a teal one in long dashes at a full hop's, over the main
+    # While the Ice Climbers are in the match on a legal stage, draws a
+    # sky blue line in short dashes at the top of Popo at a short hop's
+    # peak, and a gray one in long dashes at a full hop's, over the main
     # floor and each platform, then a light red dotted one at the top of
     # Popo at the highest double jump's peak, from a full hop's apex off
     # the highest floor. Written by scripts/hop_peak_lines.py from the

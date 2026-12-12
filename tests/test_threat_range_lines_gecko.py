@@ -418,11 +418,11 @@ class DrawTests(unittest.TestCase):
     def test_the_drop_from_a_platform_falls_at_plco_s_speed(self):
         m = started('all')
         m.fighter(0, FOX, -40.0, f32(27.2))
-        green = [v[0] for v in m.draw()[0] if v[2] == rgba(tl.DROP) and v[1] == 0]
-        self.assertTrue(green)
+        drop = [v[0] for v in m.draw()[0] if v[2] == rgba(tl.DROP) and v[1] == 0]
+        self.assertTrue(drop)
         m.pass_speed(-3.0)
         faster = [v[0] for v in m.draw()[0] if v[2] == rgba(tl.DROP) and v[1] == 0]
-        self.assertLess(max(faster), max(green))
+        self.assertLess(max(faster), max(drop))
 
     def test_switched_off_and_disabled_lines_aren_t_floors(self):
         m = started('all')

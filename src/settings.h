@@ -265,9 +265,9 @@ uint32_t Events_NameColor(unsigned page, unsigned event);
 enum TMLine { TM_LINE_DOUBLE_JUMP, TM_LINE_FULL_HOP, TM_LINE_SHORT_HOP, TM_LINE_DASH, TM_LINE_WAVEDASH, TM_LINE_DROP,
               TM_LINE_COUNT };
 #define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)
-#define TM_LINE_DASH_DEFAULT (TM_COLOR_CYAN - TM_COLOR_WHITE)
-#define TM_LINE_WAVEDASH_DEFAULT (TM_COLOR_MAGENTA - TM_COLOR_WHITE)
-#define TM_LINE_DROP_DEFAULT (TM_COLOR_GREEN - TM_COLOR_WHITE)
+#define TM_LINE_DASH_DEFAULT (TM_COLOR_TEAL - TM_COLOR_WHITE)
+#define TM_LINE_WAVEDASH_DEFAULT (TM_COLOR_LAVENDER - TM_COLOR_WHITE)
+#define TM_LINE_DROP_DEFAULT (TM_COLOR_BLUE - TM_COLOR_WHITE)
 
 /* Stable preference IDs, independent of either event's menu row order. */
 enum TMLedgedashPreference {
@@ -591,11 +591,12 @@ enum TMTargetsSize { TM_TARGETS_SIZE_TINY, TM_TARGETS_SIZE_SMALL, TM_TARGETS_SIZ
 #define TM_TARGETS_COMBO_SIZE_DEFAULT TM_TARGETS_SIZE_SMALL
 /* A Hop Peak Line's base color: the OSD palette's White..Lavender, value v
  * being TM_COLOR_WHITE + v. Each is stored as its distance from its default,
- * Orange for the short hop's and Teal for the full hop's, so word 84's zeros
- * read as those. A stored 15 isn't a color and reads as the default. */
+ * Sky Blue for the short hop's and Gray for the full hop's, so word 84's zeros
+ * read as those. A stored 15 isn't a color and reads as the default. (Orange
+ * and Teal until T11, so a color picked before then reads shifted.) */
 #define TM_TARGETS_COLOR_COUNT (TM_COLOR_COUNT - TM_COLOR_WHITE)
-#define TM_TARGETS_SH_COLOR_DEFAULT (TM_COLOR_ORANGE - TM_COLOR_WHITE)
-#define TM_TARGETS_FH_COLOR_DEFAULT (TM_COLOR_TEAL - TM_COLOR_WHITE)
+#define TM_TARGETS_SH_COLOR_DEFAULT (TM_COLOR_SKY_BLUE - TM_COLOR_WHITE)
+#define TM_TARGETS_FH_COLOR_DEFAULT (TM_COLOR_GRAY - TM_COLOR_WHITE)
 static inline unsigned TM_LineDefault(unsigned line) {
     return line == TM_LINE_DOUBLE_JUMP ? TM_LINE_DOUBLE_JUMP_DEFAULT : line == TM_LINE_FULL_HOP ? TM_TARGETS_FH_COLOR_DEFAULT :
         line == TM_LINE_SHORT_HOP ? TM_TARGETS_SH_COLOR_DEFAULT : line == TM_LINE_DASH ? TM_LINE_DASH_DEFAULT :

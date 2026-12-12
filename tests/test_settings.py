@@ -3648,18 +3648,18 @@ class OSDEditorTests(unittest.TestCase):
         open_editor(m, 1)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
         self.assertEqual(m.call("TestEditorHidden", 22), 1)  # A blank row above it.
-        # Each line's name in its color: red, teal, orange, cyan, magenta and green by default.
-        for row, (name, color) in enumerate((("Double Jump Lines", "Red"), ("Full Hop Lines", "Teal"),
-                                             ("Short Hop Lines", "Orange"), ("Dash Lines", "Cyan"),
-                                             ("Wavedash Lines", "Magenta"), ("Drop-Through Lines", "Green")), 23):
+        # Each line's name in its color: red, gray, sky blue, teal, lavender and blue by default.
+        for row, (name, color) in enumerate((("Double Jump Lines", "Red"), ("Full Hop Lines", "Gray"),
+                                             ("Short Hop Lines", "Sky Blue"), ("Dash Lines", "Teal"),
+                                             ("Wavedash Lines", "Lavender"), ("Drop-Through Lines", "Blue")), 23):
             with self.subTest(row=row):
                 self.assertEqual(editor_row(43 + row - 23), (1, row))
                 self.assertEqual(m.call("TestEditorHidden", row), 0)
                 self.assertEqual(m.call("TestEditorBoxHidden", row), 1)  # A color, not an On/Off.
                 self.assertEqual(self.label(m, row, len(name) + 1), name + "\0")
                 self.assertEqual(self.choice(m, row), color)
-                palette = ("Off White Red Green Blue Yellow Cyan Magenta Orange Pink Purple Teal Lime Gray Sky "
-                           "Lavender").split()
+                palette = ["Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink",
+                           "Purple", "Teal", "Lime", "Gray", "Sky Blue", "Lavender"]
                 self.assertEqual(m.call("TestEditorColor", row), m.call("OSD_PaletteColor", palette.index(color)))
                 self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [70, 90])
         # A steps forward through the colors and B back, with no Off, wrapping around.
@@ -3673,8 +3673,8 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual((m.call("Settings_Get", LINE_COLOR, 0), self.choice(m, 23)), (0, "White"))
         # The drop's row the same way.
         m.call("TestEditorInput", MENU_A, 28)
-        self.assertEqual((m.call("Settings_Get", LINE_COLOR, LINE_DROP), self.choice(m, 28)), (3, "Blue"))
-        self.assertEqual(m.call("TestEditorColor", 28), m.call("OSD_PaletteColor", 4))
+        self.assertEqual((m.call("Settings_Get", LINE_COLOR, LINE_DROP), self.choice(m, 28)), (4, "Yellow"))
+        self.assertEqual(m.call("TestEditorColor", 28), m.call("OSD_PaletteColor", 5))
         self.assertEqual(m.record(), core)  # The extension's, not the core record's.
         # It never toggles the hidden On/Off box, and the native exit save leaves it alone.
         m.call("TestEditorAnimate", 23)
@@ -3682,11 +3682,11 @@ class OSDEditorTests(unittest.TestCase):
         for row, native in enumerate(PHYSICAL):
             m.call("TestSettingsEditorWrite", native, 1 if row >= 23 else m.call("TestEditorCache", row))
         self.assertEqual((m.call("Settings_Get", LINE_COLOR, 0), m.call("Settings_Get", LINE_COLOR, LINE_DROP), m.record()),
-                         (0, 3, core))
+                         (0, 4, core))
         # The hops' rows are Target Practice's colors, shared with Grabs-ercise's Jump Lines.
         m.call("TestEditorInput", MENU_A, 25)
         m.call("TestEditorInput", MENU_B, 24)
-        self.assertEqual((m.call("Settings_Get", TARGETS, SH_COLOR), m.call("Settings_Get", TARGETS, FH_COLOR)), (8, 9))
+        self.assertEqual((m.call("Settings_Get", TARGETS, SH_COLOR), m.call("Settings_Get", TARGETS, FH_COLOR)), (14, 11))
 
     def test_page_switch_saves_the_pending_cursor_row_and_rebinds_rows(self):
         m = self.m

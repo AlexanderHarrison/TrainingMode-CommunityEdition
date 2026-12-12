@@ -12,19 +12,19 @@ They only read the game and draw, so they can't cause a desync. Your opponent do
 
 ## What they draw
 
-- **Cyan:** the dash, on the floor the character stands on, as far as the initial dash goes before it would become a run.
-- **Orange:** a short hop out of a dash, on every floor it can land on.
-- **Teal:** a full hop out of a dash, on every floor it can land on.
-- **Green:** a drop through the platform the character stands on, drifting forward, on the floors below it.
+- **Teal:** the dash, on the floor the character stands on, as far as the initial dash goes before it would become a run.
+- **Sky blue:** a short hop out of a dash, on every floor it can land on.
+- **Gray:** a full hop out of a dash, on every floor it can land on.
+- **Blue:** a drop through the platform the character stands on, drifting forward, on the floors below it.
 
-In a dash the cyan line stays where the dash started, its front half used up as the character passes over it, and drawn over the other lines. The others switch to what the character can do out of the dash at its speed, in front of it only, so a jump late in the dash still lands inside them: orange a short hop, teal a full hop and magenta a wavedash, as in a run below.
+In a dash the teal line stays where the dash started, its front half used up as the character passes over it, and drawn over the other lines. The others switch to what the character can do out of the dash at its speed, in front of it only, so a jump late in the dash still lands inside them: sky blue a short hop, gray a full hop and lavender a wavedash, as in a run below.
 
 In a run they switch to what the character can do out of the run at its speed, in front of it only:
 
-- **Orange:** a short hop, on every floor it can land on.
-- **Magenta:** a wavedash at the shallowest angle, on the floor it's running on.
+- **Sky blue:** a short hop, on every floor it can land on.
+- **Lavender:** a wavedash at the shallowest angle, on the floor it's running on.
 
-These are Training Mode's default line colors, which its Global Settings let you change. The codes can't read those, so they always use the defaults. They're the same colors as the [Hop Peak Lines](../hop-peak-lines/README.md) (orange short hop, teal full hop), so a hop's line on the floor matches its peak line in the air.
+These are Training Mode's default line colors, which its Global Settings let you change. The codes can't read those, so they always use the defaults. They're the same colors as the [Hop Peak Lines](../hop-peak-lines/README.md) (sky blue short hop, gray full hop), so a hop's line on the floor matches its peak line in the air.
 
 Each (in a dash too) runs from as far back as it can land (holding back) to as far forward, measured from where it would press jump, so it can start behind the character, with the short tick down at the back end.
 
