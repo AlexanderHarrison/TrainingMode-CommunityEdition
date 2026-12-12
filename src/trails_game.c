@@ -80,8 +80,20 @@ static void Trails_Think(GOBJ *gobj) {
         }
     }
 }
-static void Trails_GX(GOBJ *gobj, int pass) {
-    if (!live || pass != 2 || update_mode() == TM_TRAIL_DISABLED || !bank.has_frame) return;
+/* Hitbox Trails Behind (T11) draws the global trails behind the fighters and
+ * items: from GX link 4 (MATCHGX_4) on pass 0, which the match camera draws
+ * before the fighters' link 5 and the items' link 6, as the events' lines
+ * (LINES_GX_LINK in laser_lines.h). Develop_DrawSphere depth tests (LEQUAL)
+ * and writes no depth below alpha 255, so the stage still hides what's behind
+ * it and the fighters draw over the rest. Like See-Thru, it changes only the
+ * global trails, never an event's own or its override. */
+static int draw_behind(void) {
+    return !override_choice && Settings_Get(TM_SETTING_FLAG, TM_FLAG_TRAILS_BEHIND) &&
+        (Settings_Get(TM_SETTING_FLAG, TM_FLAG_TRAILS_VERY_FAST) || Settings_Get(TM_SETTING_FLAG, TM_FLAG_TRAILS_INSTANT));
+}
+static void draw_trails(int pass, int behind) {
+    if (!live || pass != (behind ? 0 : 2) || draw_behind() != behind || update_mode() == TM_TRAIL_DISABLED ||
+        !bank.has_frame) return;
     static GXColor ambient = {0, 0, 0, 0};
     for (unsigned i = 0; i < TM_TRAIL_CAPACITY; ++i) {
         TMTrailSample *sample = &bank.samples[i];
@@ -94,6 +106,8 @@ static void Trails_GX(GOBJ *gobj, int pass) {
         Develop_DrawSphere(sample->size, &a, &b, &diffuse, &ambient);
     }
 }
+static void Trails_GX(GOBJ *gobj, int pass) { draw_trails(pass, 0); }
+static void Trails_GXBehind(GOBJ *gobj, int pass) { draw_trails(pass, 1); }
 void Trails_SceneChange(void) {
     live = 0;
     override_choice = 0; /* The event's option can unload with its module. */
@@ -110,4 +124,6 @@ void Trails_MatchStart(void) {
     if (!manager) { live = 0; return; }
     GObj_AddProc(manager, Trails_Think, 22); /* After fighters, items and event overlay callbacks. */
     GObj_AddGXLink(manager, Trails_GX, 5, 0);
+    GOBJ *behind = GObj_Create(0, 7, 0); /* A GObj has one GX link. */
+    if (behind) GObj_AddGXLink(behind, Trails_GXBehind, 4, 0);
 }

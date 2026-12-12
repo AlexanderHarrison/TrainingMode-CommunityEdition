@@ -13,8 +13,8 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * Page 0, Global OSDs: movement/tech, Act Oo*, then (right column) shield and
  * escape, punish, ledge/items, and both overrides in the bottom-right corner.
  * Page 1, Global Overlays & Gameplay: the left column has the character
- * overlays (Hitbox Trails Very Fast and Instant, Hitbox Trails See-Thru,
- * the flashes, Invincibility Overlay with Invincibility Stoplight under it,
+ * overlays (Hitbox Trails Very Fast and Instant, Hitbox Trails See-Thru
+ * and Behind, the flashes, Invincibility Overlay with Invincibility Stoplight under it,
  * and Threat Range Lines' two rows, every fighter's and only yours), then
  * character gameplay (Infinite Shields). The right column has the stage
  * overlays (Blast Zones, Randall, Randall Timer Minimap under Randall
@@ -28,8 +28,8 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
 const uint8_t TMSettings_EditorIDs[TM_EDITOR_PAGES][TM_EDITOR_ROWS] = {
     { 0,1,20,19,5,8,30,255,3,16,27,18,28,255,255,
       9,10,24,12,255,21,22,255,26,13,14,255,29,6, },
-    { 2,4,TM_GLOBAL_TRAIL_TRANSLUCENT_ROW,7,17,11,25,TM_GLOBAL_INVINCIBILITY_ENDING_ROW,TM_GLOBAL_THREAT_LINES_ROW,
-      TM_GLOBAL_THREAT_LINES_YOU_ROW,255,23,255,255,255,
+    { 2,4,TM_GLOBAL_TRAIL_TRANSLUCENT_ROW,TM_GLOBAL_TRAIL_BEHIND_ROW,7,17,11,25,TM_GLOBAL_INVINCIBILITY_ENDING_ROW,
+      TM_GLOBAL_THREAT_LINES_ROW,TM_GLOBAL_THREAT_LINES_YOU_ROW,255,23,255,255,
       TM_GLOBAL_BLAST_ZONES_ROW,31,TM_GLOBAL_RANDALL_TIMER_ROW,255,TM_GLOBAL_DONT_RESET_TIMERS_ROW,255,
       TM_EDITOR_DEBUG_CONSOLE_OFF,255,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DOUBLE_JUMP,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_FULL_HOP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_SHORT_HOP,
@@ -56,6 +56,7 @@ int TMSettings_NativeFlag(unsigned row) {
     case TM_GLOBAL_TRAIL_VERY_FAST_ROW: return TM_FLAG_TRAILS_VERY_FAST;
     case TM_GLOBAL_TRAIL_INSTANT_ROW: return TM_FLAG_TRAILS_INSTANT;
     case TM_GLOBAL_TRAIL_TRANSLUCENT_ROW: return TM_FLAG_TRAILS_TRANSLUCENT;
+    case TM_GLOBAL_TRAIL_BEHIND_ROW: return TM_FLAG_TRAILS_BEHIND;
     case TM_GLOBAL_MISSED_LCANCEL_ROW: return TM_FLAG_MISSED_LCANCEL;
     case TM_GLOBAL_ACTION_CUES_ROW: return TM_FLAG_LAST_BLOCKED_FRAME;
     case TM_GLOBAL_RUN_TURN_ROW: return TM_FLAG_RUN_TURNAROUND;

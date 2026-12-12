@@ -10,12 +10,14 @@ typedef char settings_overlay_capacity[(OVERLAY_COUNT <= TM_SETTINGS_OVERLAYS) ?
 typedef char settings_overlay_effects[(countof(LabValues_OverlayColours) == TM_SETTINGS_OVERLAY_CHOICES) ? 1 : -1];
 typedef char settings_osd_capacity[(countof(LabOSD_ID) == TM_SETTINGS_OSDS) ? 1 : -1];
 /* Rows appended after OSD Display, in order: Act OoAttack, Invincibility
- * Stoplight, Hitbox Trails See-Thru, Threat Lines (Opps) and (You). */
+ * Stoplight, Hitbox Trails See-Thru, Threat Lines (Opps) and (You), and
+ * Hitbox Trails Behind. */
 typedef char lab_appended_osd_rows[(LABOSD_INVINCIBILITY_ENDING == LABOSD_ACT_OO_ATTACK + 1 &&
     LABOSD_TRAILS_TRANSLUCENT == LABOSD_INVINCIBILITY_ENDING + 1 &&
     LABOSD_THREAT_LINES == LABOSD_TRAILS_TRANSLUCENT + 1 &&
     LABOSD_THREAT_LINES_YOU == LABOSD_THREAT_LINES + 1 &&
-    countof(LabOptions_OSDs) == LABOSD_THREAT_LINES_YOU + 1) ? 1 : -1];
+    LABOSD_TRAILS_BEHIND == LABOSD_THREAT_LINES_YOU + 1 &&
+    countof(LabOptions_OSDs) == LABOSD_TRAILS_BEHIND + 1) ? 1 : -1];
 
 // Static Variables
 static DIDraw didraws[6];
@@ -460,7 +462,7 @@ void Lab_ChangeHitboxTrails(GOBJ *menu_gobj, int value) {
 /* The global trail rows and their flags. */
 static const struct { unsigned char row, flag; } global_trails[] = {
     {TM_SETTINGS_OSDS + 3, TM_FLAG_TRAILS_VERY_FAST}, {TM_SETTINGS_OSDS + 4, TM_FLAG_TRAILS_INSTANT},
-    {LABOSD_TRAILS_TRANSLUCENT, TM_FLAG_TRAILS_TRANSLUCENT},
+    {LABOSD_TRAILS_TRANSLUCENT, TM_FLAG_TRAILS_TRANSLUCENT}, {LABOSD_TRAILS_BEHIND, TM_FLAG_TRAILS_BEHIND},
 };
 static void Lab_RefreshGlobalTrails(void) {
     for (unsigned i = 0; i < countof(global_trails); ++i)
@@ -481,6 +483,9 @@ void Lab_ChangeGlobalInstant(GOBJ *menu_gobj, int value) {
 }
 void Lab_ChangeGlobalTranslucent(GOBJ *menu_gobj, int value) {
     Lab_SetGlobalTrail(TM_FLAG_TRAILS_TRANSLUCENT, value);
+}
+void Lab_ChangeGlobalBehind(GOBJ *menu_gobj, int value) {
+    Lab_SetGlobalTrail(TM_FLAG_TRAILS_BEHIND, value);
 }
 
 void Lab_ChangeOSDs(GOBJ *menu_gobj, int value) {
