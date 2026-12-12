@@ -35,7 +35,7 @@ LLINK(LabLink_Movement, "Movement & Landing OSDs", LabUI_Movement, "Choose movem
 LLINK(LabLink_Combat, "Combat & Defense OSDs", LabUI_Combat, "Choose combat, grab and defense OSD colors.");
 LLINK(LabLink_Timing, "Action Timing OSDs", LabUI_Timing, "Choose action and interrupt OSD colors.");
 LLINK(LabLink_GlobalVisuals, "Global Visuals & Shields", LabUI_GlobalVisuals, "Shared trails, fighter cues and shield refill.");
-LLINK(LabLink_GlobalTrails, "Hitbox Trails", LabUI_GlobalTrails, "Very Fast or Instant trails in every match, opaque or translucent.");
+LLINK(LabLink_GlobalTrails, "Hitbox Trails", LabUI_GlobalTrails, "Very Fast or Instant trails in every match, see-thru or behind.");
 static EventOption LabLink_ChangeStage = { .kind = OPTKIND_MENU, .name = "Change Stage", .menu = &StageSwap_Menu,
     .desc = { "Restart on another tournament-legal stage.", "Lab settings are kept; recordings and saved positions are cleared." } };
 
@@ -173,9 +173,9 @@ static EventMenuRow LabUI_GlobalVisuals_rows[] = {
 LMENU(LabUI_GlobalVisuals, "Global Visuals & Shields", "Shared trails, fighter cues and full shield refill.");
 static EventMenuRow LabUI_GlobalTrails_rows[] = {
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 3, 1), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 4, 1),
-    LR(LabOptions_OSDs, LABOSD_TRAILS_TRANSLUCENT, 3),
+    LR(LabOptions_OSDs, LABOSD_TRAILS_TRANSLUCENT, 3), LR(LabOptions_OSDs, LABOSD_TRAILS_BEHIND, 3),
 };
-LMENU(LabUI_GlobalTrails, "Global Hitbox Trails", "Shared trails in every match. Hitbox Trails See-Thru draws whichever one is on translucent.");
+LMENU(LabUI_GlobalTrails, "Global Hitbox Trails", "Shared trails in every match: See-Thru draws them translucent, Behind under fighters.");
 static EventMenuRow LabUI_Stage_rows[] = {
     LREF(LabLink_ChangeStage, 0), LR(LabOptions_Main, OPTLAB_STAGE, 0), LR(LabOptions_Main, OPTLAB_CHAR_RNG, 0),
 };

@@ -21,8 +21,8 @@ IDS = [0, 1, 3, 5, 8, 9, 10, 12, 13, 14, 16, 18, 19, 20, 21, 22, 24, 26, 28]
 EDITOR = [
     [0,1,20,19,5,8,30,255,3,16,27,18,28,255,255, 9,10,24,12,255,21,22,255,26,13,14,255,29,6],
     # The left column has the character overlays: Hitbox Trails Very Fast (2)
-    # and Instant (4), Hitbox Trails See-Thru (39), the flashes, Invincibility
-    # Overlay (25) and Stoplight (36), and Threat Lines (Opps) (41) and (You)
+    # and Instant (4), Hitbox Trails See-Thru (39) and Behind (40), the flashes,
+    # Invincibility Overlay (25) and Stoplight (36), and Threat Lines (Opps) (41) and (You)
     # (42), then after a gap Infinite Shields (23). The right column, after the
     # column break, has the stage overlays (Blast Zones 35, Randall Overlay 31
     # and Randall Timer Minimap 38), then after gaps Don't Reset Timers (34),
@@ -30,7 +30,7 @@ EDITOR = [
     # corner the line colors' legend (43..48: Double Jump, Full Hop, Short Hop,
     # Dash, Wavedash and Drop-Through Lines); the settings ELF is built with
     # TM_DEBUG.
-    [2,4,39,7,17,11,25,36,41,42,255,23,255,255,255, 35,31,38,255,34,255,37,255,43,44,45,46,47,48],
+    [2,4,39,40,7,17,11,25,36,41,42,255,23,255,255, 35,31,38,255,34,255,37,255,43,44,45,46,47,48],
     # Fixed Grid OSD Positions: page one's OSD rows, then JC Shine (32) and Reset All (33).
     [0,1,20,19,5,8,30,255,3,16,27,18,28,255,255, 9,10,24,12,255,21,22,255,26,13,14,255,32,33],
 ]
@@ -2296,6 +2296,53 @@ class GlobalTrailTests(unittest.TestCase):
         self.show((0, 0, 1))
         self.assertEqual(draw()[0], 0)  # Translucent alone draws nothing, and local trails are off.
 
+    def test_behind_draws_the_global_trails_from_gx_link_4_before_the_fighters(self):
+        """Hitbox Trails Behind draws the global trails on GX link 4's pass 0,
+        which the match camera draws before the fighters' link 5, instead of on
+        link 5's pass 2 after them; an event's own trails stay where they were."""
+        BEHIND = 22  # TM_FLAG_TRAILS_BEHIND.
+        m = self.m
+        m.call("TestTrailInit")
+        self.assertEqual(m.call("TestTrailBehindLink"), 4 * 1000 + 0)  # GX link 4, priority 0.
+        frames = iter(range(10, 1000))
+
+        def draw(active=1):
+            """Spheres on links 4 and 5 for passes 0, 1 and 2, in the camera's order, and the last alpha."""
+            m.call("TestTrailHit", active)
+            m.call("TestTrailTick", next(frames))
+            counts = [m.call("TestTrailDrawLink", behind, p) for p in (0, 1, 2) for behind in (1, 0)]
+            return counts, m.call("TestTrailAlpha")
+
+        ON_TOP, BEHIND_ONLY, NONE = [0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 0], [0] * 6
+        self.assertEqual(m.call("Settings_Get", 11, BEHIND), 0)  # Off by default.
+        self.show((1, 0, 0))
+        self.assertEqual(draw(), (ON_TOP, 216))
+        self.set(BEHIND, 1)
+        for state, current in (((1, 0, 0), 216), ((0, 1, 0), 216), ((1, 1, 0), 216), ((1, 0, 1), 96), ((0, 1, 1), 96)):
+            with self.subTest(state=state):
+                self.show(state)
+                self.assertEqual(draw(), (BEHIND_ONLY, current))
+        self.show((1, 0, 0))
+        self.assertEqual(draw()[0], BEHIND_ONLY)
+        self.assertEqual(draw(0)[0], BEHIND_ONLY)  # Very Fast's history draws behind too.
+        self.assertEqual(m.call("Settings_Get", 11, BEHIND), 1)  # Changing the trail rows keeps it.
+        # With no global trail on, an event's own trails draw on top as before.
+        self.show((0, 0, 0))
+        self.assertEqual(draw()[0], NONE)
+        m.call("Trails_Configure", 1, 0)  # Its Hitbox Trails On, Normal.
+        self.assertEqual(draw()[0], ON_TOP)
+        m.call("Trails_Configure", 0, 0)
+        # An event's override replaces the global trails, so it draws on top too.
+        self.show((1, 0, 0))
+        option = 0x80407000
+        m.cpu.mem_write(option, struct.pack(">h", 1))  # Normal.
+        m.call("Trails_SetOverride", option)
+        self.assertEqual(draw()[0], ON_TOP)
+        m.call("Trails_SetOverride", 0)
+        self.assertEqual(draw()[0], BEHIND_ONLY)
+        self.set(BEHIND, 0)
+        self.assertEqual(draw()[0], ON_TOP)
+
 
 class OSDContextTests(unittest.TestCase):
     def setUp(self):
@@ -3218,7 +3265,7 @@ class OSDEditorTests(unittest.TestCase):
 
     def test_every_setting_has_exactly_one_row_and_all_osds_are_on_page_one(self):
         rows = [id for page in EDITOR[:2] for id in page if id != 255]
-        self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 41, 42,
+        self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                                      43, 44, 45, 46, 47, 48]))
         self.assertTrue(set(IDS + [30, 27]) <= set(EDITOR[0]))
         # The positions page keeps every OSD row where page one has it.
@@ -3229,17 +3276,17 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual(self.m.call("TMSettings_EditorIDFor", 3, 0), 255)
 
     def test_overlay_page_keeps_each_section_in_one_column(self):
-        character = [2, 4, 39, 7, 17, 11, 25, 36, 41, 42]
+        character = [2, 4, 39, 40, 7, 17, 11, 25, 36, 41, 42]
         gameplay, stage, timers, debug, legend = [23], [35, 31, 38], [34], [37], [43, 44, 45, 46, 47, 48]
-        self.assertEqual(EDITOR[1][:15], character + [255] + gameplay + [255] * 3)
+        self.assertEqual(EDITOR[1][:15], character + [255] + gameplay + [255] * 2)
         # The column break separates sections, so the right column starts with one. The line
         # colors' legend takes the bottom-right corner.
         self.assertEqual(EDITOR[1][15:], stage + [255] + timers + [255] + debug + [255] + legend)
         m = self.m; open_editor(m, 1)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
-        for row in (10, 12, 13, 14, 18, 20): self.assertEqual(m.call("TestEditorHidden", row), 1)
-        for row, label in ((2, "Hitbox Trails See-Thru"), (7, "Invincibility Stoplight"), (9, "Threat Lines (You)"),
-                           (11, "Infinite Shields"), (15, "Blast Zone Overlay"), (16, "Randall Overlay"),
+        for row in (11, 13, 14, 18, 20): self.assertEqual(m.call("TestEditorHidden", row), 1)
+        for row, label in ((2, "Hitbox Trails See-Thru"), (3, "Hitbox Trails Behind"), (8, "Invincibility Stoplight"),
+                           (10, "Threat Lines (You)"), (12, "Infinite Shields"), (15, "Blast Zone Overlay"), (16, "Randall Overlay"),
                            (17, "Randall Timer Minimap"), (19, "Don't Reset Timers")):
             self.assertEqual(self.label(m, row, len(label)), label)
 
@@ -3349,6 +3396,38 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual(self.label(m, 2, len(label) + 1), label + "\0")
         self.assertEqual(self.choice(m, 2), "Off")
         self.assertEqual([m.call("TestEditorScale100", 2, axis) for axis in (0, 1)], [78, 100])
+
+    def test_behind_row_sits_under_see_thru_and_saves_the_global_flags_bit(self):
+        BEHIND = 22  # TM_FLAG_TRAILS_BEHIND: byte 0 bit 4 of the global flags word.
+        extension = 0x8045A6C0 + 0x1AE0
+        flags = extension - 32 - 4  # Score slot 19, below the event name colors.
+        m = self.m
+        self.assertEqual(editor_row(40), (1, editor_row(39)[1] + 1))
+        self.assertEqual(m.call("Settings_Get", 11, BEHIND), 0)  # Off by default.
+        open_editor(m, 1)
+        row = editor_row(40)[1]
+        label = "Hitbox Trails Behind"
+        self.assertEqual(self.label(m, row, len(label) + 1), label + "\0")
+        self.assertEqual(self.choice(m, row), "Off")
+        self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [78, 100])
+        m.call("Settings_Set", 11, 12, 0)  # Create the extension record.
+        core = m.record()
+        record = bytes(m.cpu.mem_read(extension, 92))
+        self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0)
+        m.call("TestEditorInput", MENU_A, row)
+        self.assertEqual((m.call("Settings_Get", 11, BEHIND), self.choice(m, row)), (1, "On"))
+        self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0x10)
+        self.assertEqual(bytes(m.cpu.mem_read(extension, 92)), record)  # Nothing in the record,
+        self.assertEqual(m.record(), core)  # or the core record.
+        m.call("TestEditorAnimate", row)
+        # The native exit save writes the row back unchanged.
+        m.call("TestSettingsEditorWrite", PHYSICAL[row], m.call("TestEditorCache", row))
+        self.assertEqual(m.call("Settings_Get", 11, BEHIND), 1)
+        for each in (VF, INSTANT, TRANSLUCENT, 18, 19, 20, 21):  # The trails, See-Thru and the other global flags stay Off.
+            self.assertEqual(m.call("Settings_Get", 11, each), 0)
+        m.call("TestEditorInput", MENU_B, row)
+        self.assertEqual((m.call("Settings_Get", 11, BEHIND), self.choice(m, row)), (0, "Off"))
+        self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0)
 
     def test_each_trail_row_changes_only_itself_and_saving_keeps_them(self):
         m = self.m
@@ -3593,7 +3672,7 @@ class OSDEditorTests(unittest.TestCase):
         m.call("TestEditorReload")
         self.assertEqual(self.label(m, 0, 23), "Hitbox Trails Very Fast")
         self.assertEqual(m.call("TestEditorCache", 0), 1)
-        self.assertEqual(m.call("TestEditorHidden", 10), 1)  # The gap under Threat Lines (You).
+        self.assertEqual(m.call("TestEditorHidden", 11), 1)  # The gap under Threat Lines (You).
         self.assertEqual(self.label(m, master, 19), "Drop-Through Lines\0")  # The legend takes the overrides' corner.
         # Exit saving through the native row hook now binds Global Overlays rows.
         m.call("TestSettingsEditorWrite", PHYSICAL[0], 0)

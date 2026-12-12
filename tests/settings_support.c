@@ -307,7 +307,9 @@ static Playerblock cue_players[6];
 static int cue_active[12];
 static float cue_lengths[12];
 static void (*cue_early)(GOBJ *), (*cue_late)(GOBJ *);
-static void (*trail_think)(GOBJ *), (*trail_draw)(GOBJ *, int);
+static void (*trail_think)(GOBJ *), (*trail_draw)(GOBJ *, int), (*trail_behind)(GOBJ *, int);
+static int trail_behind_link = -1; /* Hitbox Trails Behind's GX link and priority. */
+static int trail_behind_priority = -1;
 static int trail_spheres;
 static unsigned trail_alpha; /* The last trail capsule's alpha. */
 static GOBJ *trail_lookup[64];
@@ -381,6 +383,7 @@ GOBJProc *GObj_AddProc(GOBJ *gobj, void *callback, int priority) {
 }
 void GObj_AddGXLink(GOBJ *gobj, void *callback, int link, int priority) {
     if (link == 5) trail_draw = callback;
+    if (link == 4) { trail_behind = callback; trail_behind_link = link; trail_behind_priority = priority; }
 }
 void Develop_DrawSphere(float size, Vec3 *a, Vec3 *b, GXColor *diffuse, GXColor *ambient) { ++trail_spheres; trail_alpha = diffuse->a; }
 /* Native: Playerblock.gobj[isTransformed[sub]]. Zelda/Sheik swap the indexes. */
@@ -466,6 +469,14 @@ void TestTrailHit(int active) {
 }
 void TestTrailTick(unsigned frame) { stc_match->time_frames=frame; trail_think(&cue_manager); }
 int TestTrailDraw(void) { trail_spheres=0; trail_draw(&cue_manager,2); return trail_spheres; }
+/* Spheres the normal link (5) or Behind's (4) draws on one pass, as the match camera calls them. */
+int TestTrailDrawLink(int behind, int pass) {
+    trail_spheres=0;
+    void (*draw)(GOBJ *, int) = behind ? trail_behind : trail_draw;
+    if (draw) draw(&cue_manager,pass);
+    return trail_spheres;
+}
+int TestTrailBehindLink(void) { return trail_behind_link * 1000 + trail_behind_priority; }
 int TestTrailAlpha(void) { return trail_alpha; }
 uintptr_t TestCueObject(unsigned slot) { return (uintptr_t)&cue_objects[slot]; }
 void TestCueState(unsigned slot, int state, int frame, int end, int rate100) {

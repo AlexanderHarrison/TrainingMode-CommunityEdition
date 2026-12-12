@@ -39,9 +39,11 @@ COLORS, COLOR_SLOTS = 32, 64
 # slot 19. Threat Lines (Opps) (TM_FLAG_THREAT_LINES, a flag) is its byte 0 bit 0,
 # Threat Lines (You) (TM_FLAG_THREAT_LINES_YOU, T11, no version bump) bit 1,
 # Escape ICs Grab's Escape DI (TM_FLAG_ESCAPE_IC_DI, T11, no version bump) bit 2,
-# and the powershield events' Strict Powershield OSD (TM_FLAG_STRICT_POWERSHIELD_OSD,
-# T11, no version bump) bit 3.
+# the powershield events' Strict Powershield OSD (TM_FLAG_STRICT_POWERSHIELD_OSD,
+# T11, no version bump) bit 3, and Hitbox Trails Behind (TM_FLAG_TRAILS_BEHIND,
+# T11, no version bump) bit 4.
 GLOBALS, THREAT_LINES, THREAT_LINES_YOU, ESCAPE_IC_DI, STRICT_POWERSHIELD_OSD = 4, 18, 19, 20, 21
+TRAILS_BEHIND = 22
 # The line colors (TM_SETTING_LINE_COLOR, T11), by TMLine: the double jump's, the dash's, the
 # wavedash's and the platform drop's in the global flags word's byte 1 low nibble, byte 1 high
 # nibble, byte 2 low nibble and byte 2 high nibble, each its distance from its default; the hops'
@@ -3670,6 +3672,37 @@ class ExtensionTests(unittest.TestCase):
         old = bytearray(record); old[4] = 27
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, STRICT_POWERSHIELD_OSD), 0)
+
+    def test_hitbox_trails_behind_takes_the_global_flags_byte_0_bit_4(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        flags = EXT - COLORS - GLOBALS
+        record = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        others = (THREAT_LINES, THREAT_LINES_YOU, ESCAPE_IC_DI, STRICT_POWERSHIELD_OSD)
+        self.assertEqual(m.call('Settings_Get', 11, TRAILS_BEHIND), 0)  # Default Off.
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, TRAILS_BEHIND, 1)
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 11, TRAILS_BEHIND)), (1, 1))
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x10' + bytes(GLOBALS - 1))
+        for other in others:  # Each its own bit.
+            self.assertEqual(m.call('Settings_Get', 11, other), 0)
+        for other in others:
+            m.call('Settings_Set', 11, other, 1)
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x1f' + bytes(GLOBALS - 1))
+        m.call('Settings_Set', 11, TRAILS_BEHIND, 0)
+        self.assertEqual([m.call('Settings_Get', 11, flag) for flag in others + (TRAILS_BEHIND,)], [1, 1, 1, 1, 0])
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x0f' + bytes(GLOBALS - 1))
+        m.call('TestClearDirty')
+        m.call('Settings_Set', 11, TRAILS_BEHIND, 0)  # No change, no save.
+        m.call('Settings_Set', 11, TRAILS_BEHIND, 2)  # Out of range is ignored.
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 11, TRAILS_BEHIND)), (0, 0))
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), record)  # Never the record itself.
+        m.call('Settings_Set', 11, TRAILS_BEHIND, 1)
+        # A version 27 record doesn't own it: it reads Off until it migrates.
+        old = bytearray(record); old[4] = 27
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, 11, TRAILS_BEHIND), 0)
 
     def test_version_22_records_never_read_the_randall_timer_bit_and_migration_clears_it(self):
         m = self.m

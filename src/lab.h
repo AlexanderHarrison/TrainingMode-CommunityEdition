@@ -83,6 +83,7 @@ void Lab_ChangeHitboxTrails(GOBJ *menu_gobj, int value);
 void Lab_ChangeGlobalVeryFast(GOBJ *menu_gobj, int value);
 void Lab_ChangeGlobalInstant(GOBJ *menu_gobj, int value);
 void Lab_ChangeGlobalTranslucent(GOBJ *menu_gobj, int value);
+void Lab_ChangeGlobalBehind(GOBJ *menu_gobj, int value);
 void DIDraw_Init(void);
 void DIDraw_Reset(int ply);
 void DIDraw_Update(void);
@@ -985,6 +986,7 @@ static const char *LabOSD_ColorNames[] = { TM_OSD_COLOR_NAMES };
 #define LABOSD_TRAILS_TRANSLUCENT (TM_SETTINGS_OSDS + 13)
 #define LABOSD_THREAT_LINES (TM_SETTINGS_OSDS + 14)
 #define LABOSD_THREAT_LINES_YOU (TM_SETTINGS_OSDS + 15)
+#define LABOSD_TRAILS_BEHIND (TM_SETTINGS_OSDS + 16)
 static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_STRING,
@@ -1214,6 +1216,14 @@ static EventOption LabOptions_OSDs[] = {
                  "Yellow dash, cyan short hop, magenta full hop, green drop.",
                  "Threat Lines (Opps) adds everyone else's while it's On."},
         .OnChange = Lab_ChangeGlobalCue,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_TRAIL_BEHIND_NAME,
+        .desc = {"Draws the global Very Fast or Instant trails behind fighters.",
+                 "You see the move itself, with the trail around it.",
+                 "Does nothing while both trails are Off."},
+        .OnChange = Lab_ChangeGlobalBehind,
     },
 };
 

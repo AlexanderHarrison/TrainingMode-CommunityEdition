@@ -67,7 +67,8 @@
 #define TM_GLOBAL_DEBUG_CONSOLE_OFF_NAME "Disable Dev Debug Menu"
 #define TM_GLOBAL_RANDALL_TIMER_ROW 38 /* Editor-only logical row. */
 #define TM_GLOBAL_RANDALL_TIMER_NAME "Randall Timer Minimap"
-#define TM_GLOBAL_TRAIL_TRANSLUCENT_ROW 39 /* Editor-only logical row, under the two trail rows. 40 is free. */
+#define TM_GLOBAL_TRAIL_TRANSLUCENT_ROW 39 /* Editor-only logical rows, under the two trail rows: */
+#define TM_GLOBAL_TRAIL_BEHIND_ROW 40 /* See-Thru, then Behind. */
 #define TM_GLOBAL_THREAT_LINES_ROW 41 /* Editor-only logical rows: every fighter's but human players', */
 #define TM_GLOBAL_THREAT_LINES_NAME "Threat Lines (Opps)"
 #define TM_GLOBAL_THREAT_LINES_YOU_ROW 42 /* and only human players'. */
@@ -90,6 +91,7 @@
 #define TM_GLOBAL_TRAIL_VERY_FAST_NAME "Hitbox Trails Very Fast"
 #define TM_GLOBAL_TRAIL_INSTANT_NAME "Hitbox Trails Instant"
 #define TM_GLOBAL_TRAIL_TRANSLUCENT_NAME "Hitbox Trails See-Thru"
+#define TM_GLOBAL_TRAIL_BEHIND_NAME "Hitbox Trails Behind"
 #define TM_GLOBAL_TRAIL_STATE_NAMES "Global: Off", "Global: Very Fast", "Global: Instant", "Global: Both On", \
     "Global: Translucent Very Fast", "Global: Translucent Instant", "Global: Translucent Both On"
 /* The TM_GLOBAL_TRAIL_STATE_NAMES entry for the three global trail flags.
@@ -151,12 +153,16 @@ enum TMSettingsFlag {
      * On colors Act out of Laser by its frame from a powershield; Off, the
      * default, by its (s) frame from a regular shield hit's 1f. */
     TM_FLAG_STRICT_POWERSHIELD_OSD,
+    /* Global flags word bit 4 (T11, no version bump): Hitbox Trails Behind,
+     * which draws the global Very Fast or Instant trails behind the fighters
+     * and items, as See-Thru draws them translucent. */
+    TM_FLAG_TRAILS_BEHIND,
 };
 /* Flags whose bit lives in the extension, not the full core record. */
 #define TM_EXTENSION_FLAG(index) ((index) == TM_FLAG_RANDALL || (index) == TM_FLAG_DONT_RESET_TIMERS || \
     (index) == TM_FLAG_BLAST_ZONES || (index) == TM_FLAG_INVINCIBILITY_ENDING || (index) == TM_FLAG_DEBUG_CONSOLE_OFF || \
     (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT || (index) == TM_FLAG_THREAT_LINES || \
-    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD)
+    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {
