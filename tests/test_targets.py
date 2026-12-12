@@ -19,8 +19,9 @@ import laser_heights  # noqa: E402
 FOX, FALCO = 1, 22  # FTKIND_FOX, FTKIND_FALCO
 NAMES = {FOX: 'Fox', FALCO: 'Falco'}
 ITEM_FOXLASER, ITEM_FALCOLASER = 54, 55
-OPT_FREEPRACTICE, OPT_SHDL, OPT_FULL_HOP, OPT_LINES, OPT_SH_COLOR, OPT_FH_COLOR = 3, 4, 5, 6, 7, 8
-OPT_LOW_LINE, OPT_DOUBLE_JUMP, OPT_POINTERS, OPT_COUNTER, OPT_DEFAULTS = 9, 10, 11, 12, 13
+OPT_FREEPRACTICE, OPT_SIZE, OPT_SHDL, OPT_FULL_HOP, OPT_COMBO_SIZE = 3, 4, 5, 6, 7
+OPT_LINES, OPT_SH_COLOR, OPT_FH_COLOR, OPT_LOW_LINE, OPT_DOUBLE_JUMP = 8, 9, 10, 11, 12
+OPT_POINTERS, OPT_COUNTER, OPT_DEFAULTS = 13, 14, 15
 FIFO, GX_LINES, GX_TRIANGLEFAN, GX_LINESTRIP = 0xCC008000, 0xA8, 0xA0, 0xB0
 # A target: its four ticks (Target Pointers) in one batch, then the bullseye's four discs.
 TARGET_BATCHES = [(GX_LINES, 16, 18, 1)] + [(GX_TRIANGLEFAN, 22, 0, 1)] * 4
@@ -110,21 +111,52 @@ FH_COMBOS = range(FH_HI_HI_LOW, FH_HIGH_LOW + 1)
 FH_TEXT = ('Off', 'All Combos', 'Hi-Hi-Low', 'High-MedHigh', 'High-Medium', 'High-Low')
 FH_SAVED = {FH_OFF: 0, FH_ALL: 1, FH_HI_HI_LOW: 2, FH_HIGH_MEDHIGH: 3, FH_HIGH_MEDIUM: 5, FH_HIGH_LOW: 4}
 FH_OLD_HIGH_LOWEST = 6
-REACH = 1.3 + 300 / 256  # A target's radius plus a laser's hitbox.
-HHL_SPREAD = 6  # Hi-Hi-Low's high targets, left and right of the low one.
+# Target Size and Combo Target Size: each size's radius. Tiny is the event's own, Small three
+# times as wide, and Actual Size Break the Targets' (the target item's hurtbox in the target
+# test stages' DATs, TargetTestTests). Singles are Tiny by default, pairs and combos Small.
+TINY, SMALL, ACTUAL = range(3)
+RADII = (1.3, 3.9, 6.6)
+SIZE_TEXT = ('Tiny', 'Small', 'Actual Size')
+HITBOX = 300 / 256  # A laser's hitbox.
+REACH = RADII[TINY] + HITBOX  # A Tiny target's radius plus a laser's hitbox.
+HHL_SPREAD = 6  # Tiny Hi-Hi-Low's high targets, left and right of the low one.
+
+
+def side_by_side(radius):
+    """Two of a group's targets closer in height than this sit side by side: one's pointer (out
+    to 3.5 past its radius) would reach the other's bullseye (its rim .25 past)."""
+    return 2 * radius + 3.5 + .25
+
+
+def spread(radius):
+    """How far left and right of the group's x side-by-side targets sit: 2.4 between their
+    pointers, HHL_SPREAD for Tiny ones."""
+    return radius + 3.5 + 1.2
+
+
+def across(heights, radius):
+    """Each of a group's targets across from its x: any two closer in height than
+    side_by_side sit side by side, the first on the left."""
+    offsets = [0] * len(heights)
+    for i in range(len(heights)):
+        for j in range(i + 1, len(heights)):
+            if abs(heights[i] - heights[j]) < side_by_side(radius):
+                offsets[i], offsets[j] = -spread(radius), spread(radius)
+    return offsets
 
 
 def f32(value): return struct.unpack('>f', struct.pack('>f', value))[0]
 
 
-def full_hop(attr, press=0, frames=96, fastfall=0):
-    """Height after each airborne frame of a full hop with B on airborne frame `press` (0 for
-    none), in the probe's float32 arithmetic on its attributes (each in ten-thousandths), with
-    a fastfall on airborne frame `fastfall` (0 for none): it takes only if the fighter was
-    already falling, and from then on the fall is the fastfall speed. None if it doesn't take.
-    The first frame skips gravity (and the fastfall check) unless B comes on it."""
+def full_hop(attr, press=0, frames=96, fastfall=0, jump='jump_v'):
+    """Height after each airborne frame of a full hop (or with `jump` 'hop_v' a short hop)
+    with B on airborne frame `press` (0 for none), in the probe's float32 arithmetic on its
+    attributes (each in ten-thousandths), with a fastfall on airborne frame `fastfall` (0 for
+    none): it takes only if the fighter was already falling, and from then on the fall is the
+    fastfall speed. None if it doesn't take. The first frame skips gravity (and the fastfall
+    check) unless B comes on it."""
     jump, gravity, terminal, fast_v = (f32(round(attr[k] * 10000) / 10000)
-                                       for k in ('jump_v', 'gravity', 'terminal', 'fastfall'))
+                                       for k in (jump, 'gravity', 'terminal', 'fastfall'))
     y, v, fast = [0.0], jump, False
     for frame in range(1, frames):
         if frame > 1 or press == 1:
@@ -158,15 +190,35 @@ def peak_press(attr, c):
     return max(firsts, key=lambda p: (firsts[p], -p))
 
 
+def short_hop_line(attr, c):
+    """A short hop's highest laser: its Hop Peak Line."""
+    shots = [jump_shots(full_hop(attr, p, jump='hop_v'), c, p, 1) for p in range(1, 40)]
+    return max(s[0] for s in shots if s)
+
+
+def near_peak(attr, c, peak, goal):
+    """(press, heights, fastfall) of the press and fastfall (0 for none) whose two shots come
+    nearest `peak` and `goal`: the smallest sum of the misses, the earliest press and then
+    fastfall of any within .0001. The presses go to the last double."""
+    best, press = None, 1
+    while hop_shots(attr, c, press, 2):
+        for fastfall in range(press + c['delay'] + c['loop']):
+            shots = hop_shots(attr, c, press, 2, fastfall)
+            if not shots:
+                continue
+            miss = abs(shots[0] - peak) + abs(shots[1] - goal)
+            if best is None or miss < best[0] - 1e-4:
+                best = (miss, press, shots, fastfall)
+        press += 1
+    return best[1:]
+
+
 def full_hop_combos(fighter):
     """Each combo's press frame and heights, by the doc's rules."""
     c, a = fighter.constants(), fighter.attr
     doubles = [p for p in range(1, 90) if hop_shots(a, c, p, 2)]
     assert doubles == list(range(1, len(doubles) + 1))  # A later press only lands sooner.
-    second = lambda p: hop_shots(a, c, p, 2)[1]
-    last, highest = doubles[-1], max(doubles, key=lambda p: (second(p), -p))
     peak = peak_press(a, c)  # The first shot comes from the frame before: the peak.
-    near = lambda lo, hi, h: min(range(lo, hi + 1), key=lambda p: (abs(second(p) - h), p))
     # Hi-Hi-Low: of the presses that fit three shots (from the first), the one whose first two
     # come nearest the same height, the earliest of any within .01 of it.
     triples = [p for p in range(1, 90) if hop_shots(a, c, p, 3)]
@@ -176,9 +228,10 @@ def full_hop_combos(fighter):
         shots = hop_shots(a, c, p, 3)
         if hi_hi_low is None or abs(shots[0] - shots[1]) < gap - .01:
             hi_hi_low, gap = p, abs(shots[0] - shots[1])
-    presses = {FH_HIGH_MEDHIGH: (near(min(highest, peak), peak, (second(peak) + second(highest)) / 2), 2),
-               FH_HIGH_MEDIUM: (near(peak, last, (second(peak) + second(last)) / 2), 2)}
-    combos = {combo: (press, hop_shots(a, c, press, count), 0) for combo, (press, count) in presses.items()}
+    # High-MedHigh and High-Medium: the first shot nearest the full hop's line and the second
+    # nearest halfway down to the short hop's line, or on it.
+    top, low = hop_shots(a, c, peak, 1)[0], short_hop_line(a, c)
+    combos = {FH_HIGH_MEDHIGH: near_peak(a, c, top, (top + low) / 2), FH_HIGH_MEDIUM: near_peak(a, c, top, low)}
     # Then its fastfall: the earliest from the second shot's frame to the frame before the
     # third's that takes and still gets the third shot out (none if nothing does).
     second_shot = hi_hi_low + c['delay'] + c['loop']
@@ -214,13 +267,14 @@ class TargetsMachine:
         self.lines = []
 
     def init(self, free_practice=0, shdl=0, best=0, counter=0, lines=0, full_hop=0, double_jump=0, colors=None,
-             pointers=1, full_hop_saved=None, low_line=0):
+             pointers=1, full_hop_saved=None, low_line=0, size=TINY, combo_size=SMALL):
         """`full_hop`: the FH Multi Lasers row saved, as the menu lists it, or `full_hop_saved`
         the value stored. `colors`: the saved (short hop, full hop) line colors, or None for the
-        defaults. `pointers` (the saved Target Pointers) and `low_line` (Lowest Laser Lines: 0
-        Off, else a line color plus one) are packed into the same argument."""
+        defaults. `pointers` (the saved Target Pointers), `low_line` (Lowest Laser Lines: 0
+        Off, else a line color plus one) and the saved sizes (their defaults unless given) are
+        packed into the same argument."""
         packed = 0 if colors is None else (colors[0] + 1) | (colors[1] + 1) << 8
-        packed |= (not pointers) << 16 | low_line << 17
+        packed |= (not pointers) << 16 | low_line << 17 | size << 21 | combo_size << 23
         saved = FH_SAVED[full_hop] if full_hop_saved is None else full_hop_saved
         self.m.call('TestTargetsInit', free_practice, shdl, best, counter, lines, saved, double_jump, packed)
 
@@ -379,10 +433,10 @@ class TargetConstantTests(unittest.TestCase):
         # By hand: (press frame, heights above the floor) for each combo.
         # By hand: (press frame, heights above the floor, fastfall frame or 0) for each combo.
         by_hand = {
-            FOX: {FH_HI_HI_LOW: (3, (37.38, 38.53, 6.78), 23), FH_HIGH_MEDHIGH: (6, (40.14, 34.39), 0),
-                  FH_HIGH_MEDIUM: (13, (38.53, 17.29), 0), FH_HIGH_LOW: (9, (40.83, 6.83), 18)},
-            FALCO: {FH_HI_HI_LOW: (6, (55.90, 54.86, 4.32), 37), FH_HIGH_MEDHIGH: (10, (59.72, 47.80), 0),
-                    FH_HIGH_MEDIUM: (20, (57.37, 19.71), 0), FH_HIGH_LOW: (14, (60.82, 8.17), 27)},
+            FOX: {FH_HI_HI_LOW: (3, (37.38, 38.53, 6.78), 23), FH_HIGH_MEDHIGH: (8, (40.83, 30.48), 0),
+                  FH_HIGH_MEDIUM: (9, (40.83, 20.38), 23), FH_HIGH_LOW: (9, (40.83, 6.83), 18)},
+            FALCO: {FH_HI_HI_LOW: (6, (55.90, 54.86, 4.32), 37), FH_HIGH_MEDHIGH: (13, (60.80, 40.72), 0),
+                    FH_HIGH_MEDIUM: (13, (60.80, 20.70), 30), FH_HIGH_LOW: (14, (60.82, 8.17), 27)},
         }
         for kind, fighter in self.fighters.items():
             expected = full_hop_combos(fighter)
@@ -419,16 +473,33 @@ class TargetConstantTests(unittest.TestCase):
                         self.assertAlmostEqual(shot, by, delta=.01)
                         self.assertLess(abs(shot - target), REACH)
             with self.subTest(fighter=NAMES[kind]):
-                # Each double's second laser is out of reach of the next one's, so each is its own drill.
+                # Each double's second laser is out of reach of the next one's at every size, so
+                # each is its own drill: High, MedHigh, Medium and Low.
                 seconds = [combo(c, 3) / 10000 for c in (FH_HIGH_MEDHIGH, FH_HIGH_MEDIUM, FH_HIGH_LOW)]
                 for higher, lower in zip(seconds, seconds[1:]):
-                    self.assertGreater(higher - lower, REACH)
+                    self.assertGreater(higher - lower, RADII[ACTUAL] + HITBOX)
+                # Their high lasers are on the full hop's Hop Peak Line, or as good as (Falco's frame
+                # before his apex, .02 under it), and the second ones halfway down to the short
+                # hop's line and on it.
+                full, short = m.m.call('TestTargetsPeak', 1) / 10000, m.m.call('TestTargetsPeak', 0) / 10000
+                for c in (FH_HIGH_MEDHIGH, FH_HIGH_MEDIUM, FH_HIGH_LOW):
+                    self.assertAlmostEqual(combo(c, 2) / 10000, full, delta=.03)
+                self.assertAlmostEqual(combo(FH_HIGH_MEDHIGH, 3) / 10000, (full + short) / 2, delta=.1)
+                self.assertAlmostEqual(combo(FH_HIGH_MEDIUM, 3) / 10000, short, delta=.2)
+                # High-MedHigh's second laser with its first on the line, no fastfall, as near
+                # halfway as that comes: Falco's misses by 2.77, so a frame sooner wins.
+                c, a, peak = fighter.constants(), fighter.attr, peak_press(fighter.attr, fighter.constants())
+                on_line = hop_shots(a, c, peak, 2)
+                self.assertAlmostEqual(on_line[1], {FOX: 30.48, FALCO: 38.02}[kind], delta=.01)
             with self.subTest(fighter=NAMES[kind], combo='Hi-Hi-Low'):
                 # Its two high lasers straddle the apex, each in reach of the other's target, and
-                # those targets sit side by side, HHL_SPREAD either side of the low one.
+                # those targets sit side by side, HHL_SPREAD either side of the low one when Tiny.
                 first, second = combo(FH_HI_HI_LOW, 2) / 10000, combo(FH_HI_HI_LOW, 3) / 10000
                 self.assertLess(abs(first - second), REACH)
-                self.assertEqual([combo(FH_HI_HI_LOW, 5 + i) / 10000 for i in range(3)], [-HHL_SPREAD, HHL_SPREAD, 0])
+                heights = [combo(FH_HI_HI_LOW, 2 + i) / 10000 for i in range(3)]
+                self.assertEqual(across(heights, RADII[TINY]), [-HHL_SPREAD, HHL_SPREAD, 0])
+                for size in (SMALL, ACTUAL):
+                    self.assertEqual(across(heights, RADII[size]), [-spread(RADII[size]), spread(RADII[size]), 0])
                 # Its fastfall comes on or after the second shot's frame, so the high two are the
                 # no-fastfall hop's, and it's the earliest that still gets the third shot out: a
                 # frame sooner the fighter lands first.
@@ -437,8 +508,6 @@ class TargetConstantTests(unittest.TestCase):
                 self.assertEqual(shots[:2], hop_shots(fighter.attr, c, press, 2))
                 self.assertIsNotNone(full_hop(fighter.attr, press, fastfall=fastfall - 1))
                 self.assertIsNone(hop_shots(fighter.attr, c, press, 3, fastfall - 1))
-                for other in (c for c in FH_COMBOS if c != FH_HI_HI_LOW):
-                    self.assertEqual([combo(other, 5 + i) for i in range(3)], [0, 0, 0])
         # Three shots fit from B on airborne frames 1 to 7 (Fox) and 1 to 9 (Falco). Fox's frames 3
         # and 4 tie, their first two shots 1.15 apart either way round: Hi-Hi-Low takes 3.
         for kind, presses in ((FOX, 7), (FALCO, 9)):
@@ -463,10 +532,12 @@ class TargetPlacementTests(unittest.TestCase):
         cls.floors[FOUNTAIN[0]] = FOUNTAIN_PLATFORMS + [
             line for line in test_techchase.native_floors(FOUNTAIN[0]) if not line[-1] & 0x100]
 
-    def run_targets(self, kind, filename, stage_id, normal, count, free_practice=0, shdl=0, you=(0, 0), full_hop=0):
+    def run_targets(self, kind, filename, stage_id, normal, count, free_practice=0, shdl=0, you=(0, 0), full_hop=0,
+                    combo_size=SMALL):
         m = TargetsMachine(kind, self.fighters[kind].attr)
         m.stage(stage_id, self.floors[filename], normal)
-        m.init(free_practice, shdl, full_hop=full_hop)
+        m.init(free_practice, shdl, full_hop=full_hop, combo_size=combo_size)
+        m.combo_size = combo_size
         m.you(*you)
         m.think()
         spawns = []
@@ -521,7 +592,7 @@ class TargetPlacementTests(unittest.TestCase):
 
     def pair_floor(self, m, spawn):
         """(press, floor) for a pair: B on frames 1 and 2 make the same shape 2.1 apart, so the
-        floor under it tells them apart."""
+        floor under it tells them apart. Small or Tiny, a pair's two are at one x."""
         (ux, uy), (lx, ly) = spawn
         self.assertEqual(ux, lx)
         for press, (high, low) in enumerate(self.pair_heights(), 1):
@@ -591,15 +662,16 @@ class TargetPlacementTests(unittest.TestCase):
     def group_kind(self, m, kind, spawn):
         """What a spawn is: 'single', 'sh' (a short hop pair) or a full hop combo, with the
         floor it's over. Every target of a group is at its heights over the floor, at one x
-        but for Hi-Hi-Low's high two, side by side."""
+        but for any two side by side at the combo size (Hi-Hi-Low's high two)."""
         if len(spawn) == 1:
             return 'single', None
-        shapes = [('sh', heights, (0, 0)) for heights in self.pair_heights()] if kind == FOX else []
+        radius = RADII[m.combo_size]
+        shapes = [('sh', heights) for heights in self.pair_heights()] if kind == FOX else []
         for c in FH_COMBOS:
             shots = m.m.call('TestTargetsFullHop', c, 0)
-            shapes.append((c, [m.m.call('TestTargetsFullHop', c, 2 + i) / 10000 for i in range(shots)],
-                           [signed(m.m.call('TestTargetsFullHop', c, 5 + i)) / 10000 for i in range(shots)]))
-        for name, heights, offsets in shapes:
+            shapes.append((c, [m.m.call('TestTargetsFullHop', c, 2 + i) / 10000 for i in range(shots)]))
+        for name, heights in shapes:
+            offsets = across(heights, radius)
             surface, x = spawn[0][1] - heights[0], spawn[0][0] - offsets[0]
             floor = len(heights) == len(spawn) and all(abs(t[1] - surface - h) < .003 and abs(t[0] - x - o) < .003
                                                        for t, h, o in zip(spawn, heights, offsets)) and \
@@ -1389,17 +1461,29 @@ class TargetEventTests(unittest.TestCase):
         self.assertGreater(len(m.targets()), 0)
 
     def test_the_camera_frames_the_targets(self):
-        m = self.start(free_practice=1, shdl=1)
-        m.you(); m.think()
-        for _ in range(60):
-            targets = m.targets()
-            xs, ys = [t[0] for t in targets], [t[1] for t in targets]
-            self.assertAlmostEqual(m.info(14) / 1000, xs[0], delta=.002)
-            self.assertEqual((m.info(58), m.info(59)), (-10000, 10000))  # Pairs and singles: one x.
-            self.assertAlmostEqual(m.info(15) / 1000, (min(ys) + max(ys)) / 2, delta=.002)
-            self.assertAlmostEqual(m.info(16) / 1000, (max(ys) - min(ys)) / 2 + 10, delta=.002)
-            self.assertAlmostEqual(m.info(17) / 1000, -(max(ys) - min(ys)) / 2 - 10, delta=.002)
-            m.shoot_all()
+        # 10 around a Tiny target's center, and as much more as a bigger target is wider: Small
+        # pairs, by default, 12.6.
+        for size, combo_size in ((TINY, SMALL), (ACTUAL, TINY), (SMALL, ACTUAL)):
+            with self.subTest(size=SIZE_TEXT[size], combo_size=SIZE_TEXT[combo_size]):
+                m = self.start(free_practice=1, shdl=1, size=size, combo_size=combo_size)
+                m.you(); m.think()
+                kinds = set()
+                for _ in range(40):
+                    targets = m.targets()
+                    xs, ys = [t[0] for t in targets], [t[1] for t in targets]
+                    margin = 10 + RADII[size if len(targets) == 1 else combo_size] - RADII[TINY]
+                    kinds.add(len(targets))
+                    # Pairs at one x, or side by side when Actual Size.
+                    half = (max(xs) - min(xs)) / 2
+                    self.assertEqual(half > 0, len(targets) == 2 and combo_size == ACTUAL)
+                    self.assertAlmostEqual(m.info(14) / 1000, (min(xs) + max(xs)) / 2, delta=.002)
+                    self.assertAlmostEqual(m.info(58) / 1000, -half - margin, delta=.002)
+                    self.assertAlmostEqual(m.info(59) / 1000, half + margin, delta=.002)
+                    self.assertAlmostEqual(m.info(15) / 1000, (min(ys) + max(ys)) / 2, delta=.002)
+                    self.assertAlmostEqual(m.info(16) / 1000, (max(ys) - min(ys)) / 2 + margin, delta=.002)
+                    self.assertAlmostEqual(m.info(17) / 1000, -(max(ys) - min(ys)) / 2 - margin, delta=.002)
+                    m.shoot_all()
+                self.assertEqual(kinds, {1, 2})
 
     def test_pause_holds_everything(self):
         m = self.start()
@@ -1474,7 +1558,7 @@ class TargetEventTests(unittest.TestCase):
         self.assertEqual(set(sizes), {1})
 
     def test_hi_hi_low_is_three_targets_and_waits_for_all_three(self):
-        m = self.start(free_practice=1, full_hop=FH_HI_HI_LOW)
+        m = self.start(free_practice=1, full_hop=FH_HI_HI_LOW, combo_size=TINY)
         m.you(); m.think()
         group = m.targets()
         self.assertEqual(len(group), 3)
@@ -1545,7 +1629,7 @@ class TargetEventTests(unittest.TestCase):
 
     def test_reset_keeps_the_best_and_the_counter_position(self):
         m = self.start(free_practice=1, shdl=1, best=17, counter=3, lines=1, full_hop=FH_ALL, double_jump=1,
-                       colors=(1, 12), pointers=0, low_line=6)
+                       colors=(1, 12), pointers=0, low_line=6, size=ACTUAL, combo_size=TINY)
         self.assertEqual((m.info(36), m.info(41), m.info(45), m.info(50), m.info(51), m.info(60), m.info(63)),
                          (1, FH_ALL, 1, 1, 12, 0, 6))
         m.m.call('TestTargetsSelect', OPT_DEFAULTS)
@@ -1555,7 +1639,101 @@ class TargetEventTests(unittest.TestCase):
         self.assertEqual((m.info(46), m.info(45)), (0, 0))  # Double Jump Height,
         self.assertEqual((m.info(52), m.info(53), m.info(50), m.info(51)), (ORANGE, TEAL, ORANGE, TEAL))  # the colors,
         self.assertEqual((m.info(64), m.info(63)), (0, 0))  # Lowest Laser Lines,
-        self.assertEqual((m.info(61), m.info(60)), (1, 1))  # and Target Pointers comes back On.
+        self.assertEqual((m.info(61), m.info(60)), (1, 1))  # Target Pointers comes back On,
+        self.assertEqual((m.info(72), m.info(71), m.info(75), m.info(74)), (TINY, TINY, SMALL, SMALL))  # and the sizes.
+
+    def test_target_sizes_default_to_tiny_singles_and_small_combos_and_save(self):
+        m = self.start()
+        self.assertEqual((m.info(71), m.info(73), m.info(74), m.info(76)), (TINY, TINY, SMALL, SMALL))
+        self.assertEqual(m.info(79), 1)  # Three values each,
+        texts = [bytes(m.m.cpu.mem_read(m.m.call('TestTargetsSizeText', v), 16)).split(b'\0', 1)[0].decode()
+                 for v in range(3)]
+        self.assertEqual(tuple(texts), SIZE_TEXT)  # named Tiny, Small and Actual Size.
+        self.assertEqual([m.m.call('TestTargetsRadius', v) / 10000 for v in range(3)], list(RADII))
+        # Small is three times Tiny's width, and its reach takes a laser a fastfall frame off
+        # (Fox's 3.4, Falco's 3.5); Tiny's doesn't.
+        self.assertAlmostEqual(RADII[SMALL], 3 * RADII[TINY])
+        for kind, fighter in self.fighters.items():
+            self.assertLess(REACH, fighter.attr['fastfall'])
+            self.assertGreater(RADII[SMALL] + HITBOX, fighter.attr['fastfall'])
+        for size, combo_size in ((ACTUAL, TINY), (SMALL, ACTUAL)):
+            with self.subTest(size=SIZE_TEXT[size], combo_size=SIZE_TEXT[combo_size]):
+                m = self.start(size=size, combo_size=combo_size)  # Saved sizes load into the rows.
+                self.assertEqual((m.info(71), m.info(73), m.info(74), m.info(76)), (size, size, combo_size, combo_size))
+        m = self.start(free_practice=1)
+        m.you(); m.think()
+        for row, key, value in ((OPT_SIZE, 72, ACTUAL), (OPT_COMBO_SIZE, 75, TINY), (OPT_SIZE, 72, SMALL)):
+            m.choose(row, value)
+            self.assertEqual((m.info(key), m.info(4), m.info(29)), (value, 0, 0))  # Saved; no retry or restart.
+
+    def test_combo_target_size_is_free_practice_only(self):
+        for free_practice in (0, 1):
+            with self.subTest(free_practice=free_practice):
+                m = self.start(free_practice=free_practice)
+                m.you(); m.think()
+                self.assertEqual(m.info(77), 1 - free_practice)
+
+    def test_reach_and_drawing_grow_with_the_size_at_once(self):
+        m = self.start()
+        m.capture()
+        m.you(); m.think()
+        for size in (TINY, SMALL, ACTUAL):
+            with self.subTest(size=SIZE_TEXT[size]):
+                m.choose(OPT_SIZE, size)
+                radius = RADII[size]
+                self.assertEqual(m.info(78), round(radius * 10000))
+                for dy, hit in ((radius + HITBOX + .01, 0), (radius + HITBOX - .01, 1)):
+                    score = m.info(0)
+                    m.place(0, 30)
+                    m.laser(0, (-10, 30 + dy), (10, 30 + dy))
+                    m.think()
+                    m.m.call('TestTargetsClearLasers')
+                    self.assertEqual(m.info(0), score + hit)
+                self.assertEqual(m.info(80), round(radius * 10000))  # The ring starts at its size.
+                # The bullseye's rim and ticks go with it, the ticks as long as ever.
+                m.place(30, 40)
+                batches, vertices = m.draw()
+                self.assertEqual(batches[-5:], TARGET_BATCHES)
+                ticks = vertices[-16 - 4 * 22:-4 * 22]
+                self.assertEqual({(round(x - 30, 3), round(y - 40, 3)) for x, y, _, _ in ticks[:8]},
+                                 {(d * sx, d * sy) for d in (round(radius + 1, 3), round(radius + 3.5, 3))
+                                  for sx, sy in ((1, 0), (-1, 0), (0, 1), (0, -1))})
+                rim = vertices[-4 * 22 + 1]
+                self.assertAlmostEqual(rim[0] - 30, radius + .25, delta=.001)  # cos(0) is 1 in the probe.
+
+    def test_a_laser_touching_two_targets_breaks_the_one_it_reached_first(self):
+        m = self.start(free_practice=1, full_hop=FH_HI_HI_LOW, combo_size=ACTUAL)
+        m.you(); m.think()
+        (lx, ly), (rx, ry), (x, y) = m.targets()
+        self.assertEqual((round(x - lx, 3), round(rx - x, 3)), (round(spread(6.6), 3),) * 2)
+        # One sweep from the right through both high targets breaks the right one.
+        m.laser(0, (rx + 9, ry), (lx - 9, ry))
+        m.think()
+        m.m.call('TestTargetsClearLasers')
+        self.assertEqual(m.targets(), [(lx, ly), (x, y)])
+
+    def test_pairs_and_combos_lay_out_for_their_size_at_once(self):
+        # Fox's High-MedHigh, 10.35 apart: stacked when Tiny, side by side Small or Actual Size.
+        m = self.start(free_practice=1, full_hop=FH_HIGH_MEDHIGH, combo_size=TINY)
+        m.you(); m.think()
+        (ux, uy), (lx, ly) = m.targets()
+        self.assertEqual(ux, lx)
+        heights = [uy, ly]
+        for size in (SMALL, ACTUAL, TINY, SMALL):
+            with self.subTest(size=SIZE_TEXT[size]):
+                m.choose(OPT_COMBO_SIZE, size)
+                self.assertEqual(m.info(75), size)
+                self.assertEqual(m.info(78), round(RADII[size] * 10000))
+                offsets = across(heights, RADII[size])
+                self.assertEqual(offsets, [0, 0] if size == TINY else [-spread(RADII[size]), spread(RADII[size])])
+                got = m.targets()
+                self.assertEqual([t[1] for t in got], heights)
+                for (tx, _), offset in zip(got, offsets):
+                    self.assertAlmostEqual(tx - ux, offset, delta=.002)
+        # A single doesn't move for it, and takes Target Size's radius.
+        m.place(5, 30)
+        m.choose(OPT_COMBO_SIZE, ACTUAL)
+        self.assertEqual((m.targets(), m.info(78)), ([(5, 30)], round(RADII[TINY] * 10000)))
 
     def test_target_pointers_are_on_by_default_save_and_show_or_go_at_once(self):
         m = self.start()

@@ -348,9 +348,11 @@ differ.
   Practice's [full hop combos](TARGET-PRACTICE.md#fh-multi-laser-combos), from
   the same code (`FullHopCombos` in `src/laser_jumps.h`), walked from Falco's
   live attributes when the match starts: B on airborne frame 6 with a fastfall
-  on 37 for three shots at 55.90, 54.86 and 4.32; 10 for 59.72 and 47.80; 20 for
-  57.37 and 19.71; and 14 with a fastfall on 27 for 60.82 and 8.17, over the
-  floor. The high ones fly over someone standing on the ground, so it's
+  on 37 for three shots at 55.90, 54.86 and 4.32; 13 for 60.80 and 40.72; 13
+  with a fastfall on 30 for 60.80 and 20.70; and 14 with a fastfall on 27 for
+  60.82 and 8.17, over the floor. High-MedHigh's second shot (T11) is halfway
+  between his full hop's and short hop's peak lasers, and High-Medium's at his
+  short hop's, so the four go high, medium high, medium and low. The high ones fly over someone standing on the ground, so it's
   practice for shielding the low one after them (and the high ones from a
   platform). Hi-Hi-Low's fastfall (T11) comes after its second shot, the
   earliest that still gets the third out before he lands, so the low one comes
@@ -467,7 +469,7 @@ jumpsquat takes off and a new state counts its first frame, before the next
 think, as the game does (T11; it used to take off after the think, which is
 how the frame early inputs passed). They check each height and each range's
 heights, Min and Max keeping their order and every saved range, each combo's
-shots at Target Practice's heights (with Hi-Hi-Low and High-Low fastfalling
+shots at Target Practice's heights (with all but High-MedHigh fastfalling
 once a hop, so a fastfall a frame off misses the low shot's height), All
 Combos and Random's
 mixes, combos coming toward you without passing you, combos on every platform
@@ -485,8 +487,9 @@ Still to check in game:
 - The combos' fastfalls (T11): High-Low's right after its first laser, its
   second near the floor (8.17), and Hi-Hi-Low's after its second, its third
   laser still coming out before he lands (4.32, with his ECB only 0.22 off the
-  floor the frame before), and each combo's heights now that its inputs come a
-  frame later than before.
+  floor the frame before), High-Medium's between its lasers (on 30, its second
+  at 20.70), and each combo's heights now that its inputs come a frame later
+  than before.
 - That the turn toward you works after a drift away (a retreating hop).
 - That platform hops land where they aim, and the lasers' heights over the
   platform. Falco's ECB in Jump and Fall isn't the laser's, so a landing after

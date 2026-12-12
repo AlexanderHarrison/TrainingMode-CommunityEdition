@@ -221,7 +221,13 @@ TARGETS_LOW_LINE = 9  # TM_TARGETS_LOW_LINE
 TARGETS_FH_COUNT, TARGETS_COLORS, TARGETS_LOW_LINES = 7, 15, 16
 ORANGE, TEAL = 7, 10  # In the OSD palette, less Off: the colors' defaults.
 TARGETS_DEFAULTS = (0, 0, 0, 0, 0, 0, ORANGE, TEAL, 1, 0)
-TARGETS_COUNT = len(TARGETS_DEFAULTS)
+TARGETS_COUNT = len(TARGETS_DEFAULTS)  # The record's rows.
+# Target Size and Combo Target Size (T11, no version bump), appended after them, are the global
+# flags word's byte 3 bits 3-4 and 5-6: Tiny (0), Small (1) or Actual Size (2), each stored as its
+# distance from its default (Tiny, Small), so the word's zeros read as those and a 3 as the default.
+TARGETS_SIZE, TARGETS_COMBO_SIZE, TARGETS_PREF_COUNT = 10, 11, 12
+TARGETS_SIZES, TARGETS_SIZE_DEFAULTS = 3, (0, 1)
+GLOBAL_TARGET_SIZES = ((TARGETS, TARGETS_SIZE), (TARGETS, TARGETS_COMBO_SIZE))  # In the global flags word.
 # Word 12's six retired bits: Ledgechase's preset (6-8) and action (15-17) in
 # versions 2-8. Every migration to version 24 zeroes them.
 RETIRED_LEDGE_BITS = 7 << 6 | 7 << 15
@@ -1175,10 +1181,13 @@ class ExtensionTests(unittest.TestCase):
         for index, value in ((0, 256), (1, 2), (2, 2), (TARGETS_LINES, 2), (TARGETS_FULL_HOP, TARGETS_FH_COUNT),
                              (TARGETS_DOUBLE_JUMP, 2), (TARGETS_SH_COLOR, TARGETS_COLORS),
                              (TARGETS_FH_COLOR, TARGETS_COLORS), (TARGETS_POINTERS, 2),
-                             (TARGETS_LOW_LINE, TARGETS_LOW_LINES), (TARGETS_COUNT, 1)):
+                             (TARGETS_LOW_LINE, TARGETS_LOW_LINES), (TARGETS_SIZE, TARGETS_SIZES),
+                             (TARGETS_COMBO_SIZE, TARGETS_SIZES), (TARGETS_PREF_COUNT, 1)):
             m.call('Settings_Set', TARGETS, index, value)
         self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), before)
-        self.assertEqual(m.call('Settings_Get', TARGETS, TARGETS_COUNT), 0)
+        self.assertEqual(m.call('Settings_Get', TARGETS, TARGETS_PREF_COUNT), 0)
+        self.assertEqual(tuple(m.call('Settings_Get', TARGETS, i) for i in (TARGETS_SIZE, TARGETS_COMBO_SIZE)),
+                         TARGETS_SIZE_DEFAULTS)
 
     def test_hop_peak_lines_uses_only_word_80_bit_29(self):
         m = self.m
@@ -3642,6 +3651,62 @@ class ExtensionTests(unittest.TestCase):
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, ESCAPE_IC, ESCAPE_IC_PRECISION), 0)
 
+    def test_target_sizes_take_the_global_flags_byte_3_bits_3_to_6(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        sizes = lambda: tuple(m.call('Settings_Get', TARGETS, i) for i in (TARGETS_SIZE, TARGETS_COMBO_SIZE))
+        self.assertEqual(sizes(), TARGETS_SIZE_DEFAULTS)  # No record: Tiny and Small.
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        flags = EXT - COLORS - GLOBALS
+        record = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        self.assertEqual(sizes(), TARGETS_SIZE_DEFAULTS)  # The word's zeros read as the defaults.
+        m.call('TestClearDirty')
+        m.call('Settings_Set', TARGETS, TARGETS_SIZE, 2)  # Actual Size: 2 past Tiny.
+        self.assertEqual((m.call('TestDirty'), sizes()), (1, (2, 1)))
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x00\x00\x00\x10')
+        m.call('Settings_Set', TARGETS, TARGETS_COMBO_SIZE, 0)  # Tiny: 2 past Small, mod 3.
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x00\x00\x00\x50')
+        m.call('Settings_Set', TARGETS, TARGETS_COMBO_SIZE, 1)  # Back to Small: 0.
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x00\x00\x00\x10')
+        for size in range(TARGETS_SIZES):
+            for combo in range(TARGETS_SIZES):
+                m.call('Settings_Set', TARGETS, TARGETS_SIZE, size)
+                m.call('Settings_Set', TARGETS, TARGETS_COMBO_SIZE, combo)
+                self.assertEqual(sizes(), (size, combo))
+        # Handoff Precision and Edgeguard's Camera's top bit, below them in byte 3, and the
+        # word's other bytes are their own.
+        m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 3)
+        m.call('Settings_Set', 11, ESCAPE_IC_DI, 1)
+        m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_HALF)
+        self.assertEqual(sizes(), (2, 2))
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'\x04\x00\x00\x37')  # 2 and 1 stored, camera, precision 3.
+        m.call('Settings_Set', TARGETS, TARGETS_SIZE, 0); m.call('Settings_Set', TARGETS, TARGETS_COMBO_SIZE, 1)
+        self.assertEqual((m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_PRECISION), m.call('Settings_Get', 11, ESCAPE_IC_DI),
+                          m.call('Settings_Get', EDGEGUARD, EG_CAMERA)), (3, 1, EG_CAMERA_HALF))
+        self.assertEqual(bytes(m.cpu.mem_read(flags + 3, 1)), b'\x07')
+        m.call('Settings_Set', EDGEGUARD, EG_CAMERA, 0)
+        record = bytes(m.cpu.mem_read(EXT, REGION_SIZE))  # Normal is the record's word 56 again.
+        m.call('TestClearDirty')
+        m.call('Settings_Set', TARGETS, TARGETS_SIZE, 0)  # No change, no save.
+        m.call('Settings_Set', TARGETS, TARGETS_SIZE, TARGETS_SIZES)  # Out of range is ignored.
+        m.call('Settings_Set', TARGETS, TARGETS_COMBO_SIZE, TARGETS_SIZES)
+        self.assertEqual((m.call('TestDirty'), sizes()), (0, TARGETS_SIZE_DEFAULTS))
+        # A stored 3 isn't a size: it reads as the default. Bit 7 is free and bit 2 is
+        # Edgeguard's: reading ignores them and writing keeps them.
+        m.cpu.mem_write(flags + 3, b'\xFF')
+        self.assertEqual(sizes(), TARGETS_SIZE_DEFAULTS)
+        m.call('Settings_Set', TARGETS, TARGETS_SIZE, 1)
+        self.assertEqual(bytes(m.cpu.mem_read(flags + 3, 1)), b'\xEF')
+        self.assertEqual((sizes(), m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_PRECISION)), ((1, 1), 3))
+        # The record never holds them, and Target Practice's record rows keep their values.
+        self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), record)
+        self.assertEqual(tuple(m.call('Settings_Get', TARGETS, i) for i in range(TARGETS_COUNT)), TARGETS_DEFAULTS)
+        # A version 27 record doesn't own the word: the defaults until it migrates.
+        old = bytearray(record); old[4] = 27
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(tuple(m.call('TMExtension_Read', EXT, TARGETS, i) for i in (TARGETS_SIZE, TARGETS_COMBO_SIZE)),
+                         TARGETS_SIZE_DEFAULTS)
+
     def test_strict_powershield_osd_takes_the_global_flags_byte_0_bit_3(self):
         m = self.m
         EventColorTests.card_ready(m)
@@ -3913,7 +3978,8 @@ class EventColorTests(unittest.TestCase):
         m = self.m
         self.saved_everywhere(m)
         fields = (11, 14, 27, 28, 29, 30, 31, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51, 53, 54, 56)
-        values = {(f, i): m.call('TMExtension_Read', EXT, f, i) for f in fields for i in range(40)}
+        values = {(f, i): m.call('TMExtension_Read', EXT, f, i) for f in fields for i in range(40)
+                  if (f, i) not in GLOBAL_TARGET_SIZES}
         current = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
         old = bytearray(current); old[4] = 26
         m.cpu.mem_write(EXT, bytes(old))
@@ -3922,6 +3988,7 @@ class EventColorTests(unittest.TestCase):
         # and no name color or global flag, since it doesn't own them.
         self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
         self.assertEqual([m.call('TMExtension_Read', EXT, EVENT_COLOR_SLOT, s) for s in range(COLOR_SLOTS)], [0] * COLOR_SLOTS)
+        self.assertEqual(tuple(m.call('TMExtension_Read', EXT, *key) for key in GLOBAL_TARGET_SIZES), TARGETS_SIZE_DEFAULTS)
         m.call('TestClearDirty')
         self.assertEqual(m.call('Settings_Get', 27, 0), values[27, 0])  # Reading migrates it,
         self.assertEqual(m.call('TestDirty'), 1)  # and saves.
@@ -3942,7 +4009,7 @@ class EventColorTests(unittest.TestCase):
             m.call('Settings_Set', EVENT_COLOR_SLOT, slot, (slot * 5 + 1) % 16)
         fields = (11, 14, 27, 28, 29, 30, 31, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51, 53, 54, 56)
         values = {(f, i): m.call('TMExtension_Read', EXT, f, i) for f in fields for i in range(40)
-                  if (f, i) not in ((11, THREAT_LINES), (11, THREAT_LINES_YOU))}
+                  if (f, i) not in ((11, THREAT_LINES), (11, THREAT_LINES_YOU)) + GLOBAL_TARGET_SIZES}
         current, colors = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors()
         old = bytearray(current); old[4] = 27
         m.cpu.mem_write(EXT, bytes(old))
@@ -3951,6 +4018,7 @@ class EventColorTests(unittest.TestCase):
         # 28 does, and no global flag, since it doesn't own them.
         self.assertEqual({key: m.call('TMExtension_Read', EXT, *key) for key in values}, values)
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, THREAT_LINES), 0)
+        self.assertEqual(tuple(m.call('TMExtension_Read', EXT, *key) for key in GLOBAL_TARGET_SIZES), TARGETS_SIZE_DEFAULTS)
         m.call('TestClearDirty')
         self.assertEqual(m.call('Settings_Get', 27, 0), values[27, 0])  # Reading migrates it,
         self.assertEqual(m.call('TestDirty'), 1)  # and saves.
