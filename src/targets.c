@@ -146,7 +146,7 @@ static float Spread(float radius) { return radius + TICK_OUT + SIDE_GAP / 2; }
  * jump lines in jump_lines.h, which Grabs-ercise shares. */
 
 enum options_main {
-    OPT_RETRY, OPT_STAGE, OPT_CHARACTER, OPT_FREEPRACTICE, OPT_SIZE, OPT_SHDL, OPT_FULL_HOP, OPT_COMBO_SIZE,
+    OPT_RETRY, OPT_STAGE, OPT_CHARACTER, OPT_FREEPRACTICE, OPT_SIZE, OPT_COMBO_SIZE, OPT_SHDL, OPT_FULL_HOP,
     OPT_LINES, OPT_SH_COLOR, OPT_FH_COLOR, OPT_LOW_LINE, OPT_DOUBLE_JUMP, OPT_POINTERS, OPT_COUNTER, OPT_DEFAULTS,
     OPT_EXIT, OPT_COUNT
 };
@@ -249,6 +249,18 @@ static EventOption Options_Main[OPT_COUNT] = {
         .OnChange = ChangeSize,
     },
     {
+        .kind = OPTKIND_STRING,
+        .value_num = TM_TARGETS_SIZE_COUNT,
+        .name = "Combo Target Size",
+        .desc = {"How big SH Double Lasers' and FH Multi Lasers'",
+                 "targets are: Small by default, three times Tiny's",
+                 "width, so a laser a frame off still hits. Free",
+                 "Practice only. Saved."},
+        .values = SizeText,
+        .disable = 1,
+        .OnChange = ChangeComboSize,
+    },
+    {
         .kind = OPTKIND_TOGGLE,
         .name = DoubleLasersName,
         .desc = {"About half the targets come in pairs for one short",
@@ -269,18 +281,6 @@ static EventOption Options_Main[OPT_COUNT] = {
         .values = FullHopText,
         .disable = 1,
         .OnChange = ChangeFullHop,
-    },
-    {
-        .kind = OPTKIND_STRING,
-        .value_num = TM_TARGETS_SIZE_COUNT,
-        .name = "Combo Target Size",
-        .desc = {"How big SH Double Lasers' and FH Multi Lasers'",
-                 "targets are: Small by default, three times Tiny's",
-                 "width, so a laser a frame off still hits. Free",
-                 "Practice only. Saved."},
-        .values = SizeText,
-        .disable = 1,
-        .OnChange = ChangeComboSize,
     },
     {
         .kind = OPTKIND_TOGGLE,
