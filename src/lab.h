@@ -987,6 +987,7 @@ static const char *LabOSD_ColorNames[] = { TM_OSD_COLOR_NAMES };
 #define LABOSD_THREAT_LINES (TM_SETTINGS_OSDS + 14)
 #define LABOSD_THREAT_LINES_YOU (TM_SETTINGS_OSDS + 15)
 #define LABOSD_TRAILS_BEHIND (TM_SETTINGS_OSDS + 16)
+#define LABOSD_FULL_CHARGE (TM_SETTINGS_OSDS + 17)
 static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_STRING,
@@ -1224,6 +1225,14 @@ static EventOption LabOptions_OSDs[] = {
                  "You see the move itself, with the trail around it.",
                  "Does nothing while both trails are Off."},
         .OnChange = Lab_ChangeGlobalBehind,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_FULL_CHARGE_NAME,
+        .desc = {"Every charge move comes out fully charged, for everyone.",
+                 "Samus, DK, Mewtwo, Sheik, Marth, Roy, the Links, Luigi,",
+                 "Pikachu, Pichu, Puff, Ness, Zelda and Kirby's copies."},
+        .OnChange = Lab_ChangeGlobalCue,
     },
 };
 

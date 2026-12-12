@@ -76,6 +76,10 @@
 /* Editor-only logical rows 43..48, one per TMLine: the line colors, the
  * Global Overlays & Gameplay page's legend in its bottom-right corner. */
 #define TM_GLOBAL_LINE_COLOR_ROW 43
+/* Editor-only logical row 49, past the line colors: Full Charge B Moves,
+ * under Infinite Shields in character gameplay. */
+#define TM_GLOBAL_FULL_CHARGE_ROW 49
+#define TM_GLOBAL_FULL_CHARGE_NAME "Full Charge B Moves"
 #define TM_GLOBAL_LINE_COLOR_NAMES "Double Jump Lines", "Full Hop Lines", "Short Hop Lines", "Dash Lines", "Wavedash Lines",     "Drop-Through Lines"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
@@ -157,12 +161,15 @@ enum TMSettingsFlag {
      * which draws the global Very Fast or Instant trails behind the fighters
      * and items, as See-Thru draws them translucent. */
     TM_FLAG_TRAILS_BEHIND,
+    /* Global flags word bit 5 (T11, no version bump): Full Charge B Moves,
+     * every charge move fully charged every time (src/full_charge_game.c). */
+    TM_FLAG_FULL_CHARGE,
 };
 /* Flags whose bit lives in the extension, not the full core record. */
 #define TM_EXTENSION_FLAG(index) ((index) == TM_FLAG_RANDALL || (index) == TM_FLAG_DONT_RESET_TIMERS || \
     (index) == TM_FLAG_BLAST_ZONES || (index) == TM_FLAG_INVINCIBILITY_ENDING || (index) == TM_FLAG_DEBUG_CONSOLE_OFF || \
     (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT || (index) == TM_FLAG_THREAT_LINES || \
-    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND)
+    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {

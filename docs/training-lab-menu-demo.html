@@ -299,10 +299,11 @@
     option('Recent Position', 'Feedback', 'Applies to Recent; stable layouts use the top left.', ['HUD', 'Sides', 'Top Left', 'Top Right'], 0, 'Global'),
     { label: 'L/R: OSD Page', group: 'Context', purpose: 'Native game: L/R while paused selects an OSD page. Menu page bindings need separate review.', info: true, scope: 'Input help' }
   ], 'Global — saved across events');
-  add('global-visuals', 'Global Visuals & Shields', 'Choose shared trail profiles, fighter cues, and shield refill.', [
+  add('global-visuals', 'Global Visuals & Shields', 'Choose shared trail profiles, fighter cues, shield refill and full charges.', [
     ...named(['Hitbox Trails Very Fast', 'Hitbox Trails Instant'], 'Trails', 'Global trail profiles override local choices; Both On uses the Very Fast union.', 'Global'),
     ...named(['Missed L Cancel', 'Run Turnaround', 'Actionable Yellow>Green', 'Invincibility Overlay'], 'Fighter Cues', 'Shared fighter cue; independent of text OSD suppression.', 'Global'),
-    option('Infinite Shields', 'Shield Rule', 'Global full-health refill overrides local shield choices.', ['Off', 'On'], 0, 'Global')
+    option('Infinite Shields', 'Shield Rule', 'Global full-health refill overrides local shield choices.', ['Off', 'On'], 0, 'Global'),
+    option('Full Charge B Moves', 'Gameplay', 'Every charge move comes out fully charged, for every fighter and Kirby’s copies.', ['Off', 'On'], 0, 'Global')
   ], 'Global — saved across events');
   add('stage-rng', 'Stage & RNG', 'Show controls relevant to the current stage and fighters.', [link('Stage Options', 'stage'), link('Character RNG', 'rng')]);
   add('stage', 'Stage Options', 'Set platform heights on Fountain of Dreams.', named(['Left Platform Height', 'Right Platform Height'], 'Context', 'Choose this platform’s height.', 'Training Lab', ['Random', 'Hidden', ...Array.from({length: 41}, (_, i) => (12.375 + 0.375 * i).toFixed(3))]));

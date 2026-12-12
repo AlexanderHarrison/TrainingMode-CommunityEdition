@@ -34,7 +34,7 @@ LLINK(LabLink_Tools, "OSD Tools", LabUI_Tools, "Create feedback from the human a
 LLINK(LabLink_Movement, "Movement & Landing OSDs", LabUI_Movement, "Choose movement and landing OSD colors.");
 LLINK(LabLink_Combat, "Combat & Defense OSDs", LabUI_Combat, "Choose combat, grab and defense OSD colors.");
 LLINK(LabLink_Timing, "Action Timing OSDs", LabUI_Timing, "Choose action and interrupt OSD colors.");
-LLINK(LabLink_GlobalVisuals, "Global Visuals & Shields", LabUI_GlobalVisuals, "Shared trails, fighter cues and shield refill.");
+LLINK(LabLink_GlobalVisuals, "Global Visuals & Shields", LabUI_GlobalVisuals, "Shared trails, fighter cues, shield refill and full charges.");
 LLINK(LabLink_GlobalTrails, "Hitbox Trails", LabUI_GlobalTrails, "Very Fast or Instant trails in every match, see-thru or behind.");
 static EventOption LabLink_ChangeStage = { .kind = OPTKIND_MENU, .name = "Change Stage", .menu = &StageSwap_Menu,
     .desc = { "Restart on another tournament-legal stage.", "Lab settings are kept; recordings and saved positions are cleared." } };
@@ -168,9 +168,9 @@ static EventMenuRow LabUI_GlobalVisuals_rows[] = {
     LREF(LabLink_GlobalTrails, 1),
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 5, 3), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 6, 3), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 7, 3),
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 9, 3), LR(LabOptions_OSDs, LABOSD_INVINCIBILITY_ENDING, 3),
-    LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 8, 4),
+    LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 8, 4), LR(LabOptions_OSDs, LABOSD_FULL_CHARGE, 4),
 };
-LMENU(LabUI_GlobalVisuals, "Global Visuals & Shields", "Shared trails, fighter cues and full shield refill.");
+LMENU(LabUI_GlobalVisuals, "Global Visuals & Shields", "Shared trails, fighter cues, full shield refill and full charges.");
 static EventMenuRow LabUI_GlobalTrails_rows[] = {
     LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 3, 1), LR(LabOptions_OSDs, TM_SETTINGS_OSDS + 4, 1),
     LR(LabOptions_OSDs, LABOSD_TRAILS_TRANSLUCENT, 3), LR(LabOptions_OSDs, LABOSD_TRAILS_BEHIND, 3),

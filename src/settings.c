@@ -16,7 +16,7 @@ const uint8_t TMSettings_OSDIDs[TM_SETTINGS_OSDS] = {
  * overlays (Hitbox Trails Very Fast and Instant, Hitbox Trails See-Thru
  * and Behind, the flashes, Invincibility Overlay with Invincibility Stoplight under it,
  * and Threat Range Lines' two rows, every fighter's and only yours), then
- * character gameplay (Infinite Shields). The right column has the stage
+ * character gameplay (Infinite Shields, Full Charge B Moves). The right column has the stage
  * overlays (Blast Zones, Randall, Randall Timer Minimap under Randall
  * Overlay), the match clock (Don't Reset Timers), the development builds'
  * Disable Dev Debug Menu (a gap in release builds), and in the bottom-right
@@ -29,7 +29,7 @@ const uint8_t TMSettings_EditorIDs[TM_EDITOR_PAGES][TM_EDITOR_ROWS] = {
     { 0,1,20,19,5,8,30,255,3,16,27,18,28,255,255,
       9,10,24,12,255,21,22,255,26,13,14,255,29,6, },
     { 2,4,TM_GLOBAL_TRAIL_TRANSLUCENT_ROW,TM_GLOBAL_TRAIL_BEHIND_ROW,7,17,11,25,TM_GLOBAL_INVINCIBILITY_ENDING_ROW,
-      TM_GLOBAL_THREAT_LINES_ROW,TM_GLOBAL_THREAT_LINES_YOU_ROW,255,23,255,255,
+      TM_GLOBAL_THREAT_LINES_ROW,TM_GLOBAL_THREAT_LINES_YOU_ROW,255,23,TM_GLOBAL_FULL_CHARGE_ROW,255,
       TM_GLOBAL_BLAST_ZONES_ROW,31,TM_GLOBAL_RANDALL_TIMER_ROW,255,TM_GLOBAL_DONT_RESET_TIMERS_ROW,255,
       TM_EDITOR_DEBUG_CONSOLE_OFF,255,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_DOUBLE_JUMP,
       TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_FULL_HOP,TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_SHORT_HOP,
@@ -70,6 +70,7 @@ int TMSettings_NativeFlag(unsigned row) {
     case TM_GLOBAL_RANDALL_TIMER_ROW: return TM_FLAG_RANDALL_TIMER;
     case TM_GLOBAL_THREAT_LINES_ROW: return TM_FLAG_THREAT_LINES;
     case TM_GLOBAL_THREAT_LINES_YOU_ROW: return TM_FLAG_THREAT_LINES_YOU;
+    case TM_GLOBAL_FULL_CHARGE_ROW: return TM_FLAG_FULL_CHARGE;
     default: return -1;
     }
 }

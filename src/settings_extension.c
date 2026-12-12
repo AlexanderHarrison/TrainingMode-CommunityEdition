@@ -596,8 +596,9 @@ static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
 /* The global flags word is the 4 bytes before the colors (TM_GLOBALS_OFFSET).
  * Threat Range Lines (T11) is its byte 0 bit 0, its human players' version
  * bit 1, Escape ICs Grab's Escape DI bit 2 and the powershield events' Strict
- * Powershield OSD bit 3, and Hitbox Trails Behind bit 4 (T11, none with a
- * version bump: every record that owns the word zeroed it), each Off as 0. The double
+ * Powershield OSD bit 3, Hitbox Trails Behind bit 4 and Full Charge B Moves
+ * bit 5 (T11, none with a version bump: every record that owns the word
+ * zeroed it), each Off as 0. The double
  * jump's, the dash's, the wavedash's and the platform drop's line colors (T11,
  * no version bump either) are byte 1's low nibble, its high nibble, byte 2's
  * low nibble and its high nibble, each stored as its distance from its default
@@ -608,14 +609,15 @@ static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
  * Practice's Target Size and Combo Target Size (T11, no version bump either)
  * are byte 3's bits 3..4 and 5..6, each stored as its distance from its
  * default (Tiny and Small), so the zeros read as those; a stored 3 isn't a
- * size and reads as the default. The other 4 bits are free: byte 0's bits
- * 5..7 for On/Offs, and byte 3's bit 7. */
+ * size and reads as the default. The other 3 bits are free: byte 0's bits
+ * 6..7 for On/Offs, and byte 3's bit 7. */
 static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SIZE; }
 #define THREAT_LINES_BIT 0x01u
 #define THREAT_LINES_YOU_BIT 0x02u
 #define ESCAPE_IC_DI_BIT 0x04u
 #define STRICT_POWERSHIELD_OSD_BIT 0x08u
 #define TRAILS_BEHIND_BIT 0x10u
+#define FULL_CHARGE_BIT 0x20u
 #define ESCAPE_IC_PRECISION_BYTE 3
 #define ESCAPE_IC_PRECISION_MASK 3u
 /* Edgeguard's Camera was Normal / Zoomed Out, word 56's bit 30. Half Zoomed
@@ -663,7 +665,8 @@ static unsigned global_bit(unsigned field,unsigned index) {
     return index==TM_FLAG_THREAT_LINES?THREAT_LINES_BIT:index==TM_FLAG_THREAT_LINES_YOU?THREAT_LINES_YOU_BIT:
         index==TM_FLAG_ESCAPE_IC_DI?ESCAPE_IC_DI_BIT:
         index==TM_FLAG_STRICT_POWERSHIELD_OSD?STRICT_POWERSHIELD_OSD_BIT:
-        index==TM_FLAG_TRAILS_BEHIND?TRAILS_BEHIND_BIT:0;
+        index==TM_FLAG_TRAILS_BEHIND?TRAILS_BEHIND_BIT:
+        index==TM_FLAG_FULL_CHARGE?FULL_CHARGE_BIT:0;
 }
 /* A line color kept in the global flags word, or 0 for any other setting. */
 static int global_line(unsigned field,unsigned index) {
