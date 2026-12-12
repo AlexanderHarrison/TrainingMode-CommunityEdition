@@ -60,14 +60,14 @@ LOW_LASER_LOW_LINE = 4  # TM_LOW_LASER_LOW_LINE: word 12 bit 15.
 # Recovery masks: Fox, Falco, Sheik, Falcon, Marth, then (word 64, version 19)
 # Yoshi, Peach, Luigi, Dr. Mario, Ice Climbers, Jigglypuff, Samus. Then Player
 # Position (At Ledge / Close / Halfway / Mid Stage) in word 60's spare bits 30-31,
-# Camera (Normal / Zoomed Out) in word 56's spare bit 30, Side (Random / Left /
+# Camera (Normal / Half Zoomed Out / Zoomed Out) in word 56's spare bit 30, Side (Random / Left /
 # Right) in word 20's spare bits 24-25, Fox's and Falco's side-B rows after
 # their first six in word 68's spare bits 19-23 and 24-28, and Knockback
 # Distance, stored plus 1 so 0 is a save from before it, in bits 29-31. Then
 # word 72's spare bits: Firefox and Firebird To Ledge in 10 and 11, and Luigi's
 # Up B Sweetspot and Backflip Jump Sweetspot in 12-13. Then the Player and CPU
 # Up-B Overlays (T10) in word 12's retired bits 16-17, owned from version 24.
-EDGEGUARD_COUNTS = (301, 301, 91, 91, 999, 1000, 1000, 7, 64, 64, 64, 32, 16, 32, 32, 32, 32, 8, 16, 32, 4, 2, 3, 32, 32, 6, 2, 2, 4,
+EDGEGUARD_COUNTS = (301, 301, 91, 91, 999, 1000, 1000, 7, 64, 64, 64, 32, 16, 32, 32, 32, 32, 8, 16, 32, 4, 3, 3, 32, 32, 6, 2, 2, 4,
                     2, 2)
 EDGEGUARD_DEFAULTS = (100, 120, 45, 60, 0, 50, 80, 1, 1, 1, 7, 3, 3, 7, 7, 7, 3, 3, 15, 15, 1, 0, 0, 0, 0, 0, 0, 0, 0,
                       0, 0)
@@ -75,6 +75,9 @@ EG_COUNT = len(EDGEGUARD_COUNTS)
 EG_FIRST_NEW = 13  # TM_EG_RECOVERY_YOSHI: the first index added after version 18
 EG_POSITION = 20  # TM_EG_PLAYER_POSITION
 EG_CAMERA = 21  # TM_EG_CAMERA
+# Its choices in menu order. Zoomed Out keeps the stored 1 it had in word 56 bit 30; Half Zoomed Out
+# (T11, no version bump) is stored as 2, its top bit the global flags word's byte 3 bit 2.
+EG_CAMERA_HALF, EG_CAMERA_ZOOMED_OUT = 1, 2
 EG_SIDE = 22  # TM_EG_SIDE
 EG_FOX_SIDEB, EG_FALCO_SIDEB = 23, 24  # TM_EG_RECOVERY_FOX_SIDEB, TM_EG_RECOVERY_FALCO_SIDEB
 EG_KB_DISTANCE = 25  # TM_EG_KB_DISTANCE
@@ -1405,7 +1408,7 @@ class ExtensionTests(unittest.TestCase):
         self.version_23_record()  # Word 12's settings around the bits.
         m.call('Settings_Set', TARGETS, TARGETS_FULL_HOP, 6)
         m.call('Settings_Set', LOW_LASER, LOW_LASER_LOW_LINE, 1)
-        m.call('Settings_Set', EDGEGUARD, EG_CAMERA, 1); m.call('Settings_Set', EDGEGUARD, EG_LUIGI2, 3)
+        m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_ZOOMED_OUT); m.call('Settings_Set', EDGEGUARD, EG_LUIGI2, 3)
         before = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
         word = lambda record: int.from_bytes(record[12:16], 'little')
         overlays = lambda: (m.call('Settings_Get', EDGEGUARD, EG_UPB_PLAYER), m.call('Settings_Get', EDGEGUARD, EG_UPB_CPU))
@@ -2301,23 +2304,64 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(tuple(m.call('Settings_Get', EDGEGUARD, i) for i in range(EG_POSITION)),
                          EDGEGUARD_DEFAULTS[:EG_POSITION])
 
-    def test_edgeguard_camera_reads_normal_from_existing_saves_and_uses_only_word_56_bit_30(self):
+    def test_edgeguard_camera_keeps_zoomed_out_in_word_56_bit_30_and_half_zoomed_out_in_the_global_flags(self):
         m = self.m
+        EventColorTests.card_ready(m)  # So a change saves.
         self.assertEqual(m.call('Settings_Get', EDGEGUARD, EG_CAMERA), 0)  # Normal without a record.
         m.call('Settings_Set', COSTUME, 0, 1)  # Create the record.
-        # A new record, like every record from before this setting, has bit 30 of word 56 clear.
+        flags = EXT - COLORS - GLOBALS
+        # A new record, like every record from before this setting, has bit 30 of word 56 clear,
+        # and every record that owns the global flags zeroed them.
         self.assertEqual(int.from_bytes(m.cpu.mem_read(EXT + 56, 4), 'little') >> 30, 0)
+        self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), bytes(GLOBALS))
         before = bytearray(m.cpu.mem_read(EXT, REGION_SIZE))
-        for camera in (1, 0, 1):
+        for camera, low, top in ((EG_CAMERA_ZOOMED_OUT, 1, 0), (EG_CAMERA_HALF, 0, 1), (0, 0, 0),
+                                 (EG_CAMERA_HALF, 0, 1), (EG_CAMERA_ZOOMED_OUT, 1, 0)):
+            m.call('TestClearDirty')
             m.call('Settings_Set', EDGEGUARD, EG_CAMERA, camera)
-            self.assertEqual(m.call('Settings_Get', EDGEGUARD, EG_CAMERA), camera)
+            # Each change saves, Half Zoomed Out's too, though it may leave the record as it was.
+            self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', EDGEGUARD, EG_CAMERA)), (1, camera))
             after = bytearray(m.cpu.mem_read(EXT, REGION_SIZE))
-            self.assertEqual(int.from_bytes(after[56:60], 'little') >> 30, camera)
+            self.assertEqual(int.from_bytes(after[56:60], 'little') >> 30, low)
+            self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), bytes((0, 0, 0, top << 2)))
             # Nothing else in the record changes, including the CPU percents in word 56.
             after[59] &= 0xBF
             self.assertEqual(bytes(after), bytes(before))
+        m.call('TestClearDirty')
+        m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_ZOOMED_OUT)  # No change, no save.
+        m.call('Settings_Set', EDGEGUARD, EG_CAMERA, 3)  # Out of range is ignored.
+        self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', EDGEGUARD, EG_CAMERA)), (0, EG_CAMERA_ZOOMED_OUT))
         self.assertEqual(tuple(m.call('Settings_Get', EDGEGUARD, i) for i in range(EG_CAMERA)),
                          EDGEGUARD_DEFAULTS[:EG_CAMERA])
+        # Escape ICs Grab's Handoff Precision shares byte 3: each keeps the other's bits.
+        m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_HALF)
+        m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 3)
+        self.assertEqual(bytes(m.cpu.mem_read(flags + 3, 1)), b'\x07')
+        self.assertEqual(m.call('Settings_Get', EDGEGUARD, EG_CAMERA), EG_CAMERA_HALF)
+        m.call('Settings_Set', EDGEGUARD, EG_CAMERA, 0)
+        self.assertEqual((bytes(m.cpu.mem_read(flags + 3, 1)), m.call('Settings_Get', ESCAPE_IC, ESCAPE_IC_PRECISION)),
+                         (b'\x03', 3))
+        m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 0)
+        # Byte 3's free bits are ignored and kept.
+        m.cpu.mem_write(flags + 3, b'\xF8')
+        self.assertEqual(m.call('Settings_Get', EDGEGUARD, EG_CAMERA), 0)
+        m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_HALF)
+        self.assertEqual(bytes(m.cpu.mem_read(flags + 3, 1)), b'\xFC')
+        m.call('Settings_Set', EDGEGUARD, EG_CAMERA, 0)
+        self.assertEqual(bytes(m.cpu.mem_read(flags + 3, 1)), b'\xF8')
+        m.cpu.mem_write(flags + 3, b'\x00')
+        # Both bits, a stored 3, aren't a choice: they read as Normal.
+        m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_ZOOMED_OUT)
+        m.cpu.mem_write(flags + 3, b'\x04')
+        self.assertEqual(m.call('TMExtension_Read', EXT, EDGEGUARD, EG_CAMERA), 0)
+        # A version 27 record doesn't own the global flags: it reads word 56's bit alone, so a
+        # saved Zoomed Out stays Zoomed Out.
+        old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 27
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, EDGEGUARD, EG_CAMERA), EG_CAMERA_ZOOMED_OUT)
+        old[59] &= 0xBF
+        m.cpu.mem_write(EXT, bytes(old))
+        self.assertEqual(m.call('TMExtension_Read', EXT, EDGEGUARD, EG_CAMERA), 0)
 
     def test_edgeguard_side_reads_random_from_existing_saves_and_uses_only_word_20_bits_24_25(self):
         m = self.m
@@ -3824,6 +3868,7 @@ class EventColorTests(unittest.TestCase):
                 m.call('Settings_Set', field, index, 1)
         # Not the record's: the global flags word's, which only version 28 owns.
         m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 0)
+        m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_ZOOMED_OUT)  # Half Zoomed Out's 1 is too.
         m.call('Settings_Set', GRABS, 18, 37)  # CPU Percent Min, in word 88.
         m.call('Settings_Set', 11, 12, 1)  # Invincibility Stoplight, word 80.
         m.call('Settings_Set', 14, 27, 3)  # Act OoAttack's palette, byte 8.

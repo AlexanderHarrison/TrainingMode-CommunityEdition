@@ -350,7 +350,8 @@ enum TMAttackShieldPreference {
 /* Custom Knockback ranges, then the percents, then Knockback Height and one
  * recovery-toggle mask per CPU (bit N = row N of that CPU's recovery menu).
  * Append; the CPUs from Yoshi on live in a later TYEX word. Player Position
- * uses word 60's spare top bits, Camera (Normal / Zoomed Out) word 56's bit 30,
+ * uses word 60's spare top bits, Camera (Normal / Half Zoomed Out / Zoomed Out)
+ * word 56's bit 30, with its top bit (T11) in the global flags word's byte 3,
  * Side word 20's bits 24-25. Fox's and Falco's side-B rows past their first
  * six are a second 5-bit mask each, in word 68's bits 19-23 and 24-28.
  * Knockback Height took over Hit Strength's field; Knockback Distance, word
@@ -602,6 +603,10 @@ enum TMUpBMarth { TM_UPB_MARTH_FSMASH, TM_UPB_MARTH_DTILT, TM_UPB_MARTH_OFF, TM_
 enum { TM_EG_SIDE_RANDOM, TM_EG_SIDE_LEFT, TM_EG_SIDE_RIGHT, TM_EG_SIDE_COUNT };
 #define TM_EG_KB_HEIGHT_COUNT 7 /* Random, five heights, Custom. */
 #define TM_EG_KB_DISTANCE_COUNT 5 /* Random, four distances. */
+/* Edgeguard Camera choices, in menu order. Zoomed Out was the only zoom until
+ * T11, so it keeps its stored 1 and Half Zoomed Out is stored as 2
+ * (settings_extension.c). */
+enum { TM_EG_CAMERA_NORMAL, TM_EG_CAMERA_HALF, TM_EG_CAMERA_ZOOMED_OUT, TM_EG_CAMERA_COUNT };
 /* Edgeguard Player Position choices, ledge to center. Close is the original spot. */
 enum { TM_EG_POSITION_AT_LEDGE, TM_EG_POSITION_CLOSE, TM_EG_POSITION_HALFWAY,
     TM_EG_POSITION_MID_STAGE, TM_EG_POSITION_COUNT };

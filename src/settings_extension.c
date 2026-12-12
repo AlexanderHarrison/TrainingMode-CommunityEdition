@@ -106,7 +106,9 @@ static const ExtensionPreference ledge_preferences[TM_LEDGECHASE_PREF_COUNT] = {
  * Player Position takes word 60's spare bits 30..31, which every record that
  * owns word 60 zeroed. It is stored as an offset from Close so those zero bits
  * read as Close, the original spot, with no version bump. Camera takes word
- * 56's spare bit 30 the same way: zero is Normal. Side takes word 20's spare
+ * 56's spare bit 30 the same way: zero is Normal. Its Half Zoomed Out (T11)
+ * found no room in the record, so it's a top bit in the global flags word
+ * (EG_CAMERA_TOP_BIT). Side takes word 20's spare
  * bits 24..25: zero is Random. Word 20's padding is kept through migrations,
  * so only a Settings_Set writes Side; an invalid 3 reads as Random. The Player
  * and CPU Up-B Overlays (T10) take word 12's bits 16..17, two of the retired
@@ -128,7 +130,7 @@ static const ExtensionPreference edgeguard_preferences[TM_EG_PREF_COUNT] = {
     /* word 60 again: Player Position */
     {30,2,TM_EG_POSITION_COUNT,TM_EG_POSITION_CLOSE},
     /* word 56 again: Camera */
-    {30,1,2,0},
+    {30,1,TM_EG_CAMERA_COUNT,0},
     /* word 20: Side */
     {24,2,TM_EG_SIDE_COUNT,TM_EG_SIDE_RANDOM},
     /* word 68: Fox's and Falco's side-B rows after their first six, Knockback Distance */
@@ -596,8 +598,9 @@ static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
  * low nibble and its high nibble, each stored as its distance from its default
  * (TMLine). Escape ICs Grab's Handoff Precision (T11, no version bump either)
  * is byte 3's bits 0..1, stored as itself: Perfect, its default, is 0, and
- * every 2-bit value is a choice. The other 10 bits are free: byte 0's bits
- * 4..7 for On/Offs, and byte 3's bits 2..7. */
+ * every 2-bit value is a choice. Edgeguard's Camera (T11, no version bump
+ * either) keeps its top bit in byte 3's bit 2 (EG_CAMERA_TOP_BIT). The other 9
+ * bits are free: byte 0's bits 4..7 for On/Offs, and byte 3's bits 3..7. */
 static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SIZE; }
 #define THREAT_LINES_BIT 0x01u
 #define THREAT_LINES_YOU_BIT 0x02u
@@ -605,6 +608,17 @@ static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SI
 #define STRICT_POWERSHIELD_OSD_BIT 0x08u
 #define ESCAPE_IC_PRECISION_BYTE 3
 #define ESCAPE_IC_PRECISION_MASK 3u
+/* Edgeguard's Camera was Normal / Zoomed Out, word 56's bit 30. Half Zoomed
+ * Out (T11) is stored as 2, its top bit here, so a saved Zoomed Out keeps its
+ * 1; the menu lists it between them (EG_CAMERA_STORED, the mapping Up-B
+ * Sweetspot's Marth uses). A stored 3 isn't a choice, and reads as Normal.
+ * Only a version 28 record owns the word: an older one reads its bit alone. */
+#define EG_CAMERA_TOP_BYTE 3
+#define EG_CAMERA_TOP_BIT 0x04u
+#define EG_CAMERA_STORED(value) ((value)?3-(value):0)
+#define IS_EG_CAMERA(field,index) ((field)==TM_SETTING_EDGEGUARD && (index)==TM_EG_CAMERA)
+typedef char TMExtension_EdgeguardCamera[(TM_EG_CAMERA_COUNT==3 && TM_EG_CAMERA_ZOOMED_OUT==2 &&
+    !(EG_CAMERA_TOP_BIT&ESCAPE_IC_PRECISION_MASK)) ? 1 : -1];
 typedef char TMExtension_EscapeICPrecision[(TM_ESC_IC_PRECISION_COUNT==ESCAPE_IC_PRECISION_MASK+1 &&
     TM_ESC_IC_PRECISION==TM_ESC_IC_PREF_COUNT-1) ? 1 : -1];
 /* Escape ICs Grab's Handoff Precision, kept in the global flags word. */
@@ -827,6 +841,10 @@ static unsigned preference_value(const uint8_t *r,unsigned field,unsigned index)
     unsigned top=top_bit(field,index);
     if(top) value|=((r[top/8]>>(top%8))&1)<<p->width;
     if(field==TM_SETTING_UPB_SWEETSPOT && index==TM_UPB_MARTH) value=UPB_MARTH_STORED(value);
+    if(IS_EG_CAMERA(field,index)) {
+        if(supported(r) && (globals((uint8_t *)r)[EG_CAMERA_TOP_BYTE]&EG_CAMERA_TOP_BIT)) value|=2;
+        value=EG_CAMERA_STORED(value);
+    }
     /* Only a version 23 or later record owns word 80. */
     if(is_tech_followup(field,index) && (full(r) || version23(r) || version24(r) || version25(r)))
         value|=((read_bits(r,GRABS_OFFSET)>>TECH_FOLLOWUP_HIGH_SHIFT)&TECH_FOLLOWUP_HIGH_MASK)<<p->width;
@@ -838,6 +856,7 @@ static void set_preference(uint8_t *r,unsigned field,unsigned index,unsigned val
     if(field==TM_SETTING_LEDGEGRAB_RESET) value=LEDGEGRAB_RESET_STORED(value);
     if(field==TM_SETTING_GRAB_PUNISH && index==TM_GP_RELEASE_HITS) value=!value;
     if(field==TM_SETTING_UPB_SWEETSPOT && index==TM_UPB_MARTH) value=UPB_MARTH_STORED(value);
+    if(IS_EG_CAMERA(field,index)) value=EG_CAMERA_STORED(value);
     if(IS_GRABS_STANDING(field,index)) value=GRABS_STANDING_STORED(value);
     else if(field==TM_SETTING_PASSING || field==TM_SETTING_COOP_PASSING || IS_ESCAPE(field) || IS_TARGETS_WORD_84(field,index))
         value=PASS_STORED(p,value);
@@ -849,6 +868,11 @@ static void set_preference(uint8_t *r,unsigned field,unsigned index,unsigned val
     if(top) {
         uint8_t *byte=&r[top/8], bit=1u<<top%8;
         *byte=value>>p->width?*byte|bit:*byte&~bit;
+    }
+    /* Only a version 28 record owns the global flags word. */
+    if(IS_EG_CAMERA(field,index) && supported(r)) {
+        uint8_t *byte=&globals(r)[EG_CAMERA_TOP_BYTE];
+        *byte=value>>p->width?*byte|EG_CAMERA_TOP_BIT:*byte&~EG_CAMERA_TOP_BIT;
     }
     if(is_tech_followup(field,index) && supported(r)) {
         unsigned high=read_bits(r,GRABS_OFFSET)&~(TECH_FOLLOWUP_HIGH_MASK<<TECH_FOLLOWUP_HIGH_SHIFT);
@@ -1247,6 +1271,9 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
     uint8_t globals_before=threat?globals(r)[0]:0;
     uint8_t precision_before=precision?globals(r)[ESCAPE_IC_PRECISION_BYTE]:0;
+    /* Half Zoomed Out's top bit is outside the record. */
+    int camera=IS_EG_CAMERA(field,index);
+    uint8_t camera_before=camera?globals(r)[EG_CAMERA_TOP_BYTE]:0;
     uint8_t line_before=line?*line_byte(r,index):0;
     if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r)) TMExtension_Prepare(r);
     else if(!supported(r)) TMExtension_Init(r);
@@ -1277,6 +1304,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     if(name && event_colors(r)[index/2]!=name_before) return 1;
     if(threat && globals(r)[0]!=globals_before) return 1;
     if(precision && globals(r)[ESCAPE_IC_PRECISION_BYTE]!=precision_before) return 1;
+    if(camera && globals(r)[EG_CAMERA_TOP_BYTE]!=camera_before) return 1;
     if(line && *line_byte(r,index)!=line_before) return 1;
     for(unsigned i=0;i<TM_EXTENSION_SIZE;++i) if(before[i]!=r[i]) return 1;
     return 0;

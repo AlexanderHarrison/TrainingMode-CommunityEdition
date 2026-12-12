@@ -542,7 +542,7 @@ static void ChangeBlastZones(GOBJ *menu_gobj, int value) {
 
 static void ChangeCamera(GOBJ *menu_gobj, int value) {
     TM_SetSetting(TM_SETTING_EDGEGUARD, TM_EG_CAMERA, value);
-    ZoomCamera_Apply(value);
+    ZoomCamera_Apply(ZOOM_CAMERA_HALF_ZOOM(value));
 }
 
 static void ChangePlayerUpBOverlay(GOBJ *menu_gobj, int value) {
@@ -663,9 +663,9 @@ void Event_Init(GOBJ *gobj) {
     GetLedgePositions(ledge_positions);
 
     // Fighters fall far below the stage here, so Zoomed Out also keeps the
-    // bottom blast zone in view. The GObj's cleanup restores the stage's
-    // camera when the match ends.
-    ZoomCamera_Init(Options_Main[OPT_MAIN_CAMERA].val, 1);
+    // bottom blast zone in view, and Half Zoomed Out halfway down to it. The
+    // GObj's cleanup restores the stage's camera when the match ends.
+    ZoomCamera_Init(ZOOM_CAMERA_HALF_ZOOM(Options_Main[OPT_MAIN_CAMERA].val), 1);
     GOBJ *camera_gobj = GObj_Create(0, 0, 0);
     GObj_AddUserData(camera_gobj, 0, ZoomCamera_Restore, &ZoomCamera_Normal);
     // After the stage and fighters, as Up-B Sweetspot draws its guides.
