@@ -18,6 +18,7 @@ static float big_size, big_y;
 static char panel_label[3][24], panel_info[3][24], big_text_shown[8];
 static GXColor big_color, overlay[PLAYERS];
 static int overlay_on[PLAYERS], overlay_max[PLAYERS];
+static int stun_left[PLAYERS]; /* Hitstun frames left, which the engine counts down. */
 
 void memset(void *dest, int value, int size) { u8 *p = dest; while (size--) *p++ = value; }
 void memcpy(void *dest, const void *src, int size) { u8 *d = dest; const u8 *s = src; while (size--) *d++ = *s++; }
@@ -64,6 +65,8 @@ static int Load(void *state, int flags) {
         ft[i].dmg.percent = ft[i].dmg.percent_temp = 0;
         ft[i].state_id = ASID_FALL;
         ft[i].grab.attacker = 0;
+        ft[i].flags.hitstun = ft[i].flags.hitlag = ft[i].flags.dead = 0;
+        stun_left[i] = 0;
     }
     return 1;
 }
@@ -157,6 +160,7 @@ static void Engine(void) {
         // Every way out of a hold goes through the release (800DC920),
         // which clears the victim's link to the grabber.
         if (!IsCaptured(&ft[i])) ft[i].grab.attacker = 0;
+        if (stun_left[i] && !--stun_left[i]) ft[i].flags.hitstun = 0;
     }
     if (!grab_misses && ft[MATE].state_id == ASID_WAIT && (ft[MATE].cpu.held & PAD_TRIGGER_Z))
         ft[MATE].state_id = ASID_CATCH;
@@ -225,6 +229,14 @@ void TestGPYourGrab(int holding) {
 void TestGPHit(int who, int damage) { ft[who].dmg.percent_temp = damage; }
 void TestGPState(int who, int state) { ft[who].state_id = state; }
 void TestGPMove(int who, int x) { ft[who].phys.pos.X = x; }
+void TestGPMoveY(int who, int y) { ft[who].phys.pos.Y = y; }
+/* Hitstun that ends as the engine's frame `frames` from now runs. */
+void TestGPStun(int who, int frames) {
+    stun_left[who] = frames;
+    ft[who].flags.hitstun = frames > 0;
+}
+void TestGPHitlag(int who, int on) { ft[who].flags.hitlag = on; }
+void TestGPDead(int who) { ft[who].flags.dead = 1; }
 void TestGPDown(int buttons) { ft[HMN].input.down = buttons; }
 void TestGPChoose(int row, int value) {
     Options_Main[row].val = value;

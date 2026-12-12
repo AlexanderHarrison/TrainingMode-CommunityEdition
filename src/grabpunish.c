@@ -45,7 +45,13 @@
  * frame, unless it lands first (ReleaseFrames). Random picks one each attempt.
  * Nothing keeps a released fighter from being grabbed (only a captured one is
  * grab immune), so you can regrab them in the release, and that counts like a
- * hit there. */
+ * hit there.
+ *
+ * After your hit, or once they're out, the next attempt comes as Grabs-ercise's
+ * Hit mode juggle brings its CPU back (FollowUpOver): half a second after the
+ * enemy could act, while it pulses red. Your hit or grab stops that count, and
+ * it starts over once they could act again. A KO, or a launch off the top or
+ * 40 past the stage, starts the next attempt at once. */
 
 #define FD_EDGE 85.5656967f      // FD's main-stage edge; ground spots scale to each stage's.
 #define PLAYER_CLEARANCE 22.f    // Least room between you and the nearer of the pair.
@@ -53,10 +59,9 @@
 #define CORNER_INSET 14.f        // A corner spot's distance in from the ledge.
 #define SETUP_FRAMES 40          // A grab that hasn't connected by then is tried again.
 #define GRACE_FRAMES 12          // After your hit, the same attack can still land.
-#define FOLLOWUP_IDLE 45         // Reset once the enemy is out of hitstun this long,
-#define FOLLOWUP_MIN 60          // but never sooner than this after the result,
-#define FOLLOWUP_MAX (8 * 60)    // and never later than this.
-#define KO_WAIT 60
+// Grabs-ercise's Hit mode juggle (GRAB_WINDOW and JUGGLE_OFF_STAGE in grabercise.c):
+#define GRAB_WINDOW 30           // the frames the enemy can act before the next attempt,
+#define JUGGLE_OFF_STAGE 40.f    // and how far past the floors' ends, or below the lowest, is gone.
 #define GRAB_IMMUNE 0x1FF        // grab.vuln: no grab type can catch this fighter.
 // The big countdown's HUD rect, just under the match timer, with its text's
 // size and black border. Bigger text sits lower in the rect: from this Y its
@@ -233,8 +238,8 @@ static EventOption Options_Main[] = {
         .name = "Help",
         .desc = {"Punish the grabbed enemy before they mash out.",
                  "Enemy Hits and Ally Hits count the attempts you hit",
-                 "each one. Too late, they turn red and frames count",
-                 "up in red. D-Pad left/right resets, uncounted."},
+                 "each one. Once they can act they pulse red, and 30f",
+                 "later it resets. D-Pad left/right resets, uncounted."},
     },
     {
         .kind = OPTKIND_FUNC,
@@ -298,7 +303,7 @@ static struct attempt {
     int time_left;    // Grab Time Left once it's over: frames at your hit, or a TIME_*.
     int late;         // Once they got away: frames since they could act, or until your hit.
     bool late_hit;    // That count has stopped at your hit.
-    int idle, dead;   // Follow-up: frames the enemy has been settled, or KO'd.
+    int actionable;   // Frames they could act since they got away or your last hit or grab (FollowUpOver).
     float enemy_pct, mate_pct;
 } attempt;
 enum { TIME_NONE = -1, TIME_ESCAPED = -2, TIME_BROKEN = -3 };
@@ -682,12 +687,79 @@ static void SetEnemyOverlay(const GXColor *color) {
         if (fighter) event_vars->set_timing_overlay(fighter, color);
     }
 }
-// The pulse of the Missed L Cancel and Run Turnaround overlays.
-static void PulseEnemyRed(void) {
+// The pulse of the Missed L Cancel and Run Turnaround overlays, from its brightest.
+static void PulseEnemyRed(int frame) {
     static const u8 pulse[TM_CUE_PULSE_FRAMES] = TM_CUE_RED_PULSE;
     GXColor color = TM_CUE_RED_COLOR;
-    color.a = pulse[phase_timer % TM_CUE_PULSE_FRAMES];
+    color.a = pulse[frame % TM_CUE_PULSE_FRAMES];
     SetEnemyOverlay(&color);
+}
+
+// The follow-up: Grabs-ercise's Hit mode juggle ----------------------------------
+
+static bool Frozen(FighterData *ft) {
+    return ft->flags.freeze || ft->flags.hitlag || ft->dmg.hitlag_frames > 0;
+}
+/* Knocked down, getting up or teching, where it can't act (Grabs-ercise's
+ * Chased), but for DownWait: lying there, it could get up any frame
+ * (ftCo_DownWait_IASA). This enemy never presses anything, so it lies there
+ * until the game stands it up (PlCo 0x424 frames, ftCo_DownWait_Anim), where
+ * Grabs-ercise's CPU gets up at once. */
+static bool Downed(int state) {
+    return state >= ASID_DOWNBOUNDU && state <= ASID_PASSIVESTANDB &&
+        state != ASID_DOWNWAITU && state != ASID_DOWNWAITD;
+}
+/* Free to act, as Grabs-ercise's CanAct: out of hitlag and hitstun (knockback
+ * takes any action once hitstun is over: ftCo_Damage_IASA), not held or being
+ * thrown, not down, and its release over. */
+static bool CanAct(GOBJ *fighter) {
+    FighterData *ft = fighter->userdata;
+    return !Frozen(ft) && !ft->flags.hitstun && !ft->grab.attacker && !Downed(ft->state_id) &&
+        !ReleaseFrames(fighter);
+}
+/* Every enabled floor's span, and the lowest floor, as Grabs-ercise's. */
+static int StageBounds(float *left, float *right, float *bottom) {
+    int found = 0;
+    for (int i = 0; i < LineCount(); ++i) {
+        Vec2 a, b;
+        int platform;
+        if (!FloorLine(i, &a, &b, &platform)) continue;
+        float low = a.Y < b.Y ? a.Y : b.Y;
+        if (!found || a.X < *left) *left = a.X;
+        if (!found || b.X > *right) *right = b.X;
+        if (!found || low < *bottom) *bottom = low;
+        found = 1;
+    }
+    return found;
+}
+/* KO'd, or a star or screen KO off the top (DeadUp: ftCo_800D3158), or as far
+ * past the floors' ends or below the lowest as Grabs-ercise's juggle goes, a
+ * smaller blast zone well inside every legal stage's, which still leaves room
+ * to follow a launch off the stage. */
+static bool Gone(FighterData *ft) {
+    if (ft->flags.dead || (ft->state_id >= ASID_DEADDOWN && ft->state_id <= ASID_DEADUPFALLHITCAMERAICE))
+        return true;
+    float left, right, bottom;
+    return StageBounds(&left, &right, &bottom) && (ft->phys.pos.X < left - JUGGLE_OFF_STAGE ||
+        ft->phys.pos.X > right + JUGGLE_OFF_STAGE || ft->phys.pos.Y < bottom - JUGGLE_OFF_STAGE);
+}
+/* Grabs-ercise's late count (target.late): from the first frame the enemy
+ * could act since it got away or since your last hit, it counts every frame,
+ * in the air and through a landing's lag, while the enemy pulses red. Your hit
+ * (new damage, or its hitlag) or grab stops it, and a knockdown drops it, and
+ * either way it starts over once the enemy could act again. GRAB_WINDOW frames
+ * of it end the attempt. It runs from your hit's same-attack window
+ * (PHASE_RESOLVE), but only the follow-up ends there. */
+static bool FollowUpOver(GOBJ *fighter, bool hit) {
+    FighterData *ft = fighter->userdata;
+    if (hit || Frozen(ft) || ft->grab.attacker || Downed(ft->state_id)) {
+        if (attempt.actionable) SetEnemyOverlay(0);
+        attempt.actionable = 0;
+        return false;
+    }
+    if (attempt.actionable >= GRAB_WINDOW) return true;
+    if (attempt.actionable || CanAct(fighter)) PulseEnemyRed(attempt.actionable++);
+    return false;
 }
 
 static void DrawHUD(GOBJ *gobj, int pass) {
@@ -870,20 +942,14 @@ void Event_Think(GOBJ *gobj) {
                     attempt.late++;
                 }
             }
-            if (enemy->flags.dead) {
-                if (++attempt.dead >= KO_WAIT)
-                    Reset(0);
-                break;
-            }
-            // Held or being thrown isn't settled either, so a regrab gets its throw.
-            attempt.idle = enemy_hit || enemy->flags.hitstun || enemy->flags.hitlag || enemy->grab.attacker
-                ? 0 : attempt.idle + 1;
-            if ((attempt.idle >= FOLLOWUP_IDLE && phase_timer >= FOLLOWUP_MIN) || phase_timer >= FOLLOWUP_MAX)
-                Reset(0);
             break;
     }
-    if (attempt.free)
-        PulseEnemyRed();
+    // After the switch, so an escape counted this frame starts its count on it.
+    if (phase == PHASE_RESOLVE || phase == PHASE_FOLLOWUP) {
+        bool over = FollowUpOver(Fighter_GetGObj(enemy_ply), enemy_hit);
+        if (phase == PHASE_FOLLOWUP && (over || Gone(enemy)))
+            Reset(0);
+    }
 }
 
 void Exit(GOBJ *menu) {
