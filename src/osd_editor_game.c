@@ -3,7 +3,8 @@
 
 /* Labels by stable OSD/flag identity; TMSettings_EditorIDs places them on a page. */
 static const char *line_names[TM_LINE_COUNT] = { TM_GLOBAL_LINE_COLOR_NAMES };
-static const char *row_names[TM_GLOBAL_LINE_COLOR_ROW] = {
+/* The line color rows (TM_GLOBAL_LINE_COLOR_ROW on) are named by line_names. */
+static const char *row_names[TM_GLOBAL_UPB_OVERLAY_YOU_ROW + 1] = {
     [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoS Frame", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
     [12] = "Lockout Timers", [13] = "Item Throw Interrupts", [14] = "Boost Grab",
@@ -31,6 +32,8 @@ static const char *row_names[TM_GLOBAL_LINE_COLOR_ROW] = {
     [TM_GLOBAL_RANDALL_TIMER_ROW] = TM_GLOBAL_RANDALL_TIMER_NAME,
     [TM_GLOBAL_THREAT_LINES_ROW] = TM_GLOBAL_THREAT_LINES_NAME,
     [TM_GLOBAL_THREAT_LINES_YOU_ROW] = TM_GLOBAL_THREAT_LINES_YOU_NAME,
+    [TM_GLOBAL_HOP_LINES_YOU_ROW] = TM_GLOBAL_HOP_LINES_YOU_NAME,
+    [TM_GLOBAL_UPB_OVERLAY_YOU_ROW] = TM_GLOBAL_UPB_OVERLAY_YOU_NAME,
     [TM_GRID_JC_SHINE_ROW] = "JC Shine (Fox/Falco)",
     [TM_GRID_RESET_ROW] = "Reset All to Auto",
 };

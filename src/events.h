@@ -110,6 +110,11 @@ typedef struct EventDesc
     u8 force_sopo : 1;
     u8 tyro_edited : 1; // event-specific Tyro changes; ESS reads byte 0x14, mask 0x20
     u8 tyro_muted : 1; // muted cyan legacy events; ESS reads byte 0x14, mask 0x10
+    /* The event draws Hop Peak Lines or the Up-B Overlay itself (mask 0x08
+     * and 0x04), so the global (You) ones leave it alone and the event draws
+     * them while its row or the global one is On (player_overlays_game.c). */
+    u8 own_hop_lines : 1;
+    u8 own_upb_overlay : 1;
     u8 CSSType;
     AllowedCharacters allowed_characters;
     s8 playerKind;                    // -1 = use selected fighter
@@ -488,6 +493,11 @@ void ActionCues_SetTangibilityOverlay(const s16 *enabled);
  * TM_FLAG_RANDALL_TIMER. */
 void StageOverlay_MatchStart(void);
 void StageOverlay_SceneChange(void);
+/* Global Hop Peak Lines (You) and Up-B Overlay (You), TM_FLAG_HOP_LINES_YOU
+ * and TM_FLAG_UPB_OVERLAY_YOU (player_overlays_game.c): a GX callback made at
+ * each match start, behind the fighters. */
+void PlayerOverlays_MatchStart(void);
+void PlayerOverlays_SceneChange(void);
 void ActionCues_SetCPUInvincibilityOverlay(const s16 *palette);
 void UnderFire_InitMenu(void);
 void UnderFire_UpdateScore(int perfect_refresh);

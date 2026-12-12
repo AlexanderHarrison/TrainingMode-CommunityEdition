@@ -381,6 +381,7 @@ EventDesc Sweetspot = {
 /* Every character with a recovery up-B: Yoshi's and Jigglypuff's don't recover. */
 EventDesc UpBSweetspot = {
     .tyro_edited = true,
+    .own_upb_overlay = true, // Its own guides, at its one ledge.
     .eventName = "Up-B Sweetspot\n",
     .eventDescription = "Up-B from the right spot to grab the\nledge, and don't overshoot into Marth!",
     .eventFile = "upbsweetspot",
@@ -803,6 +804,7 @@ EventDesc Edgeguard = {
     .eventFile = "edgeguard",
     .jumpTableIndex = -1,
     .tyro_edited = true,
+    .own_upb_overlay = true, // Player Up-B Overlay.
     .CSSType = SLCHRKIND_TRAINING,
     .allowed_characters = {
         .hmn = -1,
@@ -875,6 +877,7 @@ EventDesc Eggs = {
  * TYEX word 76, not a score slot, so Events_ScoreIndex gives it none. */
 EventDesc Grabercise = {
     .tyro_edited = true,
+    .own_hop_lines = true, // Jump Lines' Hop Peak Lines.
     .eventName = "Grabs-ercise\n",
     .eventDescription = "Grab the CPU as it walks, runs, dashes\nand rolls around! Start = more options.",
     .eventFile = "grabercise",
@@ -895,6 +898,7 @@ EventDesc Grabercise = {
  * score slot, so Events_ScoreIndex gives it none. */
 EventDesc TargetPractice = {
     .tyro_edited = true,
+    .own_hop_lines = true,
     .eventName = "Target Practice\n",
     .eventDescription = "Shoot the targets with your blaster!\nStart = more options.",
     .eventFile = "targets",
@@ -2807,6 +2811,7 @@ void OnSceneChange(void)
     OSD_SetEventSuppression(0);
     Trails_SceneChange();
     StageOverlay_SceneChange();
+    PlayerOverlays_SceneChange();
     ActionCues_SceneChange();
     // Hook exists at 801a4c94
     TM_CreateWatermark();
@@ -2827,6 +2832,7 @@ void OnStartMelee(void)
     Settings_Status();
     Trails_MatchStart();
     StageOverlay_MatchStart();
+    PlayerOverlays_MatchStart();
     ActionCues_MatchStart();
     Message_Init();
     Tip_Init();

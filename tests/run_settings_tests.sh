@@ -13,7 +13,7 @@ esac
     -t MexTK/tmFunction.txt -o build/settings-relocated-test.dat \
     -i src/events.c src/shield_training.c src/menu.c src/osds.c src/savestate_v1.c src/settings.c src/settings_extension.c src/settings_game.c \
        src/trails.c src/trails_game.c src/osd_context.c src/osd_context_game.c src/osd_style.c src/osd_style_game.c src/osd_layout.c src/osd_layout_game.c src/osd_editor_game.c \
-       src/powershield_osd_game.c src/action_cues.c src/action_cues_game.c src/asmash_osd_game.c src/stage_overlay_game.c -dat dats/eventMenu.dat
+       src/powershield_osd_game.c src/action_cues.c src/action_cues_game.c src/asmash_osd_game.c src/stage_overlay_game.c src/player_overlays_game.c -dat dats/eventMenu.dat
 "${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
     -t MexTK/evFunction.txt -o build/sweetspot-reset-test.dat -i src/sweetspot.c src/ledgedash_logic.c
 "${settings_hmex}" -q -l MexTK/melee.link -f "-O2 -w" -s evFunction \
@@ -64,6 +64,7 @@ python tests/test_stadium.py -v
 python tests/test_fountain.py -v
 python tests/test_randall_timer.py -v
 python tests/test_threat_lines.py -v
+python tests/test_player_overlays.py -v
 python tests/test_lowlaser.py -v
 python tests/test_ledgegrab.py -v
 python tests/test_eggs.py -v

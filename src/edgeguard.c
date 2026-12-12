@@ -574,10 +574,15 @@ static void DrawUpBOverlay(GOBJ *fighter, const UpBColors *colors) {
 }
 
 /* The Player and CPU Up-B Overlays, in world space with the match camera, the
- * CPU's first so yours draws over it. Shown behind the pause menu too. */
+ * CPU's first so yours draws over it. Shown behind the pause menu too. Yours
+ * also shows while the global Up-B Overlay (You) is On, which leaves this
+ * event to draw it (EventDesc's own_upb_overlay). */
 static void Draw_UpBOverlays(GOBJ *gobj, int pass) {
-    bool player = Options_Main[OPT_MAIN_UPB_PLAYER].val, cpu = Options_Main[OPT_MAIN_UPB_CPU].val;
-    if (pass != 2 || (!player && !cpu))
+    if (pass != 2)
+        return;
+    bool player = Options_Main[OPT_MAIN_UPB_PLAYER].val || TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_UPB_OVERLAY_YOU);
+    bool cpu = Options_Main[OPT_MAIN_UPB_CPU].val;
+    if (!player && !cpu)
         return;
     COBJ *cur_cam = COBJ_GetCurrent();
     CObj_SetCurrent(*stc_matchcam_cobj);

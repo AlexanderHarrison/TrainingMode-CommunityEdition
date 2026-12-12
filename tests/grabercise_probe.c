@@ -77,6 +77,7 @@ static unsigned NextRand(void) { seed = seed * 1103515245 + 12345; return seed >
 int HSD_Randi(int max) { return max > 0 ? NextRand() % max : 0; }
 float HSD_Randf(void) { return NextRand() / 32768.f; }
 
+static unsigned hop_lines_you; /* The global Hop Peak Lines (You). */
 static u32 Read(unsigned field, unsigned index) {
     if (field == TM_SETTING_GRABERCISE && index < TM_GRABS_PREF_COUNT) return prefs[index];
     if (field == TM_SETTING_EGGS_COUNTER) return counter_pref;
@@ -86,6 +87,7 @@ static u32 Read(unsigned field, unsigned index) {
     if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_SHORT_HOP) return target_prefs[TM_TARGETS_SH_COLOR];
     if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_FULL_HOP) return target_prefs[TM_TARGETS_FH_COLOR];
     if (field == TM_SETTING_LINE_COLOR && index < TM_LINE_COUNT) return TM_LineDefault(index);
+    if (field == TM_SETTING_FLAG && index == TM_FLAG_HOP_LINES_YOU) return hop_lines_you;
     return 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {
@@ -1305,6 +1307,7 @@ int TestGrabsLinesRow(int row, int key) {
 }
 unsigned TestGrabsLinesRowName(int row) { return (unsigned)Options_Lines[row].name; }
 unsigned TestGrabsLinesRowChoice(int row, int i) { return (unsigned)Options_Lines[row].values[i]; }
+void TestGrabsHopLinesYou(int on) { hop_lines_you = on; }
 void TestGrabsLinesMenu(int row, int value) {
     Options_Lines[row].val_prev = Options_Lines[row].val;
     Options_Lines[row].val = value;

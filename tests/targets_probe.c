@@ -11,6 +11,7 @@ static int text_count, score_shown = -1;
 static const char *label_format;
 static GXColor *label_color;
 static unsigned prefs[TM_TARGETS_PREF_COUNT], counter;
+static unsigned hop_lines_you; /* The global Hop Peak Lines (You). */
 static unsigned line_colors[TM_LINE_COUNT]; /* TM_SETTING_LINE_COLOR's but the hops', which are prefs. */
 static int retries, ended, end_graphic, end_sfx, record_voice, sfx_count, gx_link, gx_priority, restarts;
 static int restart_stage = -1, fighter_restarts, restart_fighters[4], menu_sfx;
@@ -69,6 +70,7 @@ int sprintf(char *out, const char *format, ...) {
     return out - start;
 }
 
+void TestTargetsHopLinesYou(int on) { hop_lines_you = on; }
 void TestTargetsBlast(int left, int right) { blast_left = left / 1000.f; blast_right = right / 1000.f; }
 // The Global Overlays page's line color for a line (TMLine).
 void TestTargetsLineColor(int line, int value) { line_colors[line] = value; }
@@ -114,6 +116,7 @@ static u32 Read(unsigned field, unsigned index) {
     if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_SHORT_HOP) return prefs[TM_TARGETS_SH_COLOR];
     if (field == TM_SETTING_LINE_COLOR && index == TM_LINE_FULL_HOP) return prefs[TM_TARGETS_FH_COLOR];
     if (field == TM_SETTING_LINE_COLOR) return index < TM_LINE_COUNT ? line_colors[index] : 0;
+    if (field == TM_SETTING_FLAG) return index == TM_FLAG_HOP_LINES_YOU ? hop_lines_you : 0;
     return field == TM_SETTING_EGGS_COUNTER ? counter : 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {

@@ -809,10 +809,12 @@ static void DrawLowLines(int value) {
 /* The lines, behind the fighters and items (LINES_GX_LINK, in laser_lines.h),
  * so they never cover a character, and so under the targets too: the hop
  * lines, then the lowest laser's, then the double jump's. The heights are the
- * fighter's, known from its first frame. */
+ * fighter's, known from its first frame. The hop lines also show while the
+ * global Hop Peak Lines (You) is On, which leaves this event to draw them
+ * (EventDesc's own_hop_lines). */
 static void Targets_LinesGX(GOBJ *gobj, int pass) {
     if (pass != LINES_GX_PASS) return;
-    if (checked && Options_Main[OPT_LINES].val)
+    if (checked && (Options_Main[OPT_LINES].val || TM_GetSetting(TM_SETTING_FLAG, TM_FLAG_HOP_LINES_YOU)))
         JumpLines_DrawHops(&jump_lines, Options_Main[OPT_SH_COLOR].val, Options_Main[OPT_FH_COLOR].val,
                            TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_DOUBLE_JUMP));
     int low = Options_Main[OPT_LOW_LINE].val;

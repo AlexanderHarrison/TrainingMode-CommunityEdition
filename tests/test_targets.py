@@ -914,6 +914,16 @@ class TargetPeakLineTests(unittest.TestCase):
             self.assertEqual(m.draw(pass_), ([], []))
         self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices([(-224, 224), (-224, 0), (0, 224)]), 12, 1), TOP_BATCH])
 
+    def test_hop_peak_lines_you_shows_them_with_the_row_off(self):
+        """The global Hop Peak Lines (You) leaves Target Practice to draw them
+        (own_hop_lines), so they show as the row's do, and the row stays Off."""
+        m = self.start(lines=0)
+        m.m.call('TestTargetsHopLinesYou', 1)
+        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH])
+        self.assertEqual((m.info(36), m.info(37)), (0, 0))
+        m.m.call('TestTargetsHopLinesYou', 0)
+        self.assertEqual(m.draw(), ([], []))
+
     def test_the_lines_go_under_the_targets(self):
         m = self.start()
         m.you(); m.think()

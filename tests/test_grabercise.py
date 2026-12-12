@@ -2875,6 +2875,16 @@ class GrabJumpLineTests(unittest.TestCase):
         for pass_ in (1, 2, 3):  # The lines draw on pass 0.
             self.assertEqual(p.draw(pass_), ([], []))
 
+    def test_hop_peak_lines_you_shows_the_hop_lines_with_the_row_off(self):
+        """The global Hop Peak Lines (You) leaves Grabs-ercise to draw them (own_hop_lines),
+        so they show as the row's do, and the row stays Off."""
+        p = self.start()
+        p.m.call('TestGrabsHopLinesYou', 1)
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch()])
+        self.assertEqual(p.lines_row(0), 0)
+        p.m.call('TestGrabsHopLinesYou', 0)
+        self.assertEqual(p.draw(), ([], []))
+
     def test_nothing_before_your_first_frame(self):
         p = LinesProbe(lines=1, double_jump=1)
         p.air()

@@ -987,6 +987,8 @@ static const char *LabOSD_ColorNames[] = { TM_OSD_COLOR_NAMES };
 #define LABOSD_THREAT_LINES (TM_SETTINGS_OSDS + 14)
 #define LABOSD_THREAT_LINES_YOU (TM_SETTINGS_OSDS + 15)
 #define LABOSD_TRAILS_BEHIND (TM_SETTINGS_OSDS + 16)
+#define LABOSD_HOP_LINES_YOU (TM_SETTINGS_OSDS + 17)
+#define LABOSD_UPB_OVERLAY_YOU (TM_SETTINGS_OSDS + 18)
 static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_STRING,
@@ -1224,6 +1226,22 @@ static EventOption LabOptions_OSDs[] = {
                  "You see the move itself, with the trail around it.",
                  "Does nothing while both trails are Off."},
         .OnChange = Lab_ChangeGlobalBehind,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_HOP_LINES_YOU_NAME,
+        .desc = {"Lines at the top of your character at the peak of a short",
+                 "hop and a full hop, off the floor and each platform, and",
+                 "dots for your highest double jump. Legal stages only."},
+        .OnChange = Lab_ChangeGlobalCue,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_UPB_OVERLAY_YOU_NAME,
+        .desc = {"Your up-B's sweetspots at both ledges, as in Up-B",
+                 "Sweetspot: up-B from the blue ring or dot and you grab",
+                 "the ledge at the white X. Legal stages only."},
+        .OnChange = Lab_ChangeGlobalCue,
     },
 };
 

@@ -670,6 +670,20 @@ class UpBOverlayTests(unittest.TestCase):
         self.assertAlmostEqual(sum(x for x, _ in crosses) / 4, 85 + 6.5, 3)
         self.assertAlmostEqual(sum(y for _, y in crosses) / 4, -13, 3)
 
+    def test_the_global_up_b_overlay_you_draws_yours_with_its_row_off(self):
+        """The global Up-B Overlay (You) leaves Edgeguard to draw it (own_upb_overlay), so it
+        draws yours as its row does, on top as before, and never the CPU's."""
+        self.fighter(self.PLAYER, self.FOX)
+        self.fighter(self.CPU, self.FALCON)
+        self.m.call('TestOverlayRows', 1, 0)
+        row = self.drawn()
+        self.m.call('TestOverlayRows', 0, 0)
+        self.m.call('TestFlag', self.m.call('TestUpBOverlayYouFlag'), 1)
+        self.assertEqual(self.drawn(), row)
+        self.assertEqual(self.drawn(0) + self.drawn(1), [])
+        self.m.call('TestOverlayRows', 0, 1)
+        self.assert_draws(self.drawn(), (self.FALCON, self.CPUS), (self.FOX, self.YOURS))
+
     def test_knockback_left_grays_foxs_ring_out_under_it_moved_back_against_its_carry(self):
         self.fighter(self.PLAYER, self.FOX)
         self.fighter(self.CPU, self.FOX)

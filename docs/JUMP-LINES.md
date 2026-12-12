@@ -1,6 +1,6 @@
 # Jump Lines
 
-Target Practice's **Hop Peak Lines** and **Double Jump Height**, for any character. [Target Practice](TARGET-PRACTICE.md#hop-peak-lines) draws them for Fox and Falco, at the height a laser shot at a jump's peak flies. **Grabs-ercise**'s **Jump Lines** submenu draws them for whoever you play: Fox and Falco get the same laser lines, and everyone else gets lines at the top of the character at each jump's peak. The code is `src/jump_lines.h`, which both events include.
+Target Practice's **Hop Peak Lines** and **Double Jump Height**, for any character. [Target Practice](TARGET-PRACTICE.md#hop-peak-lines) draws them for Fox and Falco, at the height a laser shot at a jump's peak flies. **Grabs-ercise**'s **Jump Lines** submenu draws them for whoever you play: Fox and Falco get the same laser lines, and everyone else gets lines at the top of the character at each jump's peak. The code is `src/jump_lines.h`, which both events include, and the global [Hop Peak Lines (You)](#hop-peak-lines-you-in-any-match) draws them in any match.
 
 ## Grabs-ercise's Jump Lines submenu
 
@@ -11,6 +11,10 @@ Target Practice's **Hop Peak Lines** and **Double Jump Height**, for any charact
 - **Double Jump Height** (Off / On): a densely dotted line at your next jump in the air's peak, from where you are now, in the Global Overlays & Gameplay page's Double Jump Lines color (red by default). Once you jump, that jump's line holds where you placed it, darkened, until you land ([Holding the line](#holding-the-line)). Kirby's and Jigglypuff's lines are in their jump's dots, the same as its Hop Peak Lines line, and their next jump's stays live beside the held one.
 
 They're Target Practice's saved rows, so changing one in either event changes it in both, and they take no save bits of their own, the way Grabs-ercise's CPU Mashing is Grab Punish's ([save map](../notes/SAVE-DATA-MEMORY-MAP.md)). Grabs-ercise's **Reset Event Settings** leaves them alone. Target Practice's turns both lines off and puts the colors back, in Grabs-ercise too. None of them is greyed out: they show in timed runs and Free Practice alike, behind the paused menu too, and a change shows on the next frame drawn.
+
+## Hop Peak Lines (You), in any match
+
+**Hop Peak Lines (You)** (Off / On, saved), on the Global Overlays & Gameplay page under the Threat Lines rows and in Training Lab's Global Settings, draws the Hop Peak Lines and their dotted top line for every human player's character in any match on the six legal stages, VS mode and the Lab included, in the line colors legend's Short Hop, Full Hop and Double Jump Lines colors (the same settings as the events' color rows). With two humans each gets theirs, the way each gets their own OSDs, and two on the same character share one set. Zelda's and Sheik's swap as they transform. They're drawn the events' way, behind the fighters and items ([Drawing](#drawing)), by `src/player_overlays_game.c`. It leaves Target Practice and Grabs-ercise alone, which draw their own while their row or this one is On. It doesn't draw Double Jump Height. See DEVELOPMENT.md's "Hop Peak Lines (You) and Up-B Overlay (You)" for the code.
 
 ## The heights
 
@@ -99,5 +103,6 @@ These codes draw the lines in any match on vanilla Melee or Slippi, netplay incl
 - Kirby's and Jigglypuff's five dotted top lines: that each jump from the last one's peak tops out at the next line, and that the grouped dots (pairs, threes, fours, fives) read apart at the usual camera zoom.
 - That a double jump at the peak of a full hop off the highest floor (Battlefield's top platform, Stadium's side platforms, Final Destination's floor) tops out at the dotted top line, with Double Jump Height's line rising to meet it as you full hop.
 - That up-B takes the line away (and Yoshi's and Jigglypuff's don't), the seven helpless side-Bs do, and other side-Bs, neutral-Bs and down-Bs leave it.
+- Hop Peak Lines (You): in VS mode with two humans on different characters, each one's lines, behind the fighters; in the Lab; nothing on a non-legal stage; Zelda turning into Sheik; and in Target Practice and Grabs-ercise with their row Off, the event's lines in its colors.
 - Zelda turning into Sheik mid-match, and the Ice Climbers.
 - That changing a row in Grabs-ercise shows in Target Practice and back.

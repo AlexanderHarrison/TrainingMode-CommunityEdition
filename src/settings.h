@@ -77,6 +77,12 @@
  * Global Overlays & Gameplay page's legend in its bottom-right corner. */
 #define TM_GLOBAL_LINE_COLOR_ROW 43
 #define TM_GLOBAL_LINE_COLOR_NAMES "Double Jump Lines", "Full Hop Lines", "Short Hop Lines", "Dash Lines", "Wavedash Lines",     "Drop-Through Lines"
+/* Editor-only logical rows after the legend: Hop Peak Lines and the Up-B
+ * Overlay for human players' fighters. */
+#define TM_GLOBAL_HOP_LINES_YOU_ROW 49
+#define TM_GLOBAL_HOP_LINES_YOU_NAME "Hop Peak Lines (You)"
+#define TM_GLOBAL_UPB_OVERLAY_YOU_ROW 50
+#define TM_GLOBAL_UPB_OVERLAY_YOU_NAME "Up-B Overlay (You)"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
 #if TM_DEBUG
@@ -157,12 +163,17 @@ enum TMSettingsFlag {
      * which draws the global Very Fast or Instant trails behind the fighters
      * and items, as See-Thru draws them translucent. */
     TM_FLAG_TRAILS_BEHIND,
+    /* Global flags word bits 5 and 6 (T11, no version bump): Target Practice's
+     * and Grabs-ercise's Hop Peak Lines, and Edgeguard's Up-B Overlay, for
+     * every human player's fighter in any match (src/player_overlays_game.c). */
+    TM_FLAG_HOP_LINES_YOU,
+    TM_FLAG_UPB_OVERLAY_YOU,
 };
 /* Flags whose bit lives in the extension, not the full core record. */
 #define TM_EXTENSION_FLAG(index) ((index) == TM_FLAG_RANDALL || (index) == TM_FLAG_DONT_RESET_TIMERS || \
     (index) == TM_FLAG_BLAST_ZONES || (index) == TM_FLAG_INVINCIBILITY_ENDING || (index) == TM_FLAG_DEBUG_CONSOLE_OFF || \
     (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT || (index) == TM_FLAG_THREAT_LINES || \
-    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND)
+    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_HOP_LINES_YOU || (index) == TM_FLAG_UPB_OVERLAY_YOU)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {

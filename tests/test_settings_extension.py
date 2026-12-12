@@ -40,10 +40,13 @@ COLORS, COLOR_SLOTS = 32, 64
 # Threat Lines (You) (TM_FLAG_THREAT_LINES_YOU, T11, no version bump) bit 1,
 # Escape ICs Grab's Escape DI (TM_FLAG_ESCAPE_IC_DI, T11, no version bump) bit 2,
 # the powershield events' Strict Powershield OSD (TM_FLAG_STRICT_POWERSHIELD_OSD,
-# T11, no version bump) bit 3, and Hitbox Trails Behind (TM_FLAG_TRAILS_BEHIND,
-# T11, no version bump) bit 4.
+# T11, no version bump) bit 3, Hitbox Trails Behind (TM_FLAG_TRAILS_BEHIND, T11, no
+# version bump) bit 4, and Hop Peak Lines (You) and Up-B Overlay (You)
+# (TM_FLAG_HOP_LINES_YOU, TM_FLAG_UPB_OVERLAY_YOU, T11, no version bump) bits 5 and 6.
 GLOBALS, THREAT_LINES, THREAT_LINES_YOU, ESCAPE_IC_DI, STRICT_POWERSHIELD_OSD = 4, 18, 19, 20, 21
 TRAILS_BEHIND = 22
+HOP_LINES_YOU, UPB_OVERLAY_YOU = 23, 24
+HOP_LINES_YOU_ROW, UPB_OVERLAY_YOU_ROW = 49, 50  # Their logical editor rows.
 # The line colors (TM_SETTING_LINE_COLOR, T11), by TMLine: the double jump's, the dash's, the
 # wavedash's and the platform drop's in the global flags word's byte 1 low nibble, byte 1 high
 # nibble, byte 2 low nibble and byte 2 high nibble, each its distance from its default; the hops'
@@ -3703,6 +3706,42 @@ class ExtensionTests(unittest.TestCase):
         old = bytearray(record); old[4] = 27
         m.cpu.mem_write(EXT, bytes(old))
         self.assertEqual(m.call('TMExtension_Read', EXT, 11, TRAILS_BEHIND), 0)
+
+    def test_hop_lines_and_up_b_overlay_you_take_the_global_flags_byte_0_bits_5_and_6(self):
+        m = self.m
+        EventColorTests.card_ready(m)
+        m.call('Settings_Set', 11, BLAST_ZONES, 1)  # Makes the record.
+        flags = EXT - COLORS - GLOBALS
+        record = bytes(m.cpu.mem_read(EXT, REGION_SIZE))
+        older = (THREAT_LINES, THREAT_LINES_YOU, ESCAPE_IC_DI, STRICT_POWERSHIELD_OSD, TRAILS_BEHIND)
+        for flag, bit, row in ((HOP_LINES_YOU, 0x20, HOP_LINES_YOU_ROW), (UPB_OVERLAY_YOU, 0x40, UPB_OVERLAY_YOU_ROW)):
+            with self.subTest(flag=flag):
+                m.cpu.mem_write(flags, bytes(GLOBALS))
+                self.assertEqual(m.call('Settings_Get', 11, flag), 0)  # Default Off.
+                m.call('TestClearDirty')
+                m.call('Settings_Set', 11, flag, 1)
+                self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 11, flag)), (1, 1))
+                self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), bytes((bit,)) + bytes(GLOBALS - 1))
+                for other in older + (HOP_LINES_YOU + UPB_OVERLAY_YOU - flag,):  # Each its own bit.
+                    self.assertEqual(m.call('Settings_Get', 11, other), 0)
+                for other in older:
+                    m.call('Settings_Set', 11, other, 1)
+                self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), bytes((bit | 0x1F,)) + bytes(GLOBALS - 1))
+                m.call('Settings_Set', 11, flag, 0)
+                self.assertEqual([m.call('Settings_Get', 11, f) for f in older + (flag,)], [1, 1, 1, 1, 1, 0])
+                self.assertEqual(bytes(m.cpu.mem_read(flags, GLOBALS)), b'' + bytes(GLOBALS - 1))
+                m.call('TestClearDirty')
+                m.call('Settings_Set', 11, flag, 0)  # No change, no save.
+                m.call('Settings_Set', 11, flag, 2)  # Out of range is ignored.
+                self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 11, flag)), (0, 0))
+                m.call('Settings_Set', 16, row, 1)  # Its logical editor row.
+                self.assertEqual((m.call('Settings_Get', 16, row), m.call('Settings_Get', 11, flag)), (1, 1))
+                self.assertEqual(bytes(m.cpu.mem_read(EXT, REGION_SIZE)), record)  # Never the record itself.
+                # A version 27 record doesn't own it: it reads Off until it migrates.
+                old = bytearray(record); old[4] = 27
+                m.cpu.mem_write(EXT, bytes(old))
+                self.assertEqual(m.call('TMExtension_Read', EXT, 11, flag), 0)
+                m.cpu.mem_write(EXT, record)
 
     def test_version_22_records_never_read_the_randall_timer_bit_and_migration_clears_it(self):
         m = self.m

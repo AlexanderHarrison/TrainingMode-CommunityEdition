@@ -10,14 +10,16 @@ typedef char settings_overlay_capacity[(OVERLAY_COUNT <= TM_SETTINGS_OVERLAYS) ?
 typedef char settings_overlay_effects[(countof(LabValues_OverlayColours) == TM_SETTINGS_OVERLAY_CHOICES) ? 1 : -1];
 typedef char settings_osd_capacity[(countof(LabOSD_ID) == TM_SETTINGS_OSDS) ? 1 : -1];
 /* Rows appended after OSD Display, in order: Act OoAttack, Invincibility
- * Stoplight, Hitbox Trails See-Thru, Threat Lines (Opps) and (You), and
- * Hitbox Trails Behind. */
+ * Stoplight, Hitbox Trails See-Thru, Threat Lines (Opps) and (You), Hitbox
+ * Trails Behind, Hop Peak Lines (You) and Up-B Overlay (You). */
 typedef char lab_appended_osd_rows[(LABOSD_INVINCIBILITY_ENDING == LABOSD_ACT_OO_ATTACK + 1 &&
     LABOSD_TRAILS_TRANSLUCENT == LABOSD_INVINCIBILITY_ENDING + 1 &&
     LABOSD_THREAT_LINES == LABOSD_TRAILS_TRANSLUCENT + 1 &&
     LABOSD_THREAT_LINES_YOU == LABOSD_THREAT_LINES + 1 &&
     LABOSD_TRAILS_BEHIND == LABOSD_THREAT_LINES_YOU + 1 &&
-    countof(LabOptions_OSDs) == LABOSD_TRAILS_BEHIND + 1) ? 1 : -1];
+    LABOSD_HOP_LINES_YOU == LABOSD_TRAILS_BEHIND + 1 &&
+    LABOSD_UPB_OVERLAY_YOU == LABOSD_HOP_LINES_YOU + 1 &&
+    countof(LabOptions_OSDs) == LABOSD_UPB_OVERLAY_YOU + 1) ? 1 : -1];
 
 // Static Variables
 static DIDraw didraws[6];
@@ -527,6 +529,7 @@ static const struct { unsigned char row, flag; } global_cues[] = {
     {TM_SETTINGS_OSDS + 7, TM_FLAG_LAST_BLOCKED_FRAME}, {TM_SETTINGS_OSDS + 8, TM_FLAG_INFINITE_SHIELDS},
     {TM_SETTINGS_OSDS + 9, TM_FLAG_INVINCIBILITY}, {LABOSD_INVINCIBILITY_ENDING, TM_FLAG_INVINCIBILITY_ENDING},
     {LABOSD_THREAT_LINES, TM_FLAG_THREAT_LINES}, {LABOSD_THREAT_LINES_YOU, TM_FLAG_THREAT_LINES_YOU},
+    {LABOSD_HOP_LINES_YOU, TM_FLAG_HOP_LINES_YOU}, {LABOSD_UPB_OVERLAY_YOU, TM_FLAG_UPB_OVERLAY_YOU},
 };
 static void Lab_ChangeOSDDisplay(GOBJ *menu, int value) {
     MenuData *data = menu->userdata;

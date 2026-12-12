@@ -7,14 +7,21 @@ static FighterData fighters[2];
 static ftCommonData common;
 static float attributes[48];
 static u32 preferences[TM_EG_PREF_COUNT];
+#define FLAGS (TM_FLAG_UPB_OVERLAY_YOU + 1)
+static u32 flags[FLAGS]; /* The On/Offs (TM_SETTING_FLAG). */
 static float rand_float;
 static int rand_int;
 static float launch_mag, launch_angle, launch_distance;
 static int launch_percent;
 void memset(void *dest, int value, int size) { u8 *p = dest; while (size--) *p++ = value; }
 void memcpy(void *dest, const void *src, int size) { u8 *d = dest; const u8 *s = src; while (size--) *d++ = *s++; }
-static u32 Read(unsigned field, unsigned index) { return preferences[index]; }
-static void Write(unsigned field, unsigned index, u32 value) { preferences[index] = value; }
+static u32 Read(unsigned field, unsigned index) {
+    if (field == TM_SETTING_FLAG) return index < FLAGS ? flags[index] : 0;
+    return field == TM_SETTING_EDGEGUARD && index < TM_EG_PREF_COUNT ? preferences[index] : 0;
+}
+static void Write(unsigned field, unsigned index, u32 value) {
+    if (field == TM_SETTING_EDGEGUARD && index < TM_EG_PREF_COUNT) preferences[index] = value;
+}
 static const TMSettingsAPI api = {Read, Write, 0};
 static u32 NextRand(void);
 static u32 lcg;
@@ -425,6 +432,8 @@ void TestOverlayRows(int player, int cpu) {
     Options_Main[OPT_MAIN_UPB_PLAYER].val = player;
     Options_Main[OPT_MAIN_UPB_CPU].val = cpu;
 }
+void TestFlag(int index, int value) { flags[index] = value; }
+int TestUpBOverlayYouFlag(void) { return TM_FLAG_UPB_OVERLAY_YOU; }
 void TestOverlayDraw(int pass) {
     on_top_vertices = 0;
     Draw_UpBOverlays(0, pass);
