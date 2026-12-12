@@ -257,7 +257,7 @@ int TestLaserInfo(int key) {
     case 56: return options[OPT_LOW_LINE].val;
     case 57: return preferences[TM_LOW_LASER_LOW_LINE];
     case 58: return options[OPT_LOW_LINE].val_prev;
-    case 59: return gx_callback == LowLaser_GX && gx_link == MATCHGX_EFFECT && gx_priority == 255;
+    case 59: return gx_callback == LowLaser_GX && gx_link == LINES_GX_LINK && gx_priority == 255;
     case 60: return options[OPT_LOW_LINE].kind == OPTKIND_TOGGLE;
     }
     return -999;

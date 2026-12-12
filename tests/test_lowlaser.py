@@ -442,12 +442,15 @@ class LowLaserStageTests(unittest.TestCase):
         self.m.cpu.hook_add(UC_HOOK_MEM_WRITE, lambda cpu, access, address, size, value, user:
                             self.fifo.append((size, value & 0xFFFFFFFF)), begin=FIFO, end=FIFO + 3)
 
-    def draw(self, pass_=2):
-        """The batches one GX pass starts, (shape, count, width, no depth), and its lines,
-        each (left x, right x, y, color)."""
+    def draw(self, pass_=None):
+        """The batches a frame's GX passes start (0, 1 and 2, as the match camera draws them), or
+        just pass_'s, (shape, count, width, no depth), and its lines, each (left x, right x, y,
+        color)."""
         self.fifo.clear()
-        count = self.m.call('TestLaserDraw', pass_)
-        batches = [tuple(self.m.call('TestLaserDrawInfo', i, k) for k in range(4)) for i in range(count)]
+        batches = []
+        for one in (0, 1, 2) if pass_ is None else (pass_,):
+            count = self.m.call('TestLaserDraw', one)
+            batches += [tuple(self.m.call('TestLaserDrawInfo', i, k) for k in range(4)) for i in range(count)]
         vertices = []
         for at in range(0, len(self.fifo), 7):
             sizes, values = zip(*self.fifo[at:at + 7])
@@ -500,7 +503,7 @@ class LowLaserStageTests(unittest.TestCase):
         for kind, drawn in ((MARIO, 0), (0x0F, 0), (FALCO, 1), (FOX, 1)):  # 0x0F: Jigglypuff.
             self.m.call('TestLaserCharacter', kind)
             self.assertEqual(len(self.draw()[0]), drawn, kind)
-        self.assertEqual((self.draw(0)[0], self.draw(1)[0]), ([], []))  # Only the second pass.
+        self.assertEqual((self.draw(1)[0], self.draw(2)[0]), ([], []))  # Only pass 0, behind Puff and you.
         self.m.call('TestLaserPause', 1)
         self.assertEqual(len(self.draw()[0]), 1)  # Behind the paused menu too.
         self.m.call('TestLaserPause', 0)

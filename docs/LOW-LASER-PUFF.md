@@ -60,7 +60,7 @@ Target Practice's [Lowest Laser Lines](TARGET-PRACTICE.md#lowest-laser-lines), f
 
 - **The floors:** the main floor at the middle, then the left, top and right platforms (`FindPlatform`, as Puff Position uses), found from the live lines every frame, so Fountain's follow its side platforms and go while one is sunk into the stage. They don't depend on where Puff is.
 - **Across and shading:** the main floor's and top platform's lines go from blast zone to blast zone, darker red over the main floor and lighter over the top platform. A side platform's goes from its side's blast zone to the middle, in the base red.
-- **Drawing:** one `GX_LINES` batch, 2 pixels wide at alpha 230 premultiplied, with no depth test so the stage and Puff never hide them, on the effect GX link (`LowLaser_GX`, from `Event_Init`). They show behind the paused menu too, and a change to the row shows on the next frame.
+- **Drawing:** one `GX_LINES` batch, 2 pixels wide at alpha 230 premultiplied, with no depth test so the stage never hides them, and behind Puff, you and items: `LowLaser_GX`, from `Event_Init`, is on GX link 4 (`LINES_GX_LINK`) and draws on pass 0, which the match camera draws before the fighters (see [Target Practice](TARGET-PRACTICE.md)). They show behind the paused menu too, and a change to the row shows on the next frame.
 
 ## Clock
 

@@ -15,6 +15,9 @@ static unsigned line_colors[TM_LINE_COUNT]; /* TM_SETTING_LINE_COLOR's but the h
 static int retries, ended, end_graphic, end_sfx, record_voice, sfx_count, gx_link, gx_priority, restarts;
 static int restart_stage = -1, fighter_restarts, restart_fighters[4], menu_sfx;
 static void *gx_callback;
+// The lines' GObj and the targets' GObj, each with its own GX link.
+static void *lines_callback;
+static int lines_link, lines_priority;
 static int stage_id = GRKINDEXT_BATTLE, paused;
 static unsigned seed = 12345;
 
@@ -69,9 +72,11 @@ int sprintf(char *out, const char *format, ...) {
 void TestTargetsBlast(int left, int right) { blast_left = left / 1000.f; blast_right = right / 1000.f; }
 // The Global Overlays page's line color for a line (TMLine).
 void TestTargetsLineColor(int line, int value) { line_colors[line] = value; }
-// Run the draw callback; returns how many batches it started.
+/* Run one GX pass as the match camera does, the lines' link 4 before the
+ * targets' effect link; returns how many batches it started. */
 int TestTargetsDraw(int pass) {
     draws = 0;
+    if (lines_callback) Targets_LinesGX(&drawer, pass);
     Targets_GX(&drawer, pass);
     return draws;
 }
@@ -130,7 +135,10 @@ int Fighter_GetExternalID(int ply) { return ply ? 0x21 : ft.kind == FTKIND_FALCO
 int Fighter_GetCostumeID(int ply) { return 0; }
 int SFX_PlayCommon(int sfx) { menu_sfx = sfx; return 0; }
 GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { return &drawer; }
-void GObj_AddGXLink(GOBJ *gobj, void *cb, int link, int priority) { gx_callback = cb; gx_link = link; gx_priority = priority; }
+void GObj_AddGXLink(GOBJ *gobj, void *cb, int link, int priority) {
+    if (cb == Targets_LinesGX) { lines_callback = cb; lines_link = link; lines_priority = priority; }
+    else { gx_callback = cb; gx_link = link; gx_priority = priority; }
+}
 CmSubject *CameraSubject_Alloc() { return &subject; }
 int Stage_GetExternalID() { return stage_id; }
 int GrColl_CheckIfLineEnabled(int line) { return enabled[line]; }
@@ -387,6 +395,9 @@ int TestTargetsInfo(int key) {
     case 65: return Options_Main[OPT_LOW_LINE].val_prev;
     case 66: return Options_Main[OPT_LOW_LINE].value_num;
     case 67: return low_laser * 10000;
+    case 68: return lines_callback == Targets_LinesGX;
+    case 69: return lines_link;
+    case 70: return lines_priority;
     }
     return -1;
 }

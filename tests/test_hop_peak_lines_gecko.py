@@ -540,10 +540,9 @@ class DrawTests(unittest.TestCase):
         self.assertIn('#define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)', settings)
         self.assertEqual(DJ_LIGHT, shaded('Red', LIGHT))
         self.assertIn('for (int jump = 0; jump < lines->highests; ++jump) ys[jump] = top + lines->highest[jump];', source)
-        self.assertIn('JumpLines_DrawDots(ys, 0, lines->highests, dj_color, SHADE_LIGHT, false);', source)
-        # Behind fighters and items, as these codes draw them: depth tested (not on top).
-        self.assertIn('DrawOverFloors(floors, count, 2, lines->hops, colors, patterns, false);', source)
-        self.assertIn('.size = PEAK_LINE_WIDTH, .no_depth = on_top', source)
+        self.assertIn('JumpLines_DrawDots(ys, 0, lines->highests, dj_color, SHADE_LIGHT);', source)
+        # Behind fighters and items, as these codes draw them: the events on GX link 4 before them.
+        self.assertIn('#define LINES_GX_LINK MATCHGX_4', source)
         self.assertIn('lines->highest[0] = FullHopApex(ft) + lines->dj_rise + blaster->air;', source)
         # Every code lists the same stages, the six legal ones.
         for name in CODES:

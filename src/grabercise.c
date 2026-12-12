@@ -1751,11 +1751,12 @@ static void TrackLines(GOBJ *gobj) {
     JumpLines_Measure(&jump_lines, ft);
     JumpLines_Track(&jump_lines, ft);
 }
-/* Over everything, once your heights are known, behind the paused menu too:
- * the hop lines over each floor, then the double jump's line. */
+/* Behind the fighters and items (LINES_GX_LINK, in laser_lines.h), so they
+ * never cover a character, once your heights are known, behind the paused menu
+ * too: the hop lines over each floor, then the double jump's line. */
 static void DrawLines(GOBJ *gobj, int pass) {
     GOBJ *you = Fighter_GetGObj(0);
-    if (pass != 2 || !you || jump_lines.kind < 0) return;
+    if (pass != LINES_GX_PASS || !you || jump_lines.kind < 0) return;
     if (Options_Lines[OPT_HOP_LINES].val)
         JumpLines_DrawHops(&jump_lines, Options_Lines[OPT_SH_COLOR].val, Options_Lines[OPT_FH_COLOR].val,
                            TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_DOUBLE_JUMP));
@@ -1956,7 +1957,7 @@ void Event_Init(GOBJ *gobj) {
     JumpLines_Reset(&jump_lines);
     GOBJ *lines = GObj_Create(0, 7, 0);
     GObj_AddProc(lines, TrackLines, 15);
-    GObj_AddGXLink(lines, DrawLines, MATCHGX_EFFECT, 255);
+    GObj_AddGXLink(lines, DrawLines, LINES_GX_LINK, 255);
 
     stc_match->end_kind = MATCHENDKIND_NONE;
 }
