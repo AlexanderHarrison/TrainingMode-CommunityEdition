@@ -98,14 +98,19 @@ typedef struct JumpLines {
      * and Jigglypuff's JUMP_LINES_MULTI, or none for a kind outside the cast. */
     float highest[JUMP_LINES_MULTI];
     int highests;
-    bool ready;         // The double jump could come last frame.
-    bool frozen;        // It came: the line holds at `held` until the fighter lands.
+    bool ready;         // A jump in the air could come last frame,
+    int used;           // with this many jumps used,
+    float line;         // and its line was here,
+    int line_jump;      // in this jump's dots (JumpLines_NextJump).
+    bool frozen;        // One came: its line holds at `held` until the fighter lands,
     float held;
+    int held_jump;      // in its dots.
 } JumpLines;
 
 static inline void JumpLines_Reset(JumpLines *lines) {
     lines->kind = -1;
     lines->ready = lines->frozen = false;
+    lines->used = 0;
 }
 /* Measure the fighter's lines, again only when its kind changes (Zelda and
  * Sheik swap in the match). Fox's and Falco's are walked from the live
@@ -189,30 +194,41 @@ static inline bool JumpLines_Ready(const FighterData *ft) {
     if (ft->atk_kind == ATKKIND_SPECIALHI) return ft->kind == FTKIND_YOSHI || ft->kind == FTKIND_JIGGLYPUFF;
     return ft->atk_kind != ATKKIND_SPECIALS || !SideBHelpless(ft->kind);
 }
-/* A double jump's first state: JumpAerialF or B. Kirby's and Jigglypuff's
- * jumps in the air are their own states (JumpAerialF1 to F5, from 341), so
- * their line never holds: it's always for the jump they'd do next, and goes
- * once they've done the last. */
+/* Kirby's and Jigglypuff's jumps in the air are their own states,
+ * JumpAerialF1 to F5 from here; Kirby's JumpAerialF1Met to F5Met follow. */
+#define MULTI_JUMP_FIRST 341
+/* A jump in the air's state: JumpAerialF or B, or Kirby's and Jigglypuff's
+ * own. */
 static inline bool JumpLines_AirJump(const FighterData *ft) {
-    return ft->state_id == ASID_JUMPAERIALF || ft->state_id == ASID_JUMPAERIALB;
-}
-/* Each frame, after the fighters move: the jump comes on the frame its state
- * starts, the frame after it was last ready, and the line holds at last
- * frame's height, the one the jump peaks at, until the fighter lands, grabs
- * the ledge or dies. The jump coming back (it does on the ledge) shows the
- * line live again. */
-static inline void JumpLines_Track(JumpLines *lines, FighterData *ft) {
     int state = ft->state_id;
+    int states = ft->kind == FTKIND_KIRBY ? 2 * JUMP_LINES_MULTI : ft->kind == FTKIND_JIGGLYPUFF ? JUMP_LINES_MULTI : 0;
+    return state == ASID_JUMPAERIALF || state == ASID_JUMPAERIALB ||
+           (state >= MULTI_JUMP_FIRST && state < MULTI_JUMP_FIRST + states);
+}
+/* Each frame, after the fighters move: a jump in the air comes on the frame
+ * its state starts and it's counted, the frame after it was last ready, and
+ * its line holds at last frame's height, the one the jump peaks at, until the
+ * fighter lands, grabs the ledge or dies. Kirby and Jigglypuff can still jump
+ * after it, so their next jump's line stays live beside it, and the next one
+ * they use holds in its place. The jump coming back (it does on the ledge)
+ * lets the held line go. */
+static inline void JumpLines_Track(JumpLines *lines, FighterData *ft) {
+    int state = ft->state_id, used = ft->jump.jumps_used;
     bool ready = JumpLines_Ready(ft);
-    if (ready)
-        lines->frozen = false;
-    else if (lines->ready && JumpLines_AirJump(ft))
+    if (lines->ready && used > lines->used && JumpLines_AirJump(ft)) {
         lines->frozen = true;
-    else if (!ft->phys.air_state || state <= ASID_REBIRTHWAIT ||
-             (state >= ASID_CLIFFCATCH && state <= ASID_CLIFFESCAPEQUICK))
+        lines->held = lines->line;
+        lines->held_jump = lines->line_jump;
+    } else if (!ft->phys.air_state || used < lines->used || state <= ASID_REBIRTHWAIT ||
+               (state >= ASID_CLIFFCATCH && state <= ASID_CLIFFESCAPEQUICK)) {
         lines->frozen = false;
-    if (ready) lines->held = JumpLines_DoubleJumpLine(lines, ft);
+    }
+    if (ready) {
+        lines->line = JumpLines_DoubleJumpLine(lines, ft);
+        lines->line_jump = JumpLines_NextJump(ft);
+    }
     lines->ready = ready;
+    lines->used = used;
 }
 
 /* The line colors' names (their RGB is LineColors, in laser_lines.h), after
@@ -275,17 +291,17 @@ static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, i
     for (int jump = 0; jump < lines->highests; ++jump) ys[jump] = top + lines->highest[jump];
     JumpLines_DrawDots(ys, 0, lines->highests, dj_color, SHADE_LIGHT);
 }
-/* Double Jump Height: a dotted line from blast zone to blast zone, live while
- * the jump can come and held once it has, in line color `color` as it is
- * (JumpLines_DrawDots). Its dots
- * are the next jump's, so Kirby's and Jigglypuff's get sparser with each jump
- * they use, as their Hop Peak Lines do. */
+/* Double Jump Height: dotted lines from blast zone to blast zone in line
+ * color `color` (JumpLines_DrawDots). The last jump used holds its line
+ * darkened, and the next one's is live in the color as it is while it can
+ * come, drawn after so it's on top where they meet. Each is in its jump's
+ * dots, so Kirby's and Jigglypuff's get sparser with each jump they use, as
+ * their Hop Peak Lines do. */
 static inline void JumpLines_DrawDoubleJump(const JumpLines *lines, const FighterData *ft, int color) {
+    if (lines->frozen) JumpLines_DrawDots(&lines->held, lines->held_jump, 1, color, SHADE_DARK);
     if (JumpLines_Ready(ft)) {
         float y = JumpLines_DoubleJumpLine(lines, ft);
         JumpLines_DrawDots(&y, JumpLines_NextJump(ft), 1, color, SHADE_BASE);
-    } else if (lines->frozen) {
-        JumpLines_DrawDots(&lines->held, 0, 1, color, SHADE_BASE);
     }
 }
 

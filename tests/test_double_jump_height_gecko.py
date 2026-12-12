@@ -34,12 +34,14 @@ TEXT = numbers.FOLDER / 'double-jump-height.txt'
 PROBE = ROOT / 'build/double-jump-height-probe.elf'
 STOP, RETURN, R13, FIFO, SCRATCH = 0x80004000, 0x80004100, 0x804DB6A0, 0xCC008000, 0x80F00000
 CODE_AT, GOBJ, TRACKING, CURRENT_COBJ = 0x81700000, 0x80E00000, 0x80E10000, 0x80D00000
-TRACKING_SIZE = 6 * 12
+TRACKING_SIZE = 6 * 0x1C
 # The scene controller (major, pending, previous, minor), and Slippi's online
 # data buffer through r13, its first byte the local player's port.
 SCENE, ODB_POINTER, ODB = 0x80479D30, R13 - 0x49E4, 0x80E90000
 GX_LINES, WIDTH = 0xA8, 12
 RED = 0xE63F3FE6  # The OSD palette's red, FF4646, premultiplied at alpha 230: TM_LINE_DOUBLE_JUMP_DEFAULT.
+DARK = 0x8A2525E6  # A held line's: the red 3/5 as bright (ShadedColor's SHADE_DARK), premultiplied.
+SHADES = {0: DARK, 1: RED}  # laser_lines.h's SHADE_DARK and SHADE_BASE.
 REACH = 1200.0  # JUMP_LINES_DOTS_REACH: the dots go no farther out from the middle.
 NATIVES = {
     0x803901F0: 'GObj_Create', 0x80390B68: 'GObj_AddUserData', 0x8038FD54: 'GObj_AddProc',
@@ -373,12 +375,13 @@ class Probe:
         return self.cpu.reg_read(gpr(3))
 
     def frame(self):
-        """TrackLines, then the line DrawDoubleJump would draw: its height and which jump's dots
-        it's in, or None."""
+        """TrackLines, then the lines DrawDoubleJump would draw, in its order: each one's height,
+        which jump's dots it's in and its color."""
         self.call('TestStep', self.FIGHTER)
-        if self.call('TestLine', self.FIGHTER, self.OUT, self.OUT + 4):
-            return struct.unpack('>fi', self.cpu.mem_read(self.OUT, 8))
-        return None
+        count = self.call('TestLines', self.FIGHTER, self.OUT, self.OUT + 8, self.OUT + 16)
+        ys, jumps, shades = (struct.unpack(f, self.cpu.mem_read(self.OUT + at, 8))
+                             for f, at in (('>2f', 0), ('>2i', 8), ('>2i', 16)))
+        return [(ys[i], jumps[i], SHADES[shades[i]]) for i in range(count)]
 
 
 def build_probe():
@@ -459,9 +462,9 @@ class LineTests(unittest.TestCase):
     def line(self, kind, y, used=1):
         return f32(f32(y) + height(kind, used))
 
-    def assertLines(self, actual, ys, jumps=None):
-        """The lines at ys across the blast zones in red, each in jumps' dots (the first's)."""
-        self.assertEqual(actual, [(-224.0, 224.0, y, RED) for y in ys])
+    def assertLines(self, actual, ys, jumps=None, colors=None):
+        """The lines at ys across the blast zones in colors (red), each in jumps' dots (the first's)."""
+        self.assertEqual(actual, [(-224.0, 224.0, y, color) for y, color in zip(ys, colors or [RED] * len(ys))])
         self.assertEqual(self.m.patterns, jumps or [0] * len(ys))
 
     def test_the_table_is_the_events(self):
@@ -495,8 +498,14 @@ class LineTests(unittest.TestCase):
         self.assertIn('GXColor c = ShadedColor(color, shade);', source)
         self.assertIn('float y = JumpLines_DoubleJumpLine(lines, ft);', source)
         self.assertIn('JumpLines_DrawDots(&y, JumpLines_NextJump(ft), 1, color, SHADE_BASE);', source)
-        self.assertIn('JumpLines_DrawDots(&lines->held, 0, 1, color, SHADE_BASE);', source)
+        # The last jump used, held first in its dots and darkened: 3/5 of each channel.
+        self.assertIn('if (lines->frozen) JumpLines_DrawDots(&lines->held, lines->held_jump, 1, color, SHADE_DARK);',
+                      source)
+        self.assertLess(source.index('SHADE_DARK);'), source.index('SHADE_BASE);'))
+        self.assertIn('v = shade == SHADE_DARK ? v * 3 / 5 :', (ROOT / 'src/laser_lines.h').read_text())
+        self.assertIn('enum { SHADE_DARK, SHADE_BASE, SHADE_LIGHT };', (ROOT / 'src/laser_lines.h').read_text())
         self.assertEqual(RED, int.from_bytes(bytes([255 * 230 // 255, 70 * 230 // 255, 70 * 230 // 255, 230]), 'big'))
+        self.assertEqual(DARK, int.from_bytes(bytes([v * 3 // 5 * 230 // 255 for v in (255, 70, 70)] + [230]), 'big'))
         # The dots, as far out: each jump in the air's (PeakDots), the first dense and Kirby's and
         # Jigglypuff's later ones in groups, the code's table.
         self.assertIn('PeakDashes(left, right, ys[i], &PeakDots[first + i], ', source)
@@ -520,8 +529,11 @@ class LineTests(unittest.TestCase):
         self.assertIn('.float 60.0                      # D_SKIP', inc)
         for pattern in JUMP_DOTS:
             self.assertEqual((60 % pattern[1], 1200 % pattern[1]), (0, 0))
-        # Kirby's and Jigglypuff's jumps in the air aren't JumpAerialF or B: their line never holds.
-        self.assertIn('return ft->state_id == ASID_JUMPAERIALF || ft->state_id == ASID_JUMPAERIALB;', source)
+        # A jump in the air: JumpAerialF or B, or Kirby's ten states and Jigglypuff's five from 341.
+        self.assertIn('#define MULTI_JUMP_FIRST 341', source)
+        self.assertIn('int states = ft->kind == FTKIND_KIRBY ? 2 * JUMP_LINES_MULTI : '
+                      'ft->kind == FTKIND_JIGGLYPUFF ? JUMP_LINES_MULTI : 0;', source)
+        self.assertIn('return state == ASID_JUMPAERIALF || state == ASID_JUMPAERIALB ||', source)
         # No depth test, as the code's. The events draw it behind the fighters (LINES_GX_LINK).
         self.assertIn('.size = PEAK_LINE_WIDTH, .no_depth = true', source)
         self.assertIn('#define PEAK_LINE_WIDTH 12', (ROOT / 'src/laser_lines.h').read_text())
@@ -576,22 +588,22 @@ class LineTests(unittest.TestCase):
                 m = self.m
                 m.fighter(0, MARTH, y=20.0, used=1, state=FALL)
                 self.assertLines(m.frame(), [self.line(MARTH, 20.0)])
-                m.set(0, y=23.5, used=2, state=JUMPAERIALF)  # It jumped, and has moved up its first frame.
-                self.assertLines(m.frame(), [self.line(MARTH, 20.0)])
+                m.set(0, y=23.5, used=2, state=JUMPAERIALF)  # It jumped, and has moved up its first frame:
+                self.assertLines(m.frame(), [self.line(MARTH, 20.0)], colors=[DARK])  # held, darkened.
                 for state, y in ((JUMPAERIALF, 60.0), (ATTACKAIRN, 50.0), (FALLSPECIAL, 10.0), (FALLAERIAL, -30.0)):
                     m.set(0, state=state, y=y)
-                    self.assertLines(m.frame(), [self.line(MARTH, 20.0)])
+                    self.assertLines(m.frame(), [self.line(MARTH, 20.0)], colors=[DARK])
                 m.set(0, **fields)
                 self.assertIsNone(m.frame())
                 m.set(0, air=1, state=FALL)  # Still nothing, with no jump left.
                 self.assertIsNone(m.frame())
 
-    def test_the_jump_coming_back_shows_it_live(self):
+    def test_the_jump_coming_back_lets_it_go_and_shows_it_live(self):
         m = self.m
         m.fighter(0, FALCON, y=20.0, used=1)
         m.frame()
         m.set(0, used=2, state=JUMPAERIALB)
-        self.assertLines(m.frame(), [self.line(FALCON, 20.0)])
+        self.assertLines(m.frame(), [self.line(FALCON, 20.0)], colors=[DARK])
         m.set(0, used=1, state=FALL, y=-5.0)  # The ledge gives it back.
         self.assertLines(m.frame(), [self.line(FALCON, -5.0)])
 
@@ -609,15 +621,20 @@ class LineTests(unittest.TestCase):
                 m.start_match()
                 m.fighter(0, kind, y=0.0, used=1)
                 self.assertLines(m.frame(), [self.line(kind, 0.0, 1)])
-                for used in range(2, 6):  # Each jump shows the next one's, live, in its sparser dots.
-                    y = used * 10.0
+                held = self.line(kind, 0.0, 1)
+                for used in range(2, 6):  # Each jump holds its line, dark, in its dots, and shows the
+                    y = used * 10.0      # next one's live, in its sparser dots: only the last one used holds.
                     m.set(0, used=used, y=y, state=MULTI_JUMP_FIRST + used - 2 + met)  # Kirby's Met states too.
-                    self.assertLines(m.frame(), [self.line(kind, y, used)], [used - 1])
-                # After the last, none: it doesn't hold, through aerials and the fall either.
+                    self.assertLines(m.frame(), [held, self.line(kind, y, used)], [used - 2, used - 1], [DARK, RED])
+                    m.set(0, y=y + 4, state=FALLAERIAL)  # Falling from it, the live one follows.
+                    self.assertLines(m.frame(), [held, self.line(kind, y + 4, used)], [used - 2, used - 1],
+                                     [DARK, RED])
+                    held = self.line(kind, y + 4, used)
+                # After the last, it holds alone, through aerials and the fall too.
                 for state in (MULTI_JUMP_FIRST + 4 + met, ATTACKAIRN, FALLAERIAL):
                     m.set(0, used=6, y=60.0, state=state)
-                    self.assertIsNone(m.frame())
-                m.set(0, air=0, used=0, y=0.0, state=42)  # Landing gives them back.
+                    self.assertLines(m.frame(), [held], [4], [DARK])
+                m.set(0, air=0, used=0, y=0.0, state=42)  # Landing lets it go and gives them back.
                 self.assertIsNone(m.frame())
                 m.set(0, air=1, used=1, state=FALL)
                 self.assertLines(m.frame(), [self.line(kind, 0.0, 1)])
@@ -637,7 +654,7 @@ class LineTests(unittest.TestCase):
         self.assertEqual((xs[:8], xs[-4:]), ([-222, -221.5, -220.5, -220, -216, -215.5, -214.5, -214],
                                              [222, 222.5, 223.5, 224]))
         # His fifth: fives from each multiple of 20, the one from 220 cut after 223.5's.
-        m.set(0, used=5, state=MULTI_JUMP_FIRST + 3)
+        m.set(0, used=5, state=FALLAERIAL)
         m.frame()
         self.assertEqual(m.named('GXBegin')[0][2], 2 * (5 * 22 + 3))
         self.assertEqual(m.patterns, [4])
@@ -650,6 +667,13 @@ class LineTests(unittest.TestCase):
         self.assertLines(m.frame(), [self.line(MARTH, 0.0), self.line(PUFF, 20.0, 3), self.line(KIRBY, -10.0, 1)],
                          [0, 2, 0])
         self.assertEqual(m.named('GXBegin')[0][2], sum(2 * len(dashes(-224.0, 224.0, JUMP_DOTS[j])) for j in (0, 2, 0)))
+        # Held ones too, in their colors: each port's held line, then its live one.
+        m.set(0, used=2, state=JUMPAERIALF)
+        m.set(1, used=4, state=MULTI_JUMP_FIRST + 2, y=25.0)
+        self.assertLines(m.frame(), [self.line(MARTH, 0.0), self.line(PUFF, 20.0, 3), self.line(PUFF, 25.0, 4),
+                                     self.line(KIRBY, -10.0, 1)], [0, 2, 3, 0], [DARK, DARK, RED, RED])
+        self.assertEqual(m.named('GXBegin')[0][2],
+                         sum(2 * len(dashes(-224.0, 224.0, JUMP_DOTS[j])) for j in (0, 2, 3, 0)))
 
     def test_zelda_turning_into_sheik(self):
         m = self.m
@@ -683,7 +707,8 @@ class LineTests(unittest.TestCase):
             m.set(slot, y=slot * 10.0 + 3)
             if slot % 2 == 0:
                 m.set(slot, used=2, state=JUMPAERIALF)
-        self.assertLines(m.frame(), [self.line(MARTH, slot * 10.0 + 3 * (slot % 2)) for slot in range(6)])
+        self.assertLines(m.frame(), [self.line(MARTH, slot * 10.0 + 3 * (slot % 2)) for slot in range(6)],
+                         colors=[RED if slot % 2 else DARK for slot in range(6)])
 
     def test_not_the_cast_or_no_fighter_draws_nothing_and_forgets(self):
         m = self.m
@@ -696,7 +721,7 @@ class LineTests(unittest.TestCase):
                 m.fighter(0, MARTH, y=20.0)
                 m.frame()
                 m.set(0, used=2, state=JUMPAERIALF)
-                self.assertLines(m.frame(), [self.line(MARTH, 20.0)])
+                self.assertLines(m.frame(), [self.line(MARTH, 20.0)], colors=[DARK])
                 if gone == 'kind':
                     m.set(0, kind=32)
                 elif gone == 'port':
@@ -746,9 +771,9 @@ class LineTests(unittest.TestCase):
         m.set(0, used=2, state=JUMPAERIALF, y=25.0)
         m.track()
         for _ in range(3):
-            self.assertLines(m.draw(), [self.line(MARTH, 20.0)])
+            self.assertLines(m.draw(), [self.line(MARTH, 20.0)], colors=[DARK])
         m.set(0, y=40.0)
-        self.assertLines(m.draw(), [self.line(MARTH, 20.0)])
+        self.assertLines(m.draw(), [self.line(MARTH, 20.0)], colors=[DARK])
         self.assertEqual(bytes(m.cpu.mem_read(TRACKING, 4)), bytes(4))  # Not ready: only the proc writes it.
 
 
@@ -797,7 +822,7 @@ class EventTests(unittest.TestCase):
 
     def test_the_whole_cast_frame_by_frame(self):
         rng = random.Random(1102)
-        shown = {'live': 0, 'held': 0, 'none': 0}
+        shown = {'live': 0, 'held': 0, 'both': 0, 'none': 0}
         for kind in CAST:
             with self.subTest(kind=kind):
                 m, probe = Machine(), Probe()
@@ -805,19 +830,20 @@ class EventTests(unittest.TestCase):
                 for frame, fields in enumerate(self.frames(kind, 600 if kind in MULTI else 300, rng)):
                     m.fighter(0, kind, **fields)
                     put_fighter(probe.cpu, Probe.FIGHTER, kind, **fields)
-                    drawn, wanted = m.frame(), probe.frame()
-                    if wanted is None:
-                        self.assertIsNone(drawn, (frame, fields))
-                        shown['none'] += 1
-                    else:
-                        self.assertIsNotNone(drawn, (frame, fields))
-                        (left, right, y, color), = drawn
-                        self.assertAlmostEqual(y, wanted[0], delta=.0002, msg=(frame, fields))
-                        self.assertEqual(m.patterns, [wanted[1]], (frame, fields))
-                        live = abs(wanted[0] - (fields['y'] + height(kind, fields['used']))) < .001
-                        shown['live' if live else 'held'] += 1
-        # Every way the line shows, many times over.
-        self.assertGreater(min(shown.values()), 1000, shown)
+                    drawn = m.frame() or []
+                    self.assertSame(drawn, probe.frame(), m, (frame, fields))
+                    colors = tuple(color for *_, color in drawn)
+                    shown[{(): 'none', (RED,): 'live', (DARK,): 'held', (DARK, RED): 'both'}[colors]] += 1
+        # Every way the lines show, many times over: both only for Kirby and Jigglypuff.
+        self.assertGreater(min(shown.values()), 400, shown)
+        self.assertGreater(min(shown['live'], shown['held'], shown['none']), 1000, shown)
+
+    def assertSame(self, drawn, wanted, m, msg):
+        """The code drew the lines src/jump_lines.h would, in its order, dots and colors."""
+        self.assertEqual([color for *_, color in drawn], [color for *_, color in wanted], msg)
+        self.assertEqual(m.patterns if drawn else [], [jump for _, jump, _ in wanted], msg)
+        for (_, _, y, _), (want, _, _) in zip(drawn, wanted):
+            self.assertAlmostEqual(y, want, delta=.0002, msg=msg)
 
     def test_zelda_and_sheik_swapping(self):
         rng = random.Random(19)
@@ -829,10 +855,7 @@ class EventTests(unittest.TestCase):
             kind = rng.choice((ZELDA, SHEIK))
             m.fighter(0, kind, **fields)
             put_fighter(probe.cpu, Probe.FIGHTER, kind, **fields)
-            drawn, wanted = m.frame(), probe.frame()
-            self.assertEqual(drawn is None, wanted is None, (frame, kind, fields))
-            if drawn:
-                self.assertAlmostEqual(drawn[0][2], wanted[0], delta=.0002)
+            self.assertSame(m.frame() or [], probe.frame(), m, (frame, kind, fields))
 
 
 @unittest.skipUnless((ROOT / "melee.iso").exists(), "needs a vanilla melee.iso at the repo root")

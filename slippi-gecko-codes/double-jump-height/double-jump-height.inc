@@ -6,19 +6,20 @@
     # Match start creates one GObj with HSD_MemAlloc'd userdata (each port's
     # tracking, freed with the match), a proc after the fighters move (Track)
     # and a GX link 5 callback (Draw). For each of your fighters (a human's, or
-    # online only the local player's), Draw shows a dotted red line from blast
-    # zone to blast zone, at most D_REACH out from the middle: while it's in
-    # the air and can jump (Ready), at its height plus its kind's line, and
-    # once it has jumped, held at the height it showed the frame before the
-    # jump (Track) until it lands, grabs the ledge or dies. Its dots are its
-    # next jump's (Dots: groups of D_DOT long dots D_DOT_EVERY apart from
-    # every multiple of the pattern's every in x, as src/peak_dashes.h's
-    # PeakDots): densely dotted, but for Kirby's and Jigglypuff's later jumps
-    # in the air, sparser and in groups of 2 to 5. Their line is for the jump
-    # they're on next, so it shows live again after each, and once they've
-    # used the last it goes. Depth testing is off (HSD_StateSetZMode keeps
-    # HSD's state cache in sync). Visual only: it never writes game state, so
-    # it cannot desync. The same rules and drawing as Double Jump Height in
+    # online only the local player's), Draw shows dotted lines from blast zone
+    # to blast zone, at most D_REACH out from the middle. While it's in the
+    # air and can jump (Ready), its next jump's, red, at its height plus its
+    # kind's line. Once it has jumped in the air, that jump's, dark red, held
+    # at the height it showed the frame before the jump (Track) until it
+    # lands, grabs the ledge or dies. Kirby and Jigglypuff can jump again
+    # after it, so their next jump's shows live beside it, and the next one
+    # they use holds in its place. Each line's dots are its jump's (Dots:
+    # groups of D_DOT long dots D_DOT_EVERY apart from every multiple of the
+    # pattern's every in x, as src/peak_dashes.h's PeakDots): densely dotted,
+    # but for Kirby's and Jigglypuff's later jumps in the air, sparser and in
+    # groups of 2 to 5. Depth testing is off (HSD_StateSetZMode keeps HSD's
+    # state cache in sync). Visual only: it never writes game state, so it
+    # cannot desync. The same rules and drawing as Double Jump Height in
     # src/jump_lines.h (JumpLines_Ready, JumpLines_AirJump, JumpLines_Track,
     # JumpLines_DrawDoubleJump).
 
@@ -81,6 +82,7 @@
     .set KIND_JIGGLYPUFF, 15
     .set KIND_ROY, 26                # the last of the cast
     .set MULTI_JUMPS, 5
+    .set MULTI_JUMP_FIRST, 341       # Kirby's and Jigglypuff's JumpAerialF1 to F5, then Kirby's F1Met to F5Met
     # Side-Bs that leave the fighter helpless in the air: Fox, Captain Falcon,
     # the Ice Climbers, Yoshi, Zelda, Falco and Ganondorf (SideBHelpless).
     .set SIDE_B_HELPLESS, (1 << 1) | (1 << 2) | (1 << 10) | (1 << 11) | (1 << 14) | (1 << 19) | (1 << 22) | (1 << 25)
@@ -88,14 +90,18 @@
     .set UP_B_KEEPS, (1 << 14) | (1 << 15)
 
     # Each port's tracking, in the GObj's userdata.
-    .set S_READY, 0x0                # the jump could come last frame
-    .set S_FROZEN, 0x4               # it came: the line holds at S_HELD
-    .set S_HELD, 0x8
-    .set S_SIZE, 0xC
+    .set S_READY, 0x0                # a jump in the air could come last frame,
+    .set S_USED, 0x4                 # with this many jumps used,
+    .set S_LINE, 0x8                 # and its line was here,
+    .set S_LINE_DOTS, 0xC            # in these dots (D_PATTERNS and on).
+    .set S_FROZEN, 0x10              # One came: its line holds at S_HELD,
+    .set S_HELD, 0x14
+    .set S_HELD_DOTS, 0x18           # in its dots.
+    .set S_SIZE, 0x1C
     .set TRACKING_SIZE, PLAYER_COUNT * S_SIZE
 
     # Data table offsets
-    .set D_ZERO, 0x00
+    .set D_HELD_COLOR, 0x00
     .set D_COLOR, 0x04
     .set D_REACH, 0x08               # how far out from the middle the dots go at most (JUMP_LINES_DOTS_REACH)
     .set D_SKIP, 0x0C                # a multiple of every pattern's every to step by to the first dots
@@ -109,10 +115,13 @@
     .set D_MULTI, D_HEIGHTS + (KIND_ROY + 1) * 4  # then Kirby's five and Jigglypuff's five.
 
     # Draw's frame
-    .set LINES, 0x10                 # up to PLAYER_COUNT heights,
-    .set PATTERNS, 0x28              # and each one's dots (D_PATTERNS and on)
-    .set LEFT, 0x40
-    .set RIGHT, 0x44
+    .set LINES, 0x10                 # up to 2 * PLAYER_COUNT heights,
+    .set PATTERNS, 0x40              # each one's dots (D_PATTERNS and on)
+    .set COLORS, 0x70                # and color.
+    .set LEFT, 0xA0
+    .set RIGHT, 0xA4
+    .set DRAW_SAVED, 0xA8            # r26 to r31
+    .set DRAW_FRAME, 0xC0
 
 #############################
 ## Match start: create GObj
@@ -164,10 +173,12 @@ Base:
 
 ########################################################
 ## Proc: void Track(GOBJ *). Each frame after the fighters
-## move, for each port: while the jump can come, the line
-## it would hold; the frame after, if the fighter is in a
-## jump in the air, hold it; landing, the ledge or a KO
-## lets it go (JumpLines_Track).
+## move, for each port: while a jump in the air can come,
+## the line it would hold, in its dots; the frame after,
+## if one more jump is used and the fighter is in a jump
+## in the air's state, hold that line; landing, the ledge,
+## a KO or the jump coming back lets it go
+## (JumpLines_Track).
 ########################################################
 Track:
     mflr r0
@@ -186,29 +197,27 @@ TrackPort:
     lwz r29, 0x2C(r3)                # r29 = FighterData
     cmpwi r29, 0
     beq TrackGone
-    bl Height
+    bl Height                        # f1, and r6 its dots
     cmpwi r3, 0
     beq TrackGone
-    lwz r27, S_READY(r28)            # r27 = ready last frame
-    bl Ready
-    stw r3, S_READY(r28)
-    cmpwi r3, 0
-    beq TrackNotReady
-    lfs f0, FT_Y(r29)                # Ready: the line, live.
-    fadds f0, f0, f1
-    stfs f0, S_HELD(r28)
-    li r0, 0
-    stw r0, S_FROZEN(r28)
-    b TrackNext
-TrackNotReady:
-    cmpwi r27, 0
+    lbz r27, FT_JUMPS_USED(r29)      # r27 = jumps used
+    lwz r0, S_USED(r28)
+    cmpw r27, r0
+    blt TrackRelease                 # The jump came back.
     beq TrackLetGo
-    bl AirJump
+    lwz r0, S_READY(r28)             # One more used: a jump, if one could come
+    cmpwi r0, 0                      # last frame
+    beq TrackLetGo
+    bl AirJump                       # and it's in a jump in the air's state.
     cmpwi r3, 0
     beq TrackLetGo
-    li r0, 1                         # It jumped: hold last frame's line.
+    lwz r0, S_LINE(r28)              # Hold last frame's line, in its dots.
+    stw r0, S_HELD(r28)
+    lwz r0, S_LINE_DOTS(r28)
+    stw r0, S_HELD_DOTS(r28)
+    li r0, 1
     stw r0, S_FROZEN(r28)
-    b TrackNext
+    b TrackLive
 TrackLetGo:
     lwz r0, FT_AIR(r29)
     cmpwi r0, 0
@@ -217,16 +226,27 @@ TrackLetGo:
     cmpwi r0, ASID_REBIRTHWAIT
     ble TrackRelease                 # dead
     cmpwi r0, ASID_CLIFFCATCH
-    blt TrackNext
+    blt TrackLive
     cmpwi r0, ASID_CLIFFESCAPEQUICK
-    bgt TrackNext
-TrackRelease:                        # on the ledge
+    bgt TrackLive                    # or on the ledge
+TrackRelease:
     li r0, 0
     stw r0, S_FROZEN(r28)
+TrackLive:
+    stw r27, S_USED(r28)
+    bl Ready
+    stw r3, S_READY(r28)
+    cmpwi r3, 0
+    beq TrackNext
+    lfs f0, FT_Y(r29)                # Ready: the line it would hold, in its dots.
+    fadds f0, f0, f1
+    stfs f0, S_LINE(r28)
+    stw r6, S_LINE_DOTS(r28)
     b TrackNext
 TrackGone:
     li r0, 0
     stw r0, S_READY(r28)
+    stw r0, S_USED(r28)
     stw r0, S_FROZEN(r28)
 TrackNext:
     addi r28, r28, S_SIZE
@@ -247,8 +267,8 @@ Draw:
     bnelr
     mflr r0
     stw r0, 0x4(r1)
-    stwu r1, -0x70(r1)
-    stmw r26, 0x58(r1)
+    stwu r1, -DRAW_FRAME(r1)
+    stmw r26, DRAW_SAVED(r1)
     lwz r28, 0x2C(r3)                # r28 = this port's tracking
     bl DataTable
     mflr r31
@@ -268,25 +288,22 @@ DrawPort:
     bl Height                        # f1, and r6 its dots
     cmpwi r3, 0
     beq DrawNext
-    bl Ready
-    cmpwi r3, 0
-    beq DrawHeld
-    lfs f0, FT_Y(r29)                # Live, from where it is now.
-    fadds f0, f0, f1
-    b DrawLine
-DrawHeld:
     lwz r0, S_FROZEN(r28)
     cmpwi r0, 0
+    beq DrawLive
+    lfs f0, S_HELD(r28)              # Held: the last jump used, dark, in its dots.
+    lwz r7, S_HELD_DOTS(r28)
+    lwz r8, D_HELD_COLOR(r31)
+    bl AddLine
+DrawLive:
+    bl Ready
+    cmpwi r3, 0
     beq DrawNext
-    lfs f0, S_HELD(r28)
-    li r6, D_PATTERNS                # Held: a double jump's, the first jump's dots.
-DrawLine:
-    slwi r3, r26, 2
-    addi r4, r1, LINES
-    stfsx f0, r4, r3
-    addi r4, r1, PATTERNS
-    stwx r6, r4, r3
-    addi r26, r26, 1
+    lfs f0, FT_Y(r29)                # Live, from where it is now, after so it's on top.
+    fadds f0, f0, f1
+    mr r7, r6
+    lwz r8, D_COLOR(r31)
+    bl AddLine
 DrawNext:
     addi r28, r28, S_SIZE
     addi r30, r30, 1
@@ -337,7 +354,8 @@ DrawLines:
     lfsx f3, r4, r28
     addi r4, r1, PATTERNS
     lwzx r7, r4, r28
-    lwz r4, D_COLOR(r31)
+    addi r4, r1, COLORS
+    lwzx r4, r4, r28
     lfs f1, LEFT(r1)
     lfs f2, RIGHT(r1)
     li r5, 1
@@ -347,10 +365,26 @@ DrawLines:
     blt DrawLines
 
 DrawExit:
-    lmw r26, 0x58(r1)
-    lwz r0, 0x74(r1)
-    addi r1, r1, 0x70
+    lmw r26, DRAW_SAVED(r1)
+    lwz r0, DRAW_FRAME + 4(r1)
+    addi r1, r1, DRAW_FRAME
     mtlr r0
+    blr
+
+########################################################
+## AddLine(f0 y, r7 dots, r8 color): Draw's next line, in
+## its frame's slot r26, then r26 on to the next. Leaf:
+## r3, r4.
+########################################################
+AddLine:
+    slwi r3, r26, 2
+    addi r4, r1, LINES
+    stfsx f0, r4, r3
+    addi r4, r1, PATTERNS
+    stwx r7, r4, r3
+    addi r4, r1, COLORS
+    stwx r8, r4, r3
+    addi r26, r26, 1
     blr
 
 ########################################################
@@ -516,21 +550,31 @@ NotReady:
     blr
 
 ########################################################
-## AirJump(r29 FighterData): r3 = 1 in a double jump's
-## first state, JumpAerialF or B (JumpLines_AirJump).
-## Kirby's and Jigglypuff's jumps in the air are their
-## own states, so theirs never holds: it's for their next
-## jump, and goes once they've used the last. Leaf: r3.
+## AirJump(r29 FighterData): r3 = 1 in a jump in the air's
+## state: JumpAerialF or B, or Kirby's and Jigglypuff's
+## own (JumpLines_AirJump). Leaf: r3, r4.
 ########################################################
 AirJump:
     lwz r3, FT_STATE(r29)
     cmpwi r3, ASID_JUMPAERIALF
-    beq 0f
+    beq 2f
     cmpwi r3, ASID_JUMPAERIALB
+    beq 2f
+    addi r3, r3, -MULTI_JUMP_FIRST   # r3 = which of their own, from the first
+    lwz r4, FT_KIND(r29)
+    cmpwi r4, KIND_KIRBY
     beq 0f
+    cmpwi r4, KIND_JIGGLYPUFF
+    bne 1f
+    cmplwi r3, MULTI_JUMPS           # Jigglypuff's five,
+    blt 2f
+1:  li r3, 0
+    blr
+0:  cmplwi r3, 2 * MULTI_JUMPS       # Kirby's ten.
+    blt 2f
     li r3, 0
     blr
-0:  li r3, 1
+2:  li r3, 1
     blr
 
 ########################################################
@@ -632,7 +676,7 @@ Begin:
 
 DataTable:
     blrl
-    .float 0.0
+    .long 0x8A2525E6                 # D_HELD_COLOR: the red 3/5 as bright (ShadedColor's SHADE_DARK), premultiplied
     .long 0xE63F3FE6                 # red: Training Mode's FF4646 at alpha 230, premultiplied (TM_LINE_DOUBLE_JUMP_DEFAULT)
     .float 1200.0                    # D_REACH: JUMP_LINES_DOTS_REACH in src/jump_lines.h
     .float 60.0                      # D_SKIP
