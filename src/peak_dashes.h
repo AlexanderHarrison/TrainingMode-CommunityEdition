@@ -7,9 +7,8 @@
  * starts at a multiple of its pattern's every in x, cut to the line, so the
  * dashes line up from floor to floor and stay put as the camera moves. Shared
  * by src/laser_lines.h, src/jump_lines.h and the Whole Cast Hop Peak Lines
- * Gecko code; the Fox and Falco Hop Peak Lines codes (hop-peak-lines.inc) and
- * the Double Jump Height code (double-jump-height.inc) do the same in
- * assembly. It includes nothing, since the Gecko code is freestanding. */
+ * Gecko code; the Hop Peak Lines codes (hop-peak-lines.inc) and the Double
+ * Jump Height code (double-jump-height.inc) do the same in assembly. It includes nothing, since the Gecko code is freestanding. */
 typedef struct PeakPattern {
     float dash, every; /* Each dash's length, and how far apart they (or their groups) start. */
     int group;         /* How many dashes from each multiple of every, */

@@ -2943,6 +2943,7 @@ class GrabJumpLineTests(unittest.TestCase):
                         p.air(used=2, state=state, atk=atk, x=x, y=y); p.track()
                         _, vertices = p.draw()
                         self.assertAlmostEqual(vertices[0][1], held, delta=.002)
+                        self.assertEqual({v[3] for v in vertices}, {self.tt.DJ_HELD})  # Darkened.
                     # Paused, the proc does nothing: a landing isn't seen until the match goes on.
                     p.m.call('TestGrabsPause', 1)
                     p.air(air=0, used=0); p.track()
@@ -2964,32 +2965,69 @@ class GrabJumpLineTests(unittest.TestCase):
             p.air(used=2, state=state, atk=atk); p.track()
             self.assertEqual((p.lines(7), p.draw()), (0, ([], [])))
 
-    def test_kirby_and_jigglypuff_show_the_next_jump_until_the_last(self):
+    def dot_lines(self, p):
+        """The double jump's lines as drawn, each (y, color, vertices), and the batches' counts."""
+        batches, vertices = p.draw()
+        lines, at = [], 0
+        for _, count, _, _ in batches:
+            line = vertices[at:at + count]
+            self.assertEqual(len({(v[1], v[3]) for v in line}), 1)
+            lines.append((line[0][1], line[0][3], count))
+            at += count
+        return lines
+
+    def test_kirby_and_jigglypuff_hold_the_last_jump_used_and_show_the_next(self):
+        dots = lambda jump: 2 * len(dashes(*BLAST, JUMP_DOTS[jump]))
         for kind, states in ((KIND_KIRBY, (0, 5)), (KIND_PUFF, (0,))):
             for offset in states:
                 with self.subTest(kind=kind, offset=offset):
                     p = self.start(kind, double_jump=1)
                     p.air(used=1, max_jumps=6, y=10); p.track()
-                    for used in range(2, 6):  # Each jump but the last leaves one to come: the line goes live,
+                    held = 10 + self.multi[kind][0]
+                    for used in range(2, 7):
                         p.air(used=used, max_jumps=6, state=MULTI_JUMP_FIRST + offset + used - 2, y=10 * used)
                         p.track()
-                        self.assertEqual(p.lines(7), 0)
-                        batches, vertices = p.draw()
-                        self.assertAlmostEqual(vertices[0][1], 10 * used + self.multi[kind][used - 1], delta=.002)
-                        # in the next jump's sparser dots.
-                        self.assertEqual(batches[0][1], 2 * len(dashes(*BLAST, JUMP_DOTS[used - 1])))
-                    # After the last, with none to come, there's no line: it doesn't hold, and it doesn't
-                    # come back through aerials or the fall.
-                    for state in (MULTI_JUMP_FIRST + offset + 4, ASID_ATTACKAIRN, MULTI_JUMP_FIRST + offset + 4):
-                        p.air(used=6, max_jumps=6, state=state, y=55); p.track()
-                        self.assertEqual((p.lines(7), p.draw()), (0, ([], [])))
-                    # Landing gives them back.
+                        self.assertEqual(p.lines(7), 1)
+                        # The jump just used holds darkened, where its line was the frame before,
+                        # in its dots; only the last one used.
+                        lines = self.dot_lines(p)
+                        self.assertAlmostEqual(lines[0][0], held, delta=.002)
+                        self.assertEqual(lines[0][1:], (self.tt.DJ_HELD, dots(used - 2)))
+                        if used < 6:  # The next jump's live, in its sparser dots, on top.
+                            live = 10 * used + self.multi[kind][used - 1]
+                            self.assertEqual(len(lines), 2)
+                            self.assertAlmostEqual(lines[1][0], live, delta=.002)
+                            self.assertEqual(lines[1][1:], (self.tt.DJ_RED, dots(used - 1)))
+                            held = live
+                        else:
+                            self.assertEqual(len(lines), 1)  # None to come after the last.
+                    # The last one used holds through aerials and the fall.
+                    for state in (ASID_ATTACKAIRN, ASID_FALL):
+                        p.air(used=6, max_jumps=6, state=state, y=-20); p.track()
+                        self.assertEqual([line[1:] for line in self.dot_lines(p)], [(self.tt.DJ_HELD, dots(4))])
+                    # Landing lets it go and gives them back.
                     p.air(air=0, used=0, max_jumps=6, state=ASID_JUMPF, y=0); p.track()
+                    self.assertEqual((p.lines(7), p.draw()), (0, ([], [])))
                     p.air(used=1, max_jumps=6, y=5); p.track()
-                    self.assertAlmostEqual(p.draw()[1][0][1], 5 + self.multi[kind][0], delta=.002)
+                    lines = self.dot_lines(p)
+                    self.assertEqual(len(lines), 1)
+                    self.assertAlmostEqual(lines[0][0], 5 + self.multi[kind][0], delta=.002)
+                    self.assertEqual(lines[0][1:], (self.tt.DJ_RED, dots(0)))
+        # A jump in the air holds only when it's counted: staying in it, an aerial, or a jump state
+        # with no jump used, holds nothing new.
+        p = self.start(KIND_KIRBY, double_jump=1)
+        p.air(used=1, max_jumps=6, y=10); p.track()
+        for state in (MULTI_JUMP_FIRST, MULTI_JUMP_FIRST + 1):
+            p.air(used=1, max_jumps=6, state=state, y=20); p.track()
+            self.assertEqual(p.lines(7), 0)
         # Someone else's state 341 isn't a jump.
         p = self.start(KIND_MARTH, double_jump=1)
         p.air(used=2, state=MULTI_JUMP_FIRST); p.track()
+        self.assertEqual(p.lines(7), 0)
+        # Nor are Jigglypuff's states past her five.
+        p = self.start(KIND_PUFF, double_jump=1)
+        p.air(used=1, max_jumps=6); p.track()
+        p.air(used=2, max_jumps=6, state=MULTI_JUMP_FIRST + 5); p.track()
         self.assertEqual(p.lines(7), 0)
 
     def test_zelda_and_sheik_swap_lines_in_the_match(self):

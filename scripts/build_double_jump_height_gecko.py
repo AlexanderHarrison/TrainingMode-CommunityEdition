@@ -21,8 +21,8 @@ FOLDER = double_jump_height.FOLDER
 GCT = ROOT / 'build/double-jump-height.gct'
 TEXT = 'double-jump-height.txt'
 TITLE = 'Double Jump Height (Slippi NTSC 1.02)'
-DESCRIPTION = ["Dotted red line where your next jump in the air peaks. Once you jump, it holds there until you land.",
-               "Kirby and Jigglypuff: each next jump's, sparser each time, and none once all five are used.",
+DESCRIPTION = ["Dotted red line where your next air jump peaks. Once you jump, it holds there in dark red until you land.",
+               "Kirby and Jigglypuff: the last jump used held dark, the next one's live, sparser each jump.",
                'Whole cast; Fox and Falco: a laser at the peak. Humans only, online just you. Visual only.']
 
 

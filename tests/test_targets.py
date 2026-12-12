@@ -44,7 +44,8 @@ def line_color(value, shade):
 
 # Double Jump Height: the dotted red line, premultiplied, from blast zone to blast zone: the
 # Global Overlays page's Double Jump Lines color, red (line color 1) unless picked otherwise.
-DJ_RED = line_color(1, BASE)
+# A jump used holds its line darkened.
+DJ_RED, DJ_HELD = line_color(1, BASE), line_color(1, DARK)
 # Action states, as MexTK numbers them (Melee's own), and Fox's and Falco's
 # specials after the common 341 (the decomp's ftFox_MotionState).
 ASID_DEADDOWN, ASID_REBIRTHWAIT, ASID_JUMPF, ASID_JUMPB, ASID_FALL = 0, 13, 25, 26, 29
@@ -1179,24 +1180,25 @@ class TargetDoubleJumpTests(unittest.TestCase):
                     held = self.laser(kind, 23.5)
                     self.assertEqual(m.info(57), 0)
                     self.assertLine(m, held)
-                    # The jump's first frame: it has already risen a frame by the think.
+                    # The jump's first frame: it has already risen a frame by the think. The line
+                    # holds, darkened.
                     m.air(used=2, state=jump); m.you(4.5, 27.9, control=0); m.think()
                     self.assertEqual(m.info(57), 1)
-                    self.assertLine(m, held)
+                    self.assertLine(m, held, color=DJ_HELD)
                     # It holds through the rise, the fall, an aerial, the laser and even helpless,
                     # wherever the fighter drifts.
                     for feet, x, state in ((50, 11, jump), (60, 13, ASID_FALL), (40, 8, ASID_ATTACKAIRN),
                                            (30, 7, FX_SPECIALAIRNLOOP), (5, 6, ASID_FALLSPECIAL)):
                         m.air(used=2, state=state); m.you(x, feet, control=0); m.think()
-                        self.assertLine(m, held)
+                        self.assertLine(m, held, color=DJ_HELD)
                     # Paused, and with the row turned off and on.
                     m.m.call('TestTargetsPause', 1)
-                    self.assertLine(m, held)
+                    self.assertLine(m, held, color=DJ_HELD)
                     m.m.call('TestTargetsPause', 0)
                     m.choose(OPT_DOUBLE_JUMP, 0)
                     self.assertEqual(m.draw(), ([], []))
                     m.choose(OPT_DOUBLE_JUMP, 1)
-                    self.assertLine(m, held)
+                    self.assertLine(m, held, color=DJ_HELD)
                     # Landing ends it.
                     m.air(air=0, used=0, state=ASID_FALL); m.think()
                     self.assertNoLine(m)
