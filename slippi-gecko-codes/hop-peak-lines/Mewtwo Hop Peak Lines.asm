@@ -1,8 +1,8 @@
     # To be inserted at 801a129c
     # Mewtwo Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While
-    # Mewtwo is in the match on a legal stage, draws an orange line in
+    # Mewtwo is in the match on a legal stage, draws a sky blue line in
     # short dashes at the top of Mewtwo at a short hop's peak, and a
-    # teal one in long dashes at a full hop's, over the main floor and
+    # gray one in long dashes at a full hop's, over the main floor and
     # each platform, then a light red dotted one at the top of Mewtwo at
     # the highest double jump's peak, from a full hop's apex off the
     # highest floor. Written by scripts/hop_peak_lines.py from the ISO;

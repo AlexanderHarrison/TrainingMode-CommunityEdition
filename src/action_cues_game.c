@@ -2,6 +2,7 @@
 #include "powershield_osd.h"
 #include "action_cues.h"
 #include "asmash_osd.h"
+#include "full_charge.h"
 #include <stddef.h>
 
 typedef char cue_script_layout[(sizeof(TMCueScript) == 0x24 &&
@@ -334,7 +335,14 @@ static void full_shields(void) {
                 ((FighterData *)ft->userdata)->shield.health = health;
         }
 }
-static void Cue_Early(GOBJ *gobj) { full_shields(); }
+static int full_charge(void) { return live && Settings_Get(TM_SETTING_FLAG, TM_FLAG_FULL_CHARGE); }
+static void Cue_Early(GOBJ *gobj) {
+    full_shields();
+    if (full_charge()) FullCharge_Early();
+}
+/* Between the fighters' animation (1) and input (3) callbacks: this p_link (7)
+ * runs before theirs (MATCHPLINK_FIGHTER) at the same priority. */
+static void Cue_Input(GOBJ *gobj) { if (full_charge()) FullCharge_Input(); }
 static void Cue_Think(GOBJ *gobj) {
     if (!live) return;
     full_shields(); /* Runs after event-local shield writes. */
@@ -477,5 +485,6 @@ void ActionCues_MatchStart(void) {
     manager = GObj_Create(0, 7, 0);
     if (!manager) { live = 0; return; }
     GObj_AddProc(manager, Cue_Early, 0);
+    GObj_AddProc(manager, Cue_Input, 3);
     GObj_AddProc(manager, Cue_Think, 23); /* After fighter/item/event and trail callbacks. */
 }

@@ -151,15 +151,15 @@ def notes(name, kind):
     w = who(name)
     if kind in LASERS:
         text = (f"{name} Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While {w} is in the match on a "
-                f"legal stage, draws an orange line in short dashes where the highest laser of {w}'s short hop "
-                f"flies, and a teal one in long dashes for a full hop, over the main floor and each platform, then "
+                f"legal stage, draws a sky blue line in short dashes where the highest laser of {w}'s short hop "
+                f"flies, and a gray one in long dashes for a full hop, over the main floor and each platform, then "
                 f"a light red dotted one where the highest double jump's laser flies, from a full hop's apex off "
                 f"the highest floor.")
     else:
         top = 'Popo' if kind == 10 else w
         text = (f"{name} Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While {w} "
-                f"{'are' if w.startswith('the ') else 'is'} in the match on a legal stage, draws an orange line "
-                f"in short dashes at the top of {top} at a short hop's peak, and a teal one in long dashes at a "
+                f"{'are' if w.startswith('the ') else 'is'} in the match on a legal stage, draws a sky blue line "
+                f"in short dashes at the top of {top} at a short hop's peak, and a gray one in long dashes at a "
                 f"full hop's, over the main floor and each platform, then ")
         if kind in MULTI:
             text += (f"five light red dotted ones at the top of {top} at the peak of each jump in the air, the first "
@@ -234,10 +234,10 @@ def main():
         if kind in LASERS:
             print(f'{name}: short hop shoots from {n["hop"]:.4f} (B on frame {n["hop_press"]}), full hop from '
                   f'{n["jump"]:.4f} (B on frame {n["jump_press"]}), aerial laser {n["air"]:.4f} over TopN: '
-                  f'lines {n["short"]:.4f} (orange) and {n["full"]:.4f} (teal) up; the highest double jump, from the '
+                  f'lines {n["short"]:.4f} (sky blue) and {n["full"]:.4f} (gray) up; the highest double jump, from the '
                   f'full hop\'s {n["apex"]:.4f} apex, rises {n["dj_rise"]:.4f}: {n["highests"][0]:.4f} (light red)')
         else:
-            print(f'{name}: short hop {n["short"]:.4f} (orange), full hop {n["full"]:.4f} (teal), jumps in the air '
+            print(f'{name}: short hop {n["short"]:.4f} (sky blue), full hop {n["full"]:.4f} (gray), jumps in the air '
                   + ', '.join(f'{h:.4f}' for h in n['highests']) + ' (light red)')
         if '--write' in sys.argv:
             asm_path(name).write_text(asm(code, n, stage_table), newline='\n')

@@ -1,5 +1,5 @@
-"""Execute the distributed Hitbox Trails Gecko payloads (Very Fast, Instant and
-their translucent versions) in a PowerPC emulator.
+"""Execute the distributed Hitbox Trails Gecko payloads (Very Fast, Instant,
+their translucent versions and Very Fast Behind) in a PowerPC emulator.
 
 python scripts/build_hitbox_trails_gecko.py
 python tests/test_hitbox_trails_gecko.py -v
@@ -23,6 +23,7 @@ GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-very-fast.gct"
 INSTANT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-instant.gct"
 TRANSLUCENT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-very-fast-translucent.gct"
 TRANSLUCENT_INSTANT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-instant-translucent.gct"
+BEHIND_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-very-fast-behind.gct"
 STOP, HOOK, R13 = 0x80004000, 0x8016E730, 0x804DB6A0
 MARKER = HOOK + 12  # Inside the stubbed native StartMelee.
 TRAILS_GOBJ, HEAP, LOOKUP = 0x80E00000, 0x80E10000, 0x80E20000
@@ -99,7 +100,8 @@ def install(cpu, allocation, gct=GCT):
 
 
 class Machine:
-    def __init__(self, allocation=0x81700000, gct=GCT):
+    def __init__(self, allocation=0x81700000, gct=GCT, draw_pass=2):
+        self.draw_pass = draw_pass  # The render pass the code draws on.
         self.cpu = Uc(UC_ARCH_PPC, UC_MODE_32 | UC_MODE_BIG_ENDIAN)
         self.cpu.mem_map(0x80000000, 0x1800000)
         self.cpu.reg_write(reg.UC_PPC_REG_MSR, 1 << 13)  # Floating point on.
@@ -207,10 +209,10 @@ class Machine:
         self.cpu.reg_write(gpr(3), TRAILS_GOBJ)
         self.run(self.proc)
 
-    def draw(self, pass_=2):
+    def draw(self, pass_=None):
         self.draws = []
         self.cpu.reg_write(gpr(3), TRAILS_GOBJ)
-        self.cpu.reg_write(gpr(4), pass_)
+        self.cpu.reg_write(gpr(4), self.draw_pass if pass_ is None else pass_)
         self.run(self.gx)
         return self.draws
 
@@ -221,8 +223,8 @@ class Machine:
         self.cpu.mem_write(HEAP, bank)
 
 
-def started(allocation=0x81700000, gct=GCT):
-    m = Machine(allocation, gct)
+def started(allocation=0x81700000, gct=GCT, draw_pass=2):
+    m = Machine(allocation, gct, draw_pass)
     m.start()
     return m
 
@@ -234,12 +236,14 @@ def drawn(draws):
 
 class CommonTests:
     """Checks every code passes: Very Fast and Instant differ only in the fade,
-    and their translucent versions only in the alphas."""
+    their translucent versions only in the alphas, and Behind only in its GX
+    link and render pass."""
     gct = GCT
     current, history = OPAQUE
+    link, draw_pass = 5, 2  # Over the fighters: GX link 5, render pass 2.
 
     def started(self, allocation=0x81700000):
-        return started(allocation, self.gct)
+        return started(allocation, self.gct, self.draw_pass)
 
     def alpha(self, age):
         return alpha(age, self.current, self.history)
@@ -247,7 +251,7 @@ class CommonTests:
     def test_match_start_runs_start_melee_then_creates_the_trails_object(self):
         for base in [0x80010000, 0x81700000]:
             with self.subTest(base=hex(base)):
-                m = Machine(base, self.gct)
+                m = Machine(base, self.gct, self.draw_pass)
                 rng = random.Random(base)
                 for i in range(14, 32):
                     m.cpu.reg_write(gpr(i), rng.getrandbits(32))
@@ -260,7 +264,7 @@ class CommonTests:
                 self.assertEqual(m.calls[:2], [("create", 0, 7, 0), ("alloc", BANK_SIZE)])
                 self.assertEqual(m.calls[2], ("userdata", TRAILS_GOBJ, 4, MEM_FREE, HEAP))
                 self.assertEqual(m.calls[3], ("proc", TRAILS_GOBJ, m.proc, 22))
-                self.assertEqual(m.calls[4], ("gx", TRAILS_GOBJ, m.gx, 5, 0))
+                self.assertEqual(m.calls[4], ("gx", TRAILS_GOBJ, m.gx, self.link, 0))
                 self.assertEqual(len(m.calls), 5)
                 for callback in (m.proc, m.gx):
                     self.assertTrue(base <= callback < base + m.size)
@@ -322,9 +326,9 @@ class CommonTests:
         m = self.started()
         m.hit(m.fighter(0), 0, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
         m.think(0)
-        for pass_ in (0, 1):
+        for pass_ in {0, 1, 2} - {self.draw_pass}:
             self.assertEqual(m.draw(pass_), [])
-        self.assertEqual(len(m.draw(2)), 1)
+        self.assertEqual(len(m.draw(self.draw_pass)), 1)
 
     def test_nothing_draws_before_the_first_frame(self):
         self.assertEqual(self.started().draw(), [])
@@ -544,12 +548,19 @@ class TranslucentInstantTests(InstantTests):
     current, history = TRANSLUCENT
 
 
+class BehindTests(HitboxTrailsGeckoTests):
+    """Very Fast Behind: Very Fast drawn behind the fighters and items, from GX
+    link 4 on pass 0, before the fighters' link 5 and the items' link 6."""
+    gct = BEHIND_GCT
+    link, draw_pass = 4, 0
+
+
 class TranslucentMatchesOpaqueTests(unittest.TestCase):
     """Each translucent code draws exactly what its opaque code does, in the same
     order, with only the alpha lowered: the same age always maps to the same one."""
 
-    def scenario(self, gct):
-        m = started(gct=gct)
+    def scenario(self, gct, draw_pass=2):
+        m = started(gct=gct, draw_pass=draw_pass)
         rng = random.Random(7)
         fighters = [m.fighter(ply) for ply in range(2)]
         items = m.items(m.fighters[(0, 0)], 0)
@@ -580,6 +591,12 @@ class TranslucentMatchesOpaqueTests(unittest.TestCase):
                         self.assertEqual(f[:3] + (f[3] >> 8, f[4]), d[:3] + (d[3] >> 8, d[4]))
                         self.assertEqual(f[3] & 255, opaque_age[d[3] & 255])
                         self.assertLess(f[3] & 255, d[3] & 255)
+
+    def test_behind_draws_exactly_what_very_fast_draws(self):
+        """Behind draws the same capsules, in the same order, on pass 0 instead of 2."""
+        frames = self.scenario(GCT)
+        self.assertTrue(any(len(draws) > 4 for draws in frames))
+        self.assertEqual(self.scenario(BEHIND_GCT, draw_pass=0), frames)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ Jigglypuff, 4 Bowser, 5 Pikachu), AERIAL the menu's (0 Neutral, 1 Forward,
 your teammate can act, your hit sends it back at SPEED units a frame and ANGLE
 degrees. Each row shows the enemy, your teammate, its state and category, the
 enemy's predicted flight (frames, lands, where), whether it's coming down
-nearer your teammate than you (pass: only then is a plan used), and the plan
+your teammate's pass (decided at your hit: only then is a plan used), and the plan
 the event would pick on that frame: valid, wait, full hop, hit frame,
 prediction frame, feet x, or the nearest out-of-reach plan's stick and x. The
 plan is worked out before the frame's hitlag countdown, so it can be a frame

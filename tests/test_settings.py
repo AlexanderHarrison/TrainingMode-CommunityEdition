@@ -23,15 +23,15 @@ EDITOR = [
     # The left column has the character overlays: Hitbox Trails Very Fast (2)
     # and Instant (4), Hitbox Trails See-Thru (39) and Behind (40), the flashes,
     # Invincibility Overlay (25) and Stoplight (36), Threat Lines (Opps) (41) and
-    # (You) (42), Hop Peak Lines (You) (49) and Up-B Overlay (You) (50), then after
-    # a gap Infinite Shields (23). The right column, after the
+    # (You) (42), Hop Peak Lines (You) (50) and Up-B Overlay (You) (51), then with
+    # no gap left Infinite Shields (23) and Full Charge B Moves (49). The right column, after the
     # column break, has the stage overlays (Blast Zones 35, Randall Overlay 31
     # and Randall Timer Minimap 38), then after gaps Don't Reset Timers (34),
     # development builds' Disable Dev Debug Menu (37), and in the bottom-right
     # corner the line colors' legend (43..48: Double Jump, Full Hop, Short Hop,
     # Dash, Wavedash and Drop-Through Lines); the settings ELF is built with
     # TM_DEBUG.
-    [2,4,39,40,7,17,11,25,36,41,42,49,50,255,23, 35,31,38,255,34,255,37,255,43,44,45,46,47,48],
+    [2,4,39,40,7,17,11,25,36,41,42,50,51,23,49, 35,31,38,255,34,255,37,255,43,44,45,46,47,48],
     # Fixed Grid OSD Positions: page one's OSD rows, then JC Shine (32) and Reset All (33).
     [0,1,20,19,5,8,30,255,3,16,27,18,28,255,255, 9,10,24,12,255,21,22,255,26,13,14,255,32,33],
 ]
@@ -3267,7 +3267,7 @@ class OSDEditorTests(unittest.TestCase):
     def test_every_setting_has_exactly_one_row_and_all_osds_are_on_page_one(self):
         rows = [id for page in EDITOR[:2] for id in page if id != 255]
         self.assertEqual(sorted(rows), sorted(IDS + [30, 27, 29, 6, 2, 4, 7, 17, 11, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42,
-                                                     43, 44, 45, 46, 47, 48, 49, 50]))
+                                                     43, 44, 45, 46, 47, 48, 49, 50, 51]))
         self.assertTrue(set(IDS + [30, 27]) <= set(EDITOR[0]))
         # The positions page keeps every OSD row where page one has it.
         self.assertEqual(EDITOR[2][:27], EDITOR[0][:27])
@@ -3277,18 +3277,20 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual(self.m.call("TMSettings_EditorIDFor", 3, 0), 255)
 
     def test_overlay_page_keeps_each_section_in_one_column(self):
-        character = [2, 4, 39, 40, 7, 17, 11, 25, 36, 41, 42, 49, 50]
-        gameplay, stage, timers, debug, legend = [23], [35, 31, 38], [34], [37], [43, 44, 45, 46, 47, 48]
-        self.assertEqual(EDITOR[1][:15], character + [255] + gameplay)
+        character = [2, 4, 39, 40, 7, 17, 11, 25, 36, 41, 42, 50, 51]
+        gameplay, stage, timers, debug, legend = [23, 49], [35, 31, 38], [34], [37], [43, 44, 45, 46, 47, 48]
+        self.assertEqual(EDITOR[1][:15], character + gameplay)  # The column has no row left for a gap.
         # The column break separates sections, so the right column starts with one. The line
         # colors' legend takes the bottom-right corner.
         self.assertEqual(EDITOR[1][15:], stage + [255] + timers + [255] + debug + [255] + legend)
         m = self.m; open_editor(m, 1)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
-        for row in (13, 18, 20): self.assertEqual(m.call("TestEditorHidden", row), 1)
+        for row in (18, 20): self.assertEqual(m.call("TestEditorHidden", row), 1)
+        for row in (13, 14): self.assertEqual(m.call("TestEditorHidden", row), 0)
         for row, label in ((2, "Hitbox Trails See-Thru"), (3, "Hitbox Trails Behind"), (8, "Invincibility Stoplight"),
                            (10, "Threat Lines (You)"), (11, "Hop Peak Lines (You)"), (12, "Up-B Overlay (You)"),
-                           (14, "Infinite Shields"), (15, "Blast Zone Overlay"), (16, "Randall Overlay"),
+                           (13, "Infinite Shields"), (14, "Full Charge B Moves"),
+                           (15, "Blast Zone Overlay"), (16, "Randall Overlay"),
                            (17, "Randall Timer Minimap"), (19, "Don't Reset Timers")):
             self.assertEqual(self.label(m, row, len(label)), label)
 
@@ -3358,9 +3360,9 @@ class OSDEditorTests(unittest.TestCase):
         extension = 0x8045A6C0 + 0x1AE0
         flags = extension - 32 - 4  # Score slot 19, below the event name colors.
         # TM_FLAG_THREAT_LINES and _YOU: byte 0 bits 0 and 1, then TM_FLAG_HOP_LINES_YOU and
-        # TM_FLAG_UPB_OVERLAY_YOU: bits 5 and 6, the rows under Invincibility Stoplight.
+        # TM_FLAG_UPB_OVERLAY_YOU: bits 6 and 7, the rows under Invincibility Stoplight.
         rows = ((41, 18, 0x01, "Threat Lines (Opps)"), (42, 19, 0x02, "Threat Lines (You)"),
-                (49, 23, 0x20, "Hop Peak Lines (You)"), (50, 24, 0x40, "Up-B Overlay (You)"))
+                (50, 24, 0x40, "Hop Peak Lines (You)"), (51, 25, 0x80, "Up-B Overlay (You)"))
         self.assertEqual([editor_row(id) for id, *_ in rows], [(1, editor_row(36)[1] + 1 + i) for i in range(4)])
         for id, flag, bit, label in rows:
             with self.subTest(label=label):
@@ -3387,7 +3389,7 @@ class OSDEditorTests(unittest.TestCase):
                 # The native exit save writes the row back unchanged.
                 m.call("TestSettingsEditorWrite", PHYSICAL[row], m.call("TestEditorCache", row))
                 self.assertEqual(m.call("Settings_Get", 11, flag), 1)
-                for each in (9, 10, 11, 12, 13, 14, TRANSLUCENT, *RETIRED_TRAILS, 22, *others):  # The other extension flags stay Off.
+                for each in (9, 10, 11, 12, 13, 14, TRANSLUCENT, *RETIRED_TRAILS, 22, 23, *others):  # The other extension flags stay Off.
                     self.assertEqual(m.call("Settings_Get", 11, each), 0)
                 m.call("TestEditorInput", MENU_B, row)
                 self.assertEqual((m.call("Settings_Get", 11, flag), self.choice(m, row)), (0, "Off"))
@@ -3432,6 +3434,37 @@ class OSDEditorTests(unittest.TestCase):
             self.assertEqual(m.call("Settings_Get", 11, each), 0)
         m.call("TestEditorInput", MENU_B, row)
         self.assertEqual((m.call("Settings_Get", 11, BEHIND), self.choice(m, row)), (0, "Off"))
+        self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0)
+
+    def test_full_charge_row_sits_under_infinite_shields_and_saves_the_global_flags_bit(self):
+        FULL_CHARGE = 23  # TM_FLAG_FULL_CHARGE: byte 0 bit 5 of the global flags word.
+        extension = 0x8045A6C0 + 0x1AE0
+        flags = extension - 32 - 4  # Score slot 19, below the event name colors.
+        m = self.m
+        self.assertEqual(editor_row(49), (1, editor_row(23)[1] + 1))
+        self.assertEqual(m.call("Settings_Get", 11, FULL_CHARGE), 0)  # Off by default.
+        open_editor(m, 1)
+        row = editor_row(49)[1]
+        label = "Full Charge B Moves"
+        self.assertEqual(self.label(m, row, len(label) + 1), label + "\0")
+        self.assertEqual(self.choice(m, row), "Off")
+        m.call("Settings_Set", 11, 12, 0)  # Create the extension record.
+        core = m.record()
+        record = bytes(m.cpu.mem_read(extension, 92))
+        self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0)
+        m.call("TestEditorInput", MENU_A, row)
+        self.assertEqual((m.call("Settings_Get", 11, FULL_CHARGE), self.choice(m, row)), (1, "On"))
+        self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0x20)
+        self.assertEqual(bytes(m.cpu.mem_read(extension, 92)), record)  # Nothing in the record,
+        self.assertEqual(m.record(), core)  # or the core record.
+        m.call("TestEditorAnimate", row)
+        # The native exit save writes the row back unchanged.
+        m.call("TestSettingsEditorWrite", PHYSICAL[row], m.call("TestEditorCache", row))
+        self.assertEqual(m.call("Settings_Get", 11, FULL_CHARGE), 1)
+        for each in (5, 18, 19, 20, 21, 22):  # Infinite Shields and the other global flags stay Off.
+            self.assertEqual(m.call("Settings_Get", 11, each), 0)
+        m.call("TestEditorInput", MENU_B, row)
+        self.assertEqual((m.call("Settings_Get", 11, FULL_CHARGE), self.choice(m, row)), (0, "Off"))
         self.assertEqual(m.cpu.mem_read(flags, 1)[0], 0)
 
     def test_each_trail_row_changes_only_itself_and_saving_keeps_them(self):
@@ -3620,18 +3653,18 @@ class OSDEditorTests(unittest.TestCase):
         open_editor(m, 1)
         m.call("TestEditorInput", 0, 0)  # Next idle frame re-hides the gaps.
         self.assertEqual(m.call("TestEditorHidden", 22), 1)  # A blank row above it.
-        # Each line's name in its color: red, teal, orange, cyan, magenta and green by default.
-        for row, (name, color) in enumerate((("Double Jump Lines", "Red"), ("Full Hop Lines", "Teal"),
-                                             ("Short Hop Lines", "Orange"), ("Dash Lines", "Cyan"),
-                                             ("Wavedash Lines", "Magenta"), ("Drop-Through Lines", "Green")), 23):
+        # Each line's name in its color: red, gray, sky blue, teal, lavender and blue by default.
+        for row, (name, color) in enumerate((("Double Jump Lines", "Red"), ("Full Hop Lines", "Gray"),
+                                             ("Short Hop Lines", "Sky Blue"), ("Dash Lines", "Teal"),
+                                             ("Wavedash Lines", "Lavender"), ("Drop-Through Lines", "Blue")), 23):
             with self.subTest(row=row):
                 self.assertEqual(editor_row(43 + row - 23), (1, row))
                 self.assertEqual(m.call("TestEditorHidden", row), 0)
                 self.assertEqual(m.call("TestEditorBoxHidden", row), 1)  # A color, not an On/Off.
                 self.assertEqual(self.label(m, row, len(name) + 1), name + "\0")
                 self.assertEqual(self.choice(m, row), color)
-                palette = ("Off White Red Green Blue Yellow Cyan Magenta Orange Pink Purple Teal Lime Gray Sky "
-                           "Lavender").split()
+                palette = ["Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink",
+                           "Purple", "Teal", "Lime", "Gray", "Sky Blue", "Lavender"]
                 self.assertEqual(m.call("TestEditorColor", row), m.call("OSD_PaletteColor", palette.index(color)))
                 self.assertEqual([m.call("TestEditorScale100", row, axis) for axis in (0, 1)], [70, 90])
         # A steps forward through the colors and B back, with no Off, wrapping around.
@@ -3645,8 +3678,8 @@ class OSDEditorTests(unittest.TestCase):
         self.assertEqual((m.call("Settings_Get", LINE_COLOR, 0), self.choice(m, 23)), (0, "White"))
         # The drop's row the same way.
         m.call("TestEditorInput", MENU_A, 28)
-        self.assertEqual((m.call("Settings_Get", LINE_COLOR, LINE_DROP), self.choice(m, 28)), (3, "Blue"))
-        self.assertEqual(m.call("TestEditorColor", 28), m.call("OSD_PaletteColor", 4))
+        self.assertEqual((m.call("Settings_Get", LINE_COLOR, LINE_DROP), self.choice(m, 28)), (4, "Yellow"))
+        self.assertEqual(m.call("TestEditorColor", 28), m.call("OSD_PaletteColor", 5))
         self.assertEqual(m.record(), core)  # The extension's, not the core record's.
         # It never toggles the hidden On/Off box, and the native exit save leaves it alone.
         m.call("TestEditorAnimate", 23)
@@ -3654,11 +3687,11 @@ class OSDEditorTests(unittest.TestCase):
         for row, native in enumerate(PHYSICAL):
             m.call("TestSettingsEditorWrite", native, 1 if row >= 23 else m.call("TestEditorCache", row))
         self.assertEqual((m.call("Settings_Get", LINE_COLOR, 0), m.call("Settings_Get", LINE_COLOR, LINE_DROP), m.record()),
-                         (0, 3, core))
+                         (0, 4, core))
         # The hops' rows are Target Practice's colors, shared with Grabs-ercise's Jump Lines.
         m.call("TestEditorInput", MENU_A, 25)
         m.call("TestEditorInput", MENU_B, 24)
-        self.assertEqual((m.call("Settings_Get", TARGETS, SH_COLOR), m.call("Settings_Get", TARGETS, FH_COLOR)), (8, 9))
+        self.assertEqual((m.call("Settings_Get", TARGETS, SH_COLOR), m.call("Settings_Get", TARGETS, FH_COLOR)), (14, 11))
 
     def test_page_switch_saves_the_pending_cursor_row_and_rebinds_rows(self):
         m = self.m
@@ -3677,7 +3710,7 @@ class OSDEditorTests(unittest.TestCase):
         m.call("TestEditorReload")
         self.assertEqual(self.label(m, 0, 23), "Hitbox Trails Very Fast")
         self.assertEqual(m.call("TestEditorCache", 0), 1)
-        self.assertEqual(m.call("TestEditorHidden", 13), 1)  # The gap under Up-B Overlay (You).
+        self.assertEqual(m.call("TestEditorHidden", 18), 1)  # The gap under Randall Timer Minimap.
         self.assertEqual(self.label(m, master, 19), "Drop-Through Lines\0")  # The legend takes the overrides' corner.
         # Exit saving through the native row hook now binds Global Overlays rows.
         m.call("TestSettingsEditorWrite", PHYSICAL[0], 0)
@@ -5168,6 +5201,169 @@ class ActionCueTests(unittest.TestCase):
         fresh = Machine()
         fresh.put(m.record())
         self.assertEqual(fresh.call("Settings_Get", 11, 7), 1)
+
+
+class FullChargeTests(unittest.TestCase):
+    """Full Charge B Moves (TM_FLAG_FULL_CHARGE) through the cue manager's
+    procs: 0 (FullCharge_Early) and 3 (FullCharge_Input, before the fighters'
+    input callbacks). Offsets are the game's, from doldecomp/melee."""
+    FLAG = 23
+    MARIO, DK, KIRBY, LINK, SHEIK, NESS, PIKACHU, SAMUS = 0, 3, 4, 6, 7, 8, 12, 13
+    PUFF, MEWTWO, LUIGI, MARTH, YOUNG_LINK, PICHU, ROY = 15, 16, 17, 18, 20, 23, 26
+    FIGHTER_VAR, STATE_VAR = 0x222C, 0x2340
+
+    def setUp(self):
+        self.m = Machine()
+        self.m.init()
+        self.m.call("TestCueInit")
+        self.m.call("Settings_Set", 11, self.FLAG, 1)
+
+    def charger(self, slot, kind, copy=0, state=14, **attrs):
+        """A live fighter of this kind in this state, with special attributes
+        at offsets: f<hex>=float, i<hex>=int."""
+        m = self.m
+        m.call("TestCueState", slot, state, 0, 40, 100)
+        special = m.call("TestCueCharger", slot, kind, copy)
+        for name, value in attrs.items():
+            m.cpu.mem_write(special + int(name[1:], 16), struct.pack(">f" if name[0] == "f" else ">i", value))
+        return m.call("TestCueData", slot)
+
+    def put(self, slot, offset, value, fmt=">i"):
+        self.m.cpu.mem_write(self.m.call("TestCueData", slot) + offset, struct.pack(fmt, value))
+
+    def get(self, slot, offset, fmt=">i"):
+        return struct.unpack(fmt, self.m.cpu.mem_read(self.m.call("TestCueData", slot) + offset, 4))[0]
+
+    def test_stored_charges_are_full_every_frame(self):
+        m = self.m
+        cases = [  # (kind, copy, attributes, the count's fighter var offset, full)
+            (self.SAMUS, 0, {"f18": 7.0}, 0x4, 7),
+            (self.DK, 0, {"i2c": 10}, 0x0, 10),
+            (self.MEWTWO, 0, {"f0": 7.0}, 0x8, 7),
+            (self.SHEIK, 0, {}, 0x0, 6),
+            (self.KIRBY, self.SAMUS, {"f168": 7.0}, 0xA8, 7),
+            (self.KIRBY, self.DK, {"i190": 10}, 0xBC, 10),
+            (self.KIRBY, self.MEWTWO, {"f384": 7.0}, 0x9C, 7),
+            (self.KIRBY, self.SHEIK, {}, 0xB4, 6),
+        ]
+        for start in (0, 6):
+            m.call("TestCueInit")
+            for slot, (kind, copy, attrs, count, full) in enumerate(cases[start:start + 6]):
+                self.charger(slot * 2, kind, copy, **attrs)
+                self.put(slot * 2, self.FIGHTER_VAR + count, 1)
+            m.call("TestCueProc", 0)
+            for slot, (kind, copy, attrs, count, full) in enumerate(cases[start:start + 6]):
+                self.assertEqual(self.get(slot * 2, self.FIGHTER_VAR + count), full, (kind, copy))
+        # Spent (the second round's Kirby with Sheik's needles), it's full again the next frame.
+        self.put(2, self.FIGHTER_VAR + 0xB4, 0)
+        m.call("TestCueTick", 2)
+        self.assertEqual(self.get(2, self.FIGHTER_VAR + 0xB4), 6)
+
+    def test_kirby_gets_only_his_copys_charge(self):
+        m = self.m
+        self.charger(0, self.KIRBY, self.MARIO, f168=7.0, i190=10, f384=7.0)
+        for offset in (0xA8, 0xBC, 0x9C, 0xB4): self.put(0, self.FIGHTER_VAR + offset, 1)
+        m.call("TestCueTick", 1)
+        for offset in (0xA8, 0xBC, 0x9C, 0xB4): self.assertEqual(self.get(0, self.FIGHTER_VAR + offset), 1)
+
+    def test_held_counts_launch_at_the_first_count_past_full(self):
+        m = self.m
+        cases = [(self.LUIGI, 344, 0xC, 90.0), (self.LUIGI, 350, 0xC, 90.0), (self.PIKACHU, 344, 0x24, 90.0),
+                 (self.PIKACHU, 349, 0x24, 90.0), (self.PICHU, 344, 0x24, 180.0), (self.PICHU, 349, 0x24, 180.0)]
+        for slot, (kind, state, full, value) in enumerate(cases):
+            self.charger(slot * 2, kind, state=state, **{f"f{full:x}": value})
+            self.put(slot * 2, self.STATE_VAR, 3)
+        # Before the animation callback, one short, so a held B adds the last one itself.
+        m.call("TestCueProc", 0)
+        for slot, (kind, state, full, value) in enumerate(cases):
+            self.assertEqual(self.get(slot * 2, self.STATE_VAR), int(value), (kind, state))
+        # Before the input callback, the count a release launches at.
+        m.call("TestCueProc", 3)
+        for slot, (kind, state, full, value) in enumerate(cases):
+            self.assertEqual(self.get(slot * 2, self.STATE_VAR), int(value) + 1, (kind, state))
+        # Not in its charging states, nor in hitlag.
+        self.charger(0, self.LUIGI, state=343, fc=90.0)
+        self.put(0, self.STATE_VAR, 3)
+        m.call("TestCueTick", 2)
+        self.assertEqual(self.get(0, self.STATE_VAR), 3)
+        self.charger(0, self.LUIGI, state=344, fc=90.0)
+        m.call("TestCueFrozen", 0, 1)
+        m.call("TestCueProc", 0); self.put(0, self.STATE_VAR, 3); m.call("TestCueProc", 3)
+        self.assertEqual(self.get(0, self.STATE_VAR), 3)
+
+    def test_shield_breaker_and_flare_blade_release_full_from_the_animation_callback(self):
+        m = self.m
+        cases = [(self.MARTH, 0, 342, 0x0, 4), (self.MARTH, 0, 346, 0x0, 4), (self.ROY, 0, 342, 0x0, 7),
+                 (self.ROY, 0, 346, 0x0, 7), (self.KIRBY, self.MARTH, 493, 0x35C, 4), (self.KIRBY, self.ROY, 535, 0x370, 7)]
+        for slot, (kind, copy, state, full, value) in enumerate(cases):
+            self.charger(slot * 2, kind, copy, state=state, **{f"i{full:x}": value})
+        m.call("TestCueProc", 0)
+        for slot in range(6): self.assertEqual(m.call("TestCueAnimCalls", slot * 2), 0)
+        m.call("TestCueProc", 3)
+        for slot, (kind, copy, state, full, value) in enumerate(cases):
+            self.assertEqual((m.call("TestCueAnimCalls", slot * 2), m.call("TestCueAnimCount", slot * 2)),
+                             (1, value * 30), (kind, copy, state))
+        # Not in hitlag, when the game runs no callbacks, nor when it's off.
+        m.call("TestCueFrozen", 0, 1)
+        m.call("TestCueProc", 3)
+        self.assertEqual(m.call("TestCueAnimCalls", 0), 1)
+        m.call("TestCueFrozen", 0, 0)
+        m.call("Settings_Set", 11, self.FLAG, 0)
+        m.call("TestCueProc", 3)
+        self.assertEqual(m.call("TestCueAnimCalls", 0), 1)
+
+    def test_rollout_and_bows_are_held_at_their_max(self):
+        m = self.m
+        cases = [  # (kind, copy, state, count offset, full offset, full, float count)
+            (self.PUFF, 0, 348, 0x2C, 0xA4, 180.0, False), (self.PUFF, 0, 356, 0x2C, 0xA4, 180.0, False),
+            (self.KIRBY, self.PUFF, 477, 0x2C, 0x324, 180.0, False),
+            (self.LINK, 0, 344, 0x4, 0x0, 60.0, True), (self.YOUNG_LINK, 0, 349, 0x4, 0x0, 45.0, True),
+            (self.KIRBY, self.LINK, 403, 0x4, 0x268, 60.0, True),
+        ]
+        for slot, (kind, copy, state, count, full, value, is_float) in enumerate(cases):
+            self.charger(slot * 2, kind, copy, state=state, **{f"f{full:x}": value})
+            self.put(slot * 2, self.STATE_VAR + count, 0)
+        m.call("TestCueTick", 1)
+        for slot, (kind, copy, state, count, full, value, is_float) in enumerate(cases):
+            got = self.get(slot * 2, self.STATE_VAR + count, ">f" if is_float else ">i")
+            self.assertEqual(got, value if is_float else int(value), (kind, copy, state))
+        # Kirby's Young Link bow, and a Link past his bow's states.
+        self.charger(0, self.KIRBY, self.YOUNG_LINK, state=519, f27c=45.0)
+        self.charger(2, self.LINK, state=350, f0=60.0)
+        self.put(0, self.STATE_VAR + 4, 0, ">f"); self.put(2, self.STATE_VAR + 4, 0, ">f")
+        m.call("TestCueTick", 2)
+        self.assertEqual(self.get(0, self.STATE_VAR + 4, ">f"), 45.0)
+        self.assertEqual(self.get(2, self.STATE_VAR + 4, ">f"), 0.0)
+
+    def test_pk_flash_and_dins_fire_explode_full_size(self):
+        m = self.m
+        charges = [m.call("TestChargeItem", 0, 68, 150), m.call("TestChargeItem", 1, 145, 150),
+                   m.call("TestChargeItem", 2, 108, 125), m.call("TestChargeItem", 3, 69, 150)]
+        for charge in charges: m.cpu.mem_write(charge, struct.pack(">f", 0.5))
+        m.call("TestCueTick", 1)
+        got = [struct.unpack(">f", m.cpu.mem_read(charge, 4))[0] for charge in charges]
+        self.assertEqual(got, [1.5, 1.5, 1.25, 0.5])  # Not another item.
+
+    def test_off_and_dead_or_sleeping_fighters_are_left_alone(self):
+        m = self.m
+        self.charger(0, self.SAMUS, f18=7.0)
+        self.charger(2, self.LUIGI, state=344, fc=90.0)
+        self.charger(4, self.MARTH, state=342, i0=4)
+        self.charger(6, self.DK, i2c=10)
+        charge = m.call("TestChargeItem", 0, 68, 150)
+        m.cpu.mem_write(charge, struct.pack(">f", 0.5))
+        self.put(0, self.FIGHTER_VAR + 4, 2); self.put(2, self.STATE_VAR, 5); self.put(6, self.FIGHTER_VAR, 1)
+        m.call("TestCueSpawn", 6, 0, 1)  # Dead.
+        m.call("Settings_Set", 11, self.FLAG, 0)
+        m.call("TestCueTick", 1)
+        self.assertEqual((self.get(0, self.FIGHTER_VAR + 4), self.get(2, self.STATE_VAR), m.call("TestCueAnimCalls", 4)),
+                         (2, 5, 0))
+        self.assertEqual(struct.unpack(">f", m.cpu.mem_read(charge, 4))[0], 0.5)
+        m.call("Settings_Set", 11, self.FLAG, 1)
+        m.call("TestCueTick", 2)
+        self.assertEqual((self.get(0, self.FIGHTER_VAR + 4), self.get(2, self.STATE_VAR), m.call("TestCueAnimCalls", 4)),
+                         (7, 91, 1))
+        self.assertEqual(self.get(6, self.FIGHTER_VAR), 1)  # The dead DK's isn't touched.
 
 
 class InvincibilityStoplightTests(unittest.TestCase):

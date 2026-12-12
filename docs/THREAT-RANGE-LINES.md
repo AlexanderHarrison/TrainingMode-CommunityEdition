@@ -13,17 +13,17 @@ They draw colored lines on the floors around a fighter, as far as its burst move
 
 | Line | Color | Where |
 | --- | --- | --- |
-| Dash | Cyan | The floor it's standing on |
-| Short hop out of a dash | Orange | Every floor it can land on |
-| Full hop out of a dash | Teal | Every floor it can land on |
-| Drop through the platform it's standing on | Green | The floors below that platform |
+| Dash | Teal | The floor it's standing on |
+| Short hop out of a dash | Sky Blue | Every floor it can land on |
+| Full hop out of a dash | Gray | Every floor it can land on |
+| Drop through the platform it's standing on | Blue | The floors below that platform |
 
 In a run they switch to what the fighter can do out of the run, from where it is, at the speed it's running (see [In a run](#in-a-run)):
 
 | Line | Color | Where |
 | --- | --- | --- |
-| Short hop | Orange | Every floor it can land on |
-| Wavedash at the shallowest angle | Magenta | The floor it's running on |
+| Short hop | Sky Blue | Every floor it can land on |
+| Wavedash at the shallowest angle | Lavender | The floor it's running on |
 
 A run had a third line, a short or full hop and a double jump, in red. It wasn't needed in a run, so it's commented out in `ThreatLines_PlanRun`, with its model and the table's double jump columns kept below in case it comes back.
 
@@ -31,10 +31,10 @@ In a dash the dash line stays where the dash started, and the rest follow the fi
 
 | Line | Color | Where |
 | --- | --- | --- |
-| Dash, held where it started | Cyan | The floor it's dashing on |
-| Short hop | Orange | Every floor it can land on |
-| Full hop | Teal | Every floor it can land on |
-| Wavedash at the shallowest angle | Magenta | The floor it's dashing on |
+| Dash, held where it started | Teal | The floor it's dashing on |
+| Short hop | Sky Blue | Every floor it can land on |
+| Full hop | Gray | Every floor it can land on |
+| Wavedash at the shallowest angle | Lavender | The floor it's dashing on |
 
 Each hop's line is a range, from its shortest landing (fast falling on the first frame it can, holding back) to its farthest (no fast fall, holding forward), so it shows where that hop can come down. It has a short tick down where it starts and a taller tick up where it ends, so where the ranges overlap you can still see where each one starts and stops. The dash and the drop start at the fighter and have only the end tick. Each line is mirrored behind the fighter, since a burst the other way covers the same ground. On each floor the farthest-reaching line is drawn first, so the shorter ones sit on top. The dash line is drawn over all of them, so it always shows, and the ticks over every line.
 
@@ -166,7 +166,7 @@ A dash can start while the fighter is still sliding the other way (out of a wave
 
 - **`ThreatLines_Track`** places each port's lines every frame (`threat_anchors`, by port, with `Fighter_GetSubcharGObj(ply, 0)`), from the fighter's state: where it stands and the floor line it's on (`coll_data.ground_index`), `ThreatLines_LandingLag` for the landings, `ThreatLines_Stunned` for knockback and teching, and the anchor's `dir` (the way the dash or the run goes), `dash_x` and `eaten` (where the dash started, and how far past it it's gone, never less), `dashing` (still on the ground in that dash, so a later dash the same way, after a jump, starts over), `dash` (a dash's lines, from `ThreatLines_Dash`), and `run` (a run's, from `ThreatLines_Follow`) and `speed`. It only reads the fighter as it is, so drawing twice in a frame, or while paused, changes nothing.
 - **`ThreatLines_Plan`** reads the stage's floor lines (`stc_colldata`, `stc_collline` and `stc_collvert`, skipping walls, disabled lines and those `GrColl_CheckIfLineEnabled` turns off, up to 32 a fighter), finds each one's floor (`ThreatLines_Chain`) and height, and flies the five flights (each hop's farthest and shortest, and the drop) to every height at once (`ThreatLines_Fly`), which gives each floor's ranges and each hop's peak. In a run, `ThreatLines_PlanRun` flies the run's short hop forward and back (`ThreatLines_RunLaunch`), searches the double jump once for each different floor height (`ThreatLines_DoubleJump`) and works out the wavedash (`ThreatLines_Wavedash`) instead.
-- **Two `GX_LINES` batches per fighter**, with no depth test (`ThreatLines_Emit`): the outline, 6 pixels wide (`THREAT_OUTLINE_WIDTH`), then the lines over it, 3 pixels wide. The outline is the same pieces in black at alpha 230 (`ThreatOutline`), each a quarter unit longer at both ends along it (`THREAT_OUTLINE_REACH`, about 1.5 pixels on Battlefield), so it goes round the lines' ends and the ticks' tips as well as their sides (`ThreatLines_Piece`). All of a fighter's outline is drawn before its lines, so where lines overlap no black shows between them. Each batch, the same way: floor by floor, the lines from the farthest-reaching, each side left then right, cut to the floor's ends and around the floors that catch them first (`ThreatLines_Stretch`, `ThreatLines_Catches`), then the dash line's from `dash_x`, then all their ticks the same way: 3 units up at an end that wasn't cut, and 1.5 down at a hop's start. A run's or dash's lines are only on the side it's going, each with its start tick, and a dash's line has its front half eaten. With no callback it only counts the vertices, for `GXBegin`, and a fighter with none gets no batch. Each line is in the color the caller passes for it, premultiplied at alpha 230: Training Mode's `ThreatLines_Colors` reads each line's line color once a frame (`TM_SETTING_LINE_COLOR`, the OSD palette's color of that number plus one) and keeps the drop's Green, and the Gecko codes pass the defaults (`ThreatColors`): Cyan, Orange, Teal, Green, Red and Magenta.
+- **Two `GX_LINES` batches per fighter**, with no depth test (`ThreatLines_Emit`): the outline, 6 pixels wide (`THREAT_OUTLINE_WIDTH`), then the lines over it, 3 pixels wide. The outline is the same pieces in black at alpha 230 (`ThreatOutline`), each a quarter unit longer at both ends along it (`THREAT_OUTLINE_REACH`, about 1.5 pixels on Battlefield), so it goes round the lines' ends and the ticks' tips as well as their sides (`ThreatLines_Piece`). All of a fighter's outline is drawn before its lines, so where lines overlap no black shows between them. Each batch, the same way: floor by floor, the lines from the farthest-reaching, each side left then right, cut to the floor's ends and around the floors that catch them first (`ThreatLines_Stretch`, `ThreatLines_Catches`), then the dash line's from `dash_x`, then all their ticks the same way: 3 units up at an end that wasn't cut, and 1.5 down at a hop's start. A run's or dash's lines are only on the side it's going, each with its start tick, and a dash's line has its front half eaten. With no callback it only counts the vertices, for `GXBegin`, and a fighter with none gets no batch. Each line is in the color the caller passes for it, premultiplied at alpha 230: Training Mode's `ThreatLines_Colors` reads each line's line color once a frame (`TM_SETTING_LINE_COLOR`, the OSD palette's color of that number plus one), and the Gecko codes pass the defaults (`ThreatColors`): Teal, Sky Blue, Gray, Blue, Red and Lavender.
 - **`ThreatLines_Draw(you, opponents)`** asks `Fighter_GetSlotType` about each port with a fighter unless both are On, and forgets the lines of a port it doesn't draw. The [Gecko codes](../slippi-gecko-codes/threat-range-lines/README.md) include the same header, so the table, the flights, the placement and the vertices are the same code.
 - **Starting over:** another fighter in the slot (`GOBJ` changed), a different savestate restore serial (`event_vars->get_restore_serial`), a dead or reviving fighter, knockback or a tech, both settings Off, a port that isn't drawn and a scene change all forget where the lines were.
 
@@ -181,11 +181,13 @@ The Global Overlays & Gameplay page ends with a legend in its bottom-right corne
 | Line | Default | Solid, on the floors | Dashed, a hop's peak in the air | Dotted, a double jump's peak |
 | --- | --- | --- | --- | --- |
 | Double Jump | Red | | | [Double Jump Height](JUMP-LINES.md) |
-| Full Hop | Teal | Threat Range Lines' full hop | [Hop Peak Lines](JUMP-LINES.md)' full hop, long dashes far apart | |
-| Short Hop | Orange | Threat Range Lines' short hop | Hop Peak Lines' short hop, short dashes close together | |
-| Dash | Cyan | Threat Range Lines' dash | | |
-| Wavedash | Magenta | Threat Range Lines' wavedash | | |
-| Drop-Through | Green | Threat Range Lines' platform drop | | |
+| Full Hop | Gray | Threat Range Lines' full hop | [Hop Peak Lines](JUMP-LINES.md)' full hop, long dashes far apart | |
+| Short Hop | Sky Blue | Threat Range Lines' short hop | Hop Peak Lines' short hop, short dashes close together | |
+| Dash | Teal | Threat Range Lines' dash | | |
+| Wavedash | Lavender | Threat Range Lines' wavedash | | |
+| Drop-Through | Blue | Threat Range Lines' platform drop | | |
+
+These defaults are from T11, picked so the lines don't grab too much attention: the full hop's gray stands back, the short hop's sky blue goes well with it, the drop's blue goes with the short hop's, and the dash's teal and the wavedash's lavender are easy to see without pulling the eye. Before, the dash was cyan, the short hop orange, the full hop teal, the wavedash magenta and the drop green.
 
 The full hop's and short hop's rows are the same settings as Target Practice's Hop Peak Lines colors (`TM_TARGETS_FH_COLOR`, `TM_TARGETS_SH_COLOR`), which Grabs-ercise's Jump Lines share, so picking one in an event changes the row here too. The other four are new (T11): the global flags word's byte 1 low nibble (double jump), byte 1 high nibble (dash), byte 2 low nibble (wavedash) and byte 2 high nibble (drop-through), each stored as its distance from its default, so the word's zeros read as the defaults, with no version bump. The setting is `TM_SETTING_LINE_COLOR` (field 60), indexed by `TMLine`, its value the color less one (`TM_COLOR_WHITE` + the value), and the rows are logical rows 43 to 48 (`TM_GLOBAL_LINE_COLOR_ROW` + the line), which the native exit save leaves alone. The Gecko codes can't read the save, so they always draw the defaults.
 
@@ -206,15 +208,15 @@ It also checks that each line is drawn in its line color, the defaults and picke
 
 ## Checking in Dolphin
 
-- On Battlefield: that Fox's dash ends at the cyan end, a short hop out of a dash's second frame lands inside the orange range (at its far end drifting forward, at its start fast falling and holding back), and a full hop onto a side platform lands inside the teal range there.
-- That standing on a side platform shows the green drop on the main floor below, and the hop lines on the main floor only past the platforms' edges, and the lines no longer flicker moving above and below the platforms.
+- On Battlefield: that Fox's dash ends at the teal end, a short hop out of a dash's second frame lands inside the sky blue range (at its far end drifting forward, at its start fast falling and holding back), and a full hop onto a side platform lands inside the gray range there.
+- That standing on a side platform shows the blue drop on the main floor below, and the hop lines on the main floor only past the platforms' edges, and the lines no longer flicker moving above and below the platforms.
 - On a stage with moving platforms (Yoshi's Story's cloud, Pokémon Stadium's transformations): the lines follow the floors.
 - That the lines stay put through a jump and come with you once you can act after landing, that a wavedash and a waveland slide across them, and an aerial's landing lag too.
 - That getting hit or teching hides them until you're on the ground again.
-- That a dash holds the cyan line and eats its front half up to you, drawn over the others, while the orange, teal and magenta lines move ahead of you: a short hop, full hop or wavedash late in the dash lands inside them. That a dash dance starts them over each way, and the lines come back where you stand when you stop.
-- That a run switches to the orange and magenta run lines as soon as it starts, with no red double jump line, and they move with you: a short hop out of the run lands inside the orange range (forward at its front, held back at its back), and a wavedash forward and back at the shallowest angle near the magenta ends. That they shrink in RunBrake, point the old way in TurnRun until you turn around, and stay where you pressed jump through the jump or wavedash.
+- That a dash holds the teal line and eats its front half up to you, drawn over the others, while the sky blue, gray and lavender lines move ahead of you: a short hop, full hop or wavedash late in the dash lands inside them. That a dash dance starts them over each way, and the lines come back where you stand when you stop.
+- That a run switches to the sky blue and lavender run lines as soon as it starts, with no red double jump line, and they move with you: a short hop out of the run lands inside the sky blue range (forward at its front, held back at its back), and a wavedash forward and back at the shallowest angle near the lavender ends. That they shrink in RunBrake, point the old way in TurnRun until you turn around, and stay where you pressed jump through the jump or wavedash.
 - That the black outline goes round every line, its ends and the ticks' tips, with no black between overlapping lines, and that each line stands out on Dream Land's bright background as well as Battlefield's dark one.
-- The legend at the bottom right of the Global Overlays & Gameplay page: each row's name in its color, A and B stepping through the colors with no On/Off box showing, and the lines drawn in the picked colors in a match, the drop still green. That the Short Hop and Full Hop rows change Target Practice's and Grabs-ercise's hop color rows, and theirs change these.
+- The legend at the bottom right of the Global Overlays & Gameplay page: each row's name in its color, A and B stepping through the colors with no On/Off box showing, and the lines drawn in the picked colors in a match, the drop's too. That the Short Hop and Full Hop rows change Target Practice's and Grabs-ercise's hop color rows, and theirs change these.
 - Peach's or Jigglypuff's ranges that start at the fighter (those can land behind).
 - The Ice Climbers (only Popo's), Zelda turning into Sheik, a KO and the revival platform, and a Training Lab savestate.
 - That turning each on in the Lab and on the Global Overlays & Gameplay page changes the same setting, and that they're saved.

@@ -987,8 +987,9 @@ static const char *LabOSD_ColorNames[] = { TM_OSD_COLOR_NAMES };
 #define LABOSD_THREAT_LINES (TM_SETTINGS_OSDS + 14)
 #define LABOSD_THREAT_LINES_YOU (TM_SETTINGS_OSDS + 15)
 #define LABOSD_TRAILS_BEHIND (TM_SETTINGS_OSDS + 16)
-#define LABOSD_HOP_LINES_YOU (TM_SETTINGS_OSDS + 17)
-#define LABOSD_UPB_OVERLAY_YOU (TM_SETTINGS_OSDS + 18)
+#define LABOSD_FULL_CHARGE (TM_SETTINGS_OSDS + 17)
+#define LABOSD_HOP_LINES_YOU (TM_SETTINGS_OSDS + 18)
+#define LABOSD_UPB_OVERLAY_YOU (TM_SETTINGS_OSDS + 19)
 static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_STRING,
@@ -1206,8 +1207,8 @@ static EventOption LabOptions_OSDs[] = {
     {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_THREAT_LINES_NAME,
-        .desc = {"How far every fighter but yours dashes (yellow), short hops",
-                 "(cyan) and full hops (magenta), and drops through (green).",
+        .desc = {"How far every fighter but yours dashes (teal), short hops",
+                 "(sky blue) and full hops (gray), and drops through (blue).",
                  "On every floor it reaches, each hop shortest to farthest."},
         .OnChange = Lab_ChangeGlobalCue,
     },
@@ -1215,7 +1216,7 @@ static EventOption LabOptions_OSDs[] = {
         .kind = OPTKIND_TOGGLE,
         .name = TM_GLOBAL_THREAT_LINES_YOU_NAME,
         .desc = {"Threat Range Lines for human players: you, not the CPUs.",
-                 "Yellow dash, cyan short hop, magenta full hop, green drop.",
+                 "Teal dash, sky blue short hop, gray full hop, blue drop.",
                  "Threat Lines (Opps) adds everyone else's while it's On."},
         .OnChange = Lab_ChangeGlobalCue,
     },
@@ -1226,6 +1227,14 @@ static EventOption LabOptions_OSDs[] = {
                  "You see the move itself, with the trail around it.",
                  "Does nothing while both trails are Off."},
         .OnChange = Lab_ChangeGlobalBehind,
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .name = TM_GLOBAL_FULL_CHARGE_NAME,
+        .desc = {"Every charge move comes out fully charged, for everyone.",
+                 "Samus, DK, Mewtwo, Sheik, Marth, Roy, the Links, Luigi,",
+                 "Pikachu, Pichu, Puff, Ness, Zelda and Kirby's copies."},
+        .OnChange = Lab_ChangeGlobalCue,
     },
     {
         .kind = OPTKIND_TOGGLE,

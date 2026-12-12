@@ -777,8 +777,8 @@ RANGES = ((0, 3), (0, 0), (1, 1), (2, 2), (3, 3), (0, 1), (0, 2), (1, 2), (1, 3)
 # or 14), read the next frame.
 LEVELS = (4.52, 6.76, 10.26, 17.26)
 # Target Practice's full hop combos for Falco (docs/TARGET-PRACTICE.md): shots, press, fastfall, heights.
-COMBOS = {HI_HI_LOW: (3, 6, 37, (55.90, 54.86, 4.32)), HIGH_MEDHIGH: (2, 10, 0, (59.72, 47.80)),
-          HIGH_MEDIUM: (2, 20, 0, (57.37, 19.71)), HIGH_LOW: (2, 14, 27, (60.82, 8.17))}
+COMBOS = {HI_HI_LOW: (3, 6, 37, (55.90, 54.86, 4.32)), HIGH_MEDHIGH: (2, 13, 0, (60.80, 40.72)),
+          HIGH_MEDIUM: (2, 13, 30, (60.80, 20.70)), HIGH_LOW: (2, 14, 27, (60.82, 8.17))}
 BUTTON_A = 0x100  # HSD_BUTTON_A
 
 
@@ -893,11 +893,11 @@ class FalcoTests(StageCase):
                     self.assertEqual(len(hop['heights']), count)
                     for got, want in zip(hop['heights'], heights): self.assertAlmostEqual(got, want, places=1)
                     self.assertFalse(hop['platform'])
-                # Hi-Hi-Low (after its second shot) and High-Low (after its first) fastfall, once
-                # a hop (the last hop may still be in the air), on the planned frame: a frame off
-                # and the low shot misses its height.
+                # Hi-Hi-Low (after its second shot), High-Medium and High-Low (after their first)
+                # fastfall, once a hop (the last hop may still be in the air), on the planned
+                # frame: a frame off and the low shot misses its height.
                 fastfalls = self.falco_info(5)
-                if combo in (HI_HI_LOW, HIGH_LOW): self.assertIn(fastfalls - len(hops), (0, 1))
+                if combo in (HI_HI_LOW, HIGH_MEDIUM, HIGH_LOW): self.assertIn(fastfalls - len(hops), (0, 1))
                 else: self.assertEqual(fastfalls, 0)
         # All Combos mixes them; Random mixes them with short hops.
         for laser, singles in ((ALL_COMBOS, False), (LASER_RANDOM, True)):

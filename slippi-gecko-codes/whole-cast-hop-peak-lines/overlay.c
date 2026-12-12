@@ -2,8 +2,8 @@
  * Hop Peak Lines (its Jump Lines submenu), in its default colors. On the six
  * legal stages, for each fighter that's yours (online, the local player's;
  * offline, every human's), it draws two dashed lines over the main floor and
- * each platform: orange at the top of the character at a short hop's peak, in
- * short dashes close together, and teal at a full hop's, in long dashes far
+ * each platform: sky blue at the top of the character at a short hop's peak,
+ * in short dashes close together, and gray at a full hop's, in long dashes far
  * apart. For Fox and Falco they're where the highest laser each
  * hop can shoot flies, as in the events. Like the events, each is darker over the main
  * floor and lighter over the top platform (src/laser_lines.h's ShadedColor).
@@ -58,9 +58,9 @@
 enum { SHADE_DARK, SHADE_BASE, SHADE_LIGHT };
 
 /* The short hop's, the full hop's and the double jump's colors, the events'
- * defaults: Orange, Teal and Red (laser_lines.h's LineColors). */
+ * defaults: Sky Blue, Gray and Red (laser_lines.h's LineColors). */
 enum { COLOR_SHORT_HOP, COLOR_FULL_HOP, COLOR_DOUBLE_JUMP };
-static const unsigned char line_rgb[3][3] = {{255, 150, 40}, {0, 180, 160}, {255, 70, 70}};
+static const unsigned char line_rgb[3][3] = {{120, 200, 255}, {160, 160, 160}, {255, 70, 70}};
 
 /* Online (Slippi's in-game scene, major 8 minor 2, with its buffer), only the
  * local player's port; otherwise a human's, not a CPU's. */

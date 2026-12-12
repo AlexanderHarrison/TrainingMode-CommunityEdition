@@ -1,12 +1,12 @@
     # To be inserted at 801a116c
     # Jigglypuff Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi.
-    # While Jigglypuff is in the match on a legal stage, draws an orange
-    # line in short dashes at the top of Jigglypuff at a short hop's
-    # peak, and a teal one in long dashes at a full hop's, over the main
-    # floor and each platform, then five light red dotted ones at the
-    # top of Jigglypuff at the peak of each jump in the air, the first
-    # from a full hop's apex off the highest floor and each next from
-    # the last one's, sparser each time. Written by
+    # While Jigglypuff is in the match on a legal stage, draws a sky
+    # blue line in short dashes at the top of Jigglypuff at a short
+    # hop's peak, and a gray one in long dashes at a full hop's, over
+    # the main floor and each platform, then five light red dotted ones
+    # at the top of Jigglypuff at the peak of each jump in the air, the
+    # first from a full hop's apex off the highest floor and each next
+    # from the last one's, sparser each time. Written by
     # scripts/hop_peak_lines.py from the ISO; the drawing is shared in
     # hop-peak-lines.inc.
 

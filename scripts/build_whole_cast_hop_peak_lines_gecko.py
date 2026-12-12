@@ -22,7 +22,7 @@ HOOK = 0x80321900
 def build():
     build_code(SOURCE, BUILD, HOOK, [
         "$Whole Cast Hop Peak Lines (Slippi NTSC 1.02)",
-        "*Orange, short dashes: the top of your character at a short hop's peak. Teal, long dashes: a full hop's.",
+        "*Sky blue, short dashes: the top of your character at a short hop's peak. Gray, long dashes: a full hop's.",
         "*Fox and Falco: the highest laser each hop shoots. Over the floor and each platform.",
         "*Darker over the main floor, lighter over the top platform. Fighters draw over them.",
         "*Light red dots on top: your highest double jump, from a full hop off the highest floor.",

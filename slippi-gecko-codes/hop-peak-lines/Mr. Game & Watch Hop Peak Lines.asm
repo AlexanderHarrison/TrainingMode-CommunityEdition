@@ -1,8 +1,8 @@
     # To be inserted at 801a12b8
     # Mr. Game & Watch Hop Peak Lines for vanilla NTSC 1.02 Melee /
     # Slippi. While Mr. Game & Watch is in the match on a legal stage,
-    # draws an orange line in short dashes at the top of Mr. Game &
-    # Watch at a short hop's peak, and a teal one in long dashes at a
+    # draws a sky blue line in short dashes at the top of Mr. Game &
+    # Watch at a short hop's peak, and a gray one in long dashes at a
     # full hop's, over the main floor and each platform, then a light
     # red dotted one at the top of Mr. Game & Watch at the highest
     # double jump's peak, from a full hop's apex off the highest floor.

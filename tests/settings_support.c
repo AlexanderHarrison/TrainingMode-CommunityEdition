@@ -306,7 +306,7 @@ static ftCommonData cue_common;
 static Playerblock cue_players[6];
 static int cue_active[12];
 static float cue_lengths[12];
-static void (*cue_early)(GOBJ *), (*cue_late)(GOBJ *);
+static void (*cue_early)(GOBJ *), (*cue_input)(GOBJ *), (*cue_late)(GOBJ *);
 static void (*trail_think)(GOBJ *), (*trail_draw)(GOBJ *, int), (*trail_behind)(GOBJ *, int);
 static int trail_behind_link = -1; /* Hitbox Trails Behind's GX link and priority. */
 static int trail_behind_priority = -1;
@@ -377,6 +377,7 @@ static unsigned cue_draw_count[12];
 GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { return &cue_manager; }
 GOBJProc *GObj_AddProc(GOBJ *gobj, void *callback, int priority) {
     if (priority == 0) cue_early = callback;
+    if (priority == 3) cue_input = callback;
     if (priority == 23) cue_late = callback;
     if (priority == 22) trail_think = callback;
     return 0;
@@ -498,6 +499,47 @@ void TestCueHeld(unsigned slot, int frames) {
 void TestCueFrozen(unsigned slot, int frozen) { cue_data[slot].flags.hitlag = frozen; cue_data[slot].flags.freeze = frozen; }
 void TestCueIASA(unsigned slot, int ready) { cue_data[slot].flags.past_iasa = ready; }
 void TestCueKind(unsigned slot, int kind) { cue_data[slot].kind = kind; }
+/* Full Charge B Moves: a charge character's special attributes, a buffer the
+ * test fills at the game's offsets, Kirby's copy ability (fighter var 0xC),
+ * and an animation callback that counts its calls and the state's first
+ * variable (the held count) when it runs. */
+static u8 cue_special[12][0x400];
+static int cue_anim_calls[12], cue_anim_count[12];
+static void TestCueAnim(GOBJ *gobj) {
+    unsigned slot = gobj - cue_objects;
+    ++cue_anim_calls[slot];
+    cue_anim_count[slot] = *(s32 *)((u8 *)gobj->userdata + 0x2340);
+}
+uintptr_t TestCueCharger(unsigned slot, int kind, int copy) {
+    FighterData *data = &cue_data[slot];
+    data->kind = kind;
+    if (kind == FTKIND_KIRBY) *(s32 *)((u8 *)data + 0x222C + 0xC) = copy;
+    memset(cue_special[slot], 0, sizeof(cue_special[slot]));
+    data->special_attributes = cue_special[slot];
+    data->cb.Anim = TestCueAnim;
+    cue_anim_calls[slot] = cue_anim_count[slot] = 0;
+    return (uintptr_t)cue_special[slot];
+}
+int TestCueAnimCalls(unsigned slot) { return cue_anim_calls[slot]; }
+int TestCueAnimCount(unsigned slot) { return cue_anim_count[slot]; }
+/* A charging projectile in the item list: its kind, and its max charge (its
+ * special attribute 0x4, param_ext[1]). Returns the charge's address. */
+static GOBJ charge_items[4];
+static ItemData charge_item_data[4];
+static itData charge_item_desc[4];
+static float charge_item_params[4][2];
+uintptr_t TestChargeItem(unsigned which, int kind, int max100) {
+    GOBJ *object = &charge_items[which];
+    ItemData *item = &charge_item_data[which];
+    object->userdata = item;
+    object->next = trail_lookup[MATCHPLINK_ITEM];
+    trail_lookup[MATCHPLINK_ITEM] = object;
+    item->kind = kind;
+    item->itData = &charge_item_desc[which];
+    charge_item_desc[which].param_ext = charge_item_params[which];
+    charge_item_params[which][1] = max100 / 100.0f;
+    return (uintptr_t)&item->item_var.var2;
+}
 /* Vanilla NTSC 1.02 Fox or Falco: the jump, drift, side-B and ledge-grab
  * numbers scripts/sweetspot_dj_platforms.py reads from the ISO. */
 static float cue_spacie_special[0x44 / sizeof(float)];
@@ -579,7 +621,14 @@ void TestCueMissed(unsigned slot, int timer) {
 void TestCueTick(unsigned frame) {
     stc_match->time_frames = frame;
     cue_early(&cue_manager);
+    cue_input(&cue_manager);
     cue_late(&cue_manager);
+}
+/* One of the cue manager's procs by its priority: 0, 3 (before the fighters'
+ * input callbacks) or 23. */
+void TestCueProc(int priority) {
+    void (*proc)(GOBJ *) = priority == 0 ? cue_early : priority == 3 ? cue_input : cue_late;
+    proc(&cue_manager);
 }
 void TestCueDraw(unsigned slot) { cue_objects[slot].gx_cb(&cue_objects[slot], 2); }
 uint32_t TestCueDrawColor(unsigned slot) { return cue_draw_colors[slot]; }

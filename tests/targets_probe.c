@@ -193,8 +193,9 @@ void TestTargetsFighter(int kind, int jump, int hop, int mult, int gravity, int 
     ft.attr.terminal_velocity = terminal / 10000.f;
 }
 /* `colors` is the saved short hop color plus 1, and the full hop's plus 1
- * times 256; 0 is the defaults. Bit 16 saves Target Pointers Off, and bits
- * 17-20 Lowest Laser Lines' value (only eight arguments travel in registers). */
+ * times 256; 0 is the defaults. Bit 16 saves Target Pointers Off, bits 17-20
+ * Lowest Laser Lines' value, bits 21-22 Target Size's and bits 23-24 Combo
+ * Target Size's (only eight arguments travel in registers). */
 void TestTargetsInit(int free_practice, int shdl, int best_saved, int counter_saved, int peak_lines, int full_hop,
                      int double_jump_saved, int colors) {
     *event_vars_ptr_loc = &vars;
@@ -205,6 +206,8 @@ void TestTargetsInit(int free_practice, int shdl, int best_saved, int counter_sa
     prefs[TM_TARGETS_FH_COLOR] = colors >> 8 & 0xFF ? (colors >> 8 & 0xFF) - 1 : TM_TARGETS_FH_COLOR_DEFAULT;
     prefs[TM_TARGETS_POINTERS] = !(colors >> 16 & 1);
     prefs[TM_TARGETS_LOW_LINE] = colors >> 17 & 0xF;
+    prefs[TM_TARGETS_SIZE] = colors >> 21 & 3;
+    prefs[TM_TARGETS_COMBO_SIZE] = colors >> 23 & 3;
     for (int line = 0; line < TM_LINE_COUNT; ++line) line_colors[line] = TM_LineDefault(line);
     *stc_gobj_lookup = lookup;
     *stc_colldata = &stage;
@@ -292,6 +295,7 @@ void TestTargetsPlace(int x, int y) {
     for (int i = 1; i < MAX_TARGETS; ++i) targets[i].live = false;
     targets[0] = (struct target){{x / 1000.f, y / 1000.f}, true};
     placed = true;
+    group = 1;
 }
 int TestTargetsTarget(int i, int key) {
     switch (key) {
@@ -308,13 +312,16 @@ int TestTargetsShots(int press, int key) {
     return key == 0 ? fits : key == 1 ? high * 10000 : low * 10000;
 }
 /* FH Multi Lasers' combo `combo` (a menu value): key 0 its shots (0 if it
- * doesn't fit), 1 its press frame, 2 to 4 its heights and 5 to 7 its offsets
- * across, in ten-thousandths, and 8 its fastfall frame (0 for none). */
+ * doesn't fit), 1 its press frame, 2 to 4 its heights in ten-thousandths, and
+ * 8 its fastfall frame (0 for none). */
 int TestTargetsFullHop(int combo, int key) {
     LaserCombo *c = &full_hops[combo];
     if (key == 8) return c->fastfall;
-    return key == 0 ? c->shots : key == 1 ? c->press : key < 5 ? c->heights[key - 2] * 10000 : c->offsets[key - 5] * 10000;
+    return key == 0 ? c->shots : key == 1 ? c->press : key < 5 ? c->heights[key - 2] * 10000 : -1;
 }
+// Each size's radius, in ten-thousandths.
+int TestTargetsRadius(int size) { return TargetRadii[size] * 10000; }
+unsigned TestTargetsSizeText(int value) { return (unsigned)SizeText[value]; }
 int TestTargetsBlaster(int falco, int key) {
     const Blaster *b = &Blasters[falco];
     switch (key) {
@@ -324,7 +331,7 @@ int TestTargetsBlaster(int falco, int key) {
     case 3: return b->delay;
     case 4: return b->loop;
     case 5: return LowestLaser(b) * 10000;
-    case 6: return TARGET_RADIUS * 10000;
+    case 6: return TargetRadii[TM_TARGETS_SIZE_TINY] * 10000;
     }
     return -1;
 }
@@ -401,6 +408,17 @@ int TestTargetsInfo(int key) {
     case 68: return lines_callback == Targets_LinesGX;
     case 69: return lines_link;
     case 70: return lines_priority;
+    case 71: return Options_Main[OPT_SIZE].val;
+    case 72: return prefs[TM_TARGETS_SIZE];
+    case 73: return Options_Main[OPT_SIZE].val_prev;
+    case 74: return Options_Main[OPT_COMBO_SIZE].val;
+    case 75: return prefs[TM_TARGETS_COMBO_SIZE];
+    case 76: return Options_Main[OPT_COMBO_SIZE].val_prev;
+    case 77: return Options_Main[OPT_COMBO_SIZE].disable;
+    case 78: return Radius() * 10000;
+    case 79: return Options_Main[OPT_SIZE].value_num == TM_TARGETS_SIZE_COUNT &&
+                    Options_Main[OPT_COMBO_SIZE].value_num == TM_TARGETS_SIZE_COUNT;
+    case 80: return pops[0].radius * 10000;
     }
     return -1;
 }

@@ -76,12 +76,16 @@
 /* Editor-only logical rows 43..48, one per TMLine: the line colors, the
  * Global Overlays & Gameplay page's legend in its bottom-right corner. */
 #define TM_GLOBAL_LINE_COLOR_ROW 43
+/* Editor-only logical row 49, past the line colors: Full Charge B Moves,
+ * under Infinite Shields in character gameplay. */
+#define TM_GLOBAL_FULL_CHARGE_ROW 49
+#define TM_GLOBAL_FULL_CHARGE_NAME "Full Charge B Moves"
 #define TM_GLOBAL_LINE_COLOR_NAMES "Double Jump Lines", "Full Hop Lines", "Short Hop Lines", "Dash Lines", "Wavedash Lines",     "Drop-Through Lines"
-/* Editor-only logical rows after the legend: Hop Peak Lines and the Up-B
- * Overlay for human players' fighters. */
-#define TM_GLOBAL_HOP_LINES_YOU_ROW 49
+/* Editor-only logical rows 50 and 51, after Full Charge B Moves: Hop Peak
+ * Lines and the Up-B Overlay for human players' fighters. */
+#define TM_GLOBAL_HOP_LINES_YOU_ROW 50
 #define TM_GLOBAL_HOP_LINES_YOU_NAME "Hop Peak Lines (You)"
-#define TM_GLOBAL_UPB_OVERLAY_YOU_ROW 50
+#define TM_GLOBAL_UPB_OVERLAY_YOU_ROW 51
 #define TM_GLOBAL_UPB_OVERLAY_YOU_NAME "Up-B Overlay (You)"
 /* Only development builds (TM_DEBUG) have the L/R + Z console, so release
  * builds leave its editor row a gap. */
@@ -163,7 +167,10 @@ enum TMSettingsFlag {
      * which draws the global Very Fast or Instant trails behind the fighters
      * and items, as See-Thru draws them translucent. */
     TM_FLAG_TRAILS_BEHIND,
-    /* Global flags word bits 5 and 6 (T11, no version bump): Target Practice's
+    /* Global flags word bit 5 (T11, no version bump): Full Charge B Moves,
+     * every charge move fully charged every time (src/full_charge_game.c). */
+    TM_FLAG_FULL_CHARGE,
+    /* Global flags word bits 6 and 7 (T11, no version bump): Target Practice's
      * and Grabs-ercise's Hop Peak Lines, and Edgeguard's Up-B Overlay, for
      * every human player's fighter in any match (src/player_overlays_game.c). */
     TM_FLAG_HOP_LINES_YOU,
@@ -173,7 +180,7 @@ enum TMSettingsFlag {
 #define TM_EXTENSION_FLAG(index) ((index) == TM_FLAG_RANDALL || (index) == TM_FLAG_DONT_RESET_TIMERS || \
     (index) == TM_FLAG_BLAST_ZONES || (index) == TM_FLAG_INVINCIBILITY_ENDING || (index) == TM_FLAG_DEBUG_CONSOLE_OFF || \
     (index) == TM_FLAG_RANDALL_TIMER || (index) == TM_FLAG_TRAILS_TRANSLUCENT || (index) == TM_FLAG_THREAT_LINES || \
-    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_HOP_LINES_YOU || (index) == TM_FLAG_UPB_OVERLAY_YOU)
+    (index) == TM_FLAG_THREAT_LINES_YOU || (index) == TM_FLAG_ESCAPE_IC_DI || (index) == TM_FLAG_STRICT_POWERSHIELD_OSD ||     (index) == TM_FLAG_TRAILS_BEHIND || (index) == TM_FLAG_FULL_CHARGE || (index) == TM_FLAG_HOP_LINES_YOU ||     (index) == TM_FLAG_UPB_OVERLAY_YOU)
 
 /* These field numbers are mirrored in ASM/Globals.s. Append; never reorder. */
 enum TMSettingsField {
@@ -220,7 +227,7 @@ enum TMSettingsField {
     TM_SETTING_ESCAPE_IC, /* Escape ICs Grab's menu, TYEX word 76 bits 11-15 (v22), word 84 bits 13-15 (v25, T11) and the global flags word's byte 3 bits 0-1 (v28, T11); see TMEscapeICPreference. */
     TM_SETTING_GRABERCISE, /* Grabs-ercise's timed best and menu, TYEX word 76 bits 16-30, byte 51 bits 3-4 and word 80 bits 0-3 and 7-8 (T10), and word 84 bits 16-28 (T11); see TMGrabercisePreference. */
     TM_SETTING_ESCAPE_IC_FLASH, /* Index 0 only: Escape ICs Grab's Actionable Flash, core byte 37 bit 7 (T10); default On. */
-    TM_SETTING_TARGETS, /* Target Practice's timed best and menu, TYEX word 80 bits 10-19, 29 and 30, word 12 bits 6-8 (v24) and word 84 bits 0-12 (v25) (T10); see TMTargetsPreference. */
+    TM_SETTING_TARGETS, /* Target Practice's timed best and menu, TYEX word 80 bits 10-19, 29 and 30, word 12 bits 6-8 (v24) and word 84 bits 0-12 (v25) (T10), and the global flags word's byte 3 bits 3-6 (v28, T11); see TMTargetsPreference. */
     TM_SETTING_EVENT_LIST, /* Internal: All Events' place, TYEX word 80 bits 21-27 (T10); see TMEventListPreference. Use EVENT_PAGE and EVENT_SELECTION. */
     TM_SETTING_EVENT_HOME, /* Runtime-only, read-only: index is an event on the page shown; returns its index on its own page (Events_HomeEvent). */
     TM_SETTING_COOP_PASSING, /* Passing Practice Co-op's own menu rows, TYEX word 88 bits 18-27 (T11); see TMCoopPassingPreference. */
@@ -269,9 +276,9 @@ uint32_t Events_NameColor(unsigned page, unsigned event);
 enum TMLine { TM_LINE_DOUBLE_JUMP, TM_LINE_FULL_HOP, TM_LINE_SHORT_HOP, TM_LINE_DASH, TM_LINE_WAVEDASH, TM_LINE_DROP,
               TM_LINE_COUNT };
 #define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)
-#define TM_LINE_DASH_DEFAULT (TM_COLOR_CYAN - TM_COLOR_WHITE)
-#define TM_LINE_WAVEDASH_DEFAULT (TM_COLOR_MAGENTA - TM_COLOR_WHITE)
-#define TM_LINE_DROP_DEFAULT (TM_COLOR_GREEN - TM_COLOR_WHITE)
+#define TM_LINE_DASH_DEFAULT (TM_COLOR_TEAL - TM_COLOR_WHITE)
+#define TM_LINE_WAVEDASH_DEFAULT (TM_COLOR_LAVENDER - TM_COLOR_WHITE)
+#define TM_LINE_DROP_DEFAULT (TM_COLOR_BLUE - TM_COLOR_WHITE)
 
 /* Stable preference IDs, independent of either event's menu row order. */
 enum TMLedgedashPreference {
@@ -578,17 +585,29 @@ enum TMGrabsASDI {
  * owns them. Target Pointers, appended after, is word 84 bit 8, On by
  * default, stored as its distance from On the way the colors are, so 0 is On.
  * Lowest Laser Lines, appended after, is word 84 bits 9..12: Off (0, the
- * default) or a line color plus one, stored as itself. */
+ * default) or a line color plus one, stored as itself. Target Size and Combo
+ * Target Size (T11), appended after that, found no room in the record: they're
+ * the global flags word's byte 3 bits 3..4 and 5..6 (no bump), each stored as
+ * its distance from its default (Tiny and Small), so the word's zeros read as
+ * those. A stored 3 isn't a size and reads as the default. */
 enum TMTargetsPreference { TM_TARGETS_BEST, TM_TARGETS_FREE_PRACTICE, TM_TARGETS_SHDL, TM_TARGETS_LINES,
                            TM_TARGETS_FULL_HOP, TM_TARGETS_DOUBLE_JUMP, TM_TARGETS_SH_COLOR, TM_TARGETS_FH_COLOR,
-                           TM_TARGETS_POINTERS, TM_TARGETS_LOW_LINE, TM_TARGETS_PREF_COUNT };
+                           TM_TARGETS_POINTERS, TM_TARGETS_LOW_LINE, TM_TARGETS_SIZE, TM_TARGETS_COMBO_SIZE,
+                           TM_TARGETS_PREF_COUNT };
+/* How big a target is (TargetRadii in targets.c): Target Size's for single
+ * targets, Tiny by default, and Combo Target Size's for SH pairs and FH combos,
+ * Small by default. */
+enum TMTargetsSize { TM_TARGETS_SIZE_TINY, TM_TARGETS_SIZE_SMALL, TM_TARGETS_SIZE_ACTUAL, TM_TARGETS_SIZE_COUNT };
+#define TM_TARGETS_SIZE_DEFAULT TM_TARGETS_SIZE_TINY
+#define TM_TARGETS_COMBO_SIZE_DEFAULT TM_TARGETS_SIZE_SMALL
 /* A Hop Peak Line's base color: the OSD palette's White..Lavender, value v
  * being TM_COLOR_WHITE + v. Each is stored as its distance from its default,
- * Orange for the short hop's and Teal for the full hop's, so word 84's zeros
- * read as those. A stored 15 isn't a color and reads as the default. */
+ * Sky Blue for the short hop's and Gray for the full hop's, so word 84's zeros
+ * read as those. A stored 15 isn't a color and reads as the default. (Orange
+ * and Teal until T11, so a color picked before then reads shifted.) */
 #define TM_TARGETS_COLOR_COUNT (TM_COLOR_COUNT - TM_COLOR_WHITE)
-#define TM_TARGETS_SH_COLOR_DEFAULT (TM_COLOR_ORANGE - TM_COLOR_WHITE)
-#define TM_TARGETS_FH_COLOR_DEFAULT (TM_COLOR_TEAL - TM_COLOR_WHITE)
+#define TM_TARGETS_SH_COLOR_DEFAULT (TM_COLOR_SKY_BLUE - TM_COLOR_WHITE)
+#define TM_TARGETS_FH_COLOR_DEFAULT (TM_COLOR_GRAY - TM_COLOR_WHITE)
 static inline unsigned TM_LineDefault(unsigned line) {
     return line == TM_LINE_DOUBLE_JUMP ? TM_LINE_DOUBLE_JUMP_DEFAULT : line == TM_LINE_FULL_HOP ? TM_TARGETS_FH_COLOR_DEFAULT :
         line == TM_LINE_SHORT_HOP ? TM_TARGETS_SH_COLOR_DEFAULT : line == TM_LINE_DASH ? TM_LINE_DASH_DEFAULT :

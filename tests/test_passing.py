@@ -26,6 +26,7 @@ FOX, MARTH, PEACH, PUFF, BOWSER, PIKACHU = range(6)
 STARTUP = {FOX: 3, MARTH: 4, PEACH: 5, PUFF: 5, BOWSER: 8, PIKACHU: 3}
 DPAD_LEFT, DPAD_RIGHT, DPAD_DOWN = 1, 2, 4
 WAIT, RUNBRAKE = 14, 23  # Grounded and able to act.
+KNEEBEND = 24
 SERVE_DELAY, RESULT_FRAMES = 30, 45
 WHITE, CYAN, RED = 0xFFFFFF, 0x00FFFF, 0xFF2828
 NEW_BEST_SFX = 303
@@ -80,12 +81,18 @@ class Event:
     def enemy(self): return self.info(7) / 10, self.info(8) / 10
     def mate(self): return self.info(12) / 10, self.info(13) / 10
     def you_x(self): return self.info(19) / 10
+    def you_at(self, x): self.m.call('TestPassYouAt', int(x * 10) & 0xFFFFFFFF)
+    def landing(self):
+        """Where the enemy comes down untouched, as the planner predicts it."""
+        self.m.call('TestPassPlanNow')
+        return signed(self.m.call('TestPassDebug', 13)) / 10
     def toward(self): return self.info(17)
     def mate_hits(self): return self.info(15)
     def mate_ready(self): return WAIT <= self.info(14) <= RUNBRAKE
     def preferences(self): return tuple(signed(self.m.call('TestPassPreference', row)) for row in range(7))
     def you_facing(self): return self.info(41)
-    def hud(self): return [self.text(row) for row in range(3)]
+    def hud(self): return [self.text(row) for row in range(2)]
+    def place(self, row): return tuple(self.m.call('TestPassPlace', row, what) for what in range(3))
 
     def serve(self, limit=150):
         """Until your teammate's serve hits the enemy."""
@@ -304,6 +311,55 @@ class PassingTests(unittest.TestCase):
         self.assertGreaterEqual(near, 20)
         self.assertGreaterEqual(returned / near, .8)
 
+    def test_your_teammate_keeps_going_for_your_pass_as_you_follow_it(self):
+        # Whose it is is decided at your hit: by the time it comes down you're
+        # nearer it than your teammate, which used to call your teammate off.
+        e = Event(MARTH, MARTH, FAIR, (4, 7, 12, 8, 6))
+        self.assertTrue(e.serve())
+        self.assertTrue(e.until_reachable())
+        e.you_hit(2.1, 45)
+        landing, before, x = e.landing(), e.mate_hits(), e.you_x()
+        for f in range(150):
+            if f < 25:
+                x -= e.toward() * .8
+                e.you_at(x)
+            e.step()
+            if e.mate_hits() > before or e.phase() != VOLLEY:
+                break
+        self.assertLess(abs(landing - e.you_x()), abs(landing - e.mate()[0]))
+        self.assertGreater(e.mate_hits(), before)
+
+    def test_a_weak_pass_your_way_that_comes_down_in_your_teammates_area_is_its_own(self):
+        # Short of halfway, so nearer you, but your hit sent it your teammate's way.
+        e = Event(FOX, MARTH)
+        self.assertTrue(e.serve())
+        self.assertTrue(e.until_reachable())
+        e.you_hit(2.0, 75)
+        landing = e.landing()
+        self.assertLess(abs(landing - e.you_x()), abs(landing - e.mate()[0]))
+        self.assertLessEqual(abs(landing - e.mate()[0]), 25)
+        self.assertTrue(e.wait_for_return())
+
+    def test_your_teammate_acts_out_of_a_plain_landing_once_its_landing_lag_is_over(self):
+        # Landing can jump from its normal landing lag on, long before its
+        # animation ends: your teammate doesn't wait it out.
+        e = Event(FOX, MARTH)
+        self.assertTrue(e.serve())
+        self.assertTrue(e.until_reachable())
+        landing = e.m.call('TestPassMateLanding')
+        e.you_hit(2.2, 45)
+        states = []
+        for _ in range(60):
+            e.step()
+            states.append(e.info(14))
+            if KNEEBEND in states:
+                break
+        self.assertIn(KNEEBEND, states)
+        jump = states.index(KNEEBEND)
+        self.assertEqual(states[jump - 1], landing)
+        self.assertGreaterEqual(jump, 3)  # Not before its 4 frames of landing lag.
+        self.assertTrue(e.wait_for_return())
+
     def test_your_teammate_walks_back_to_its_spot_and_turns_after_a_pass(self):
         e = Event(FOX, MARTH)
         self.assertTrue(e.serve())
@@ -324,34 +380,41 @@ class PassingTests(unittest.TestCase):
         self.assertGreaterEqual(e.info(40), 1)
 
     # Drops and records.
+    def test_hits_are_under_the_timer_and_the_records_on_one_row_at_the_bottom(self):
+        e = Event()
+        # Centered at the bottom edge, where Passing Practice Co-op's team row is.
+        self.assertEqual((e.place(0), e.place(1)), ((320, 70, 1), (320, 443, 1)))
+        self.assertEqual([e.m.call('TestPassPlace', row, 3) for row in range(2)], [0, 0])
+        self.assertEqual(e.hud(), ['Hits: 0', 'Session Best Frozen %: --  Previous: --'])
+
     def test_a_drop_ends_the_volley_then_restarts_with_previous_and_session_best(self):
         e = Event()
-        self.assertEqual(e.hud(), ['Hits: 0', 'Session Best Frozen %: --', 'Previous: --'])
+        self.assertEqual(e.hud(), ['Hits: 0', 'Session Best Frozen %: --  Previous: --'])
         self.assertTrue(e.serve())
         self.assertTrue(e.pass_back())
         self.assertTrue(e.pass_back())
         loads = e.info(16)
         self.assertTrue(e.until(RESULT))  # Nobody hits it this time.
-        self.assertEqual(e.hud(), ['Hits: 2', 'Session Best Frozen %: 2', 'Previous: 2'])
+        self.assertEqual(e.hud(), ['Hits: 2', 'Session Best Frozen %: 2  Previous: 2'])
         self.assertEqual((e.info(31), e.info(32)), (CYAN, NEW_BEST_SFX))
         e.step(RESULT_FRAMES - 1)
         self.assertEqual(e.phase(), RESULT)
         e.step()
         self.assertEqual((e.phase(), e.info(16)), (SERVE, loads + 1))
-        self.assertEqual(e.hud(), ['Hits: 0', 'Session Best Frozen %: 2', 'Previous: 2'])
+        self.assertEqual(e.hud(), ['Hits: 0', 'Session Best Frozen %: 2  Previous: 2'])
         self.assertEqual(e.info(31), WHITE)
         # A shorter volley is red and only changes Previous.
         self.assertTrue(e.serve())
         self.assertTrue(e.pass_back())
         self.assertTrue(e.until(RESULT))
-        self.assertEqual(e.hud(), ['Hits: 1', 'Session Best Frozen %: 2', 'Previous: 1'])
+        self.assertEqual(e.hud(), ['Hits: 1', 'Session Best Frozen %: 2  Previous: 1'])
         self.assertEqual(e.info(31), RED)
 
     def test_a_volley_with_no_hits_records_zero(self):
         e = Event()
         self.assertTrue(e.serve())
         self.assertTrue(e.until(RESULT))
-        self.assertEqual(e.hud()[1:], ['Session Best Frozen %: 0', 'Previous: 0'])
+        self.assertEqual(e.hud()[1:], ['Session Best Frozen %: 0  Previous: 0'])
         self.assertEqual(e.info(31), RED)
 
     def test_the_enemy_catching_the_ledge_ends_the_volley(self):
@@ -362,7 +425,7 @@ class PassingTests(unittest.TestCase):
         e.m.call('TestPassEnemyOnLedge')  # Still airborne, as on the real ledge.
         e.step()
         self.assertEqual(e.phase(), RESULT)
-        self.assertEqual(e.hud(), ['Hits: 1', 'Session Best Frozen %: 1', 'Previous: 1'])
+        self.assertEqual(e.hud(), ['Hits: 1', 'Session Best Frozen %: 1  Previous: 1'])
         e.step(RESULT_FRAMES)
         self.assertEqual((e.phase(), e.info(16)), (SERVE, loads + 1))
 
@@ -387,7 +450,7 @@ class PassingTests(unittest.TestCase):
         # A double jump away from whichever of you is nearer.
         self.assertEqual((e.info(43), e.info(45)), (1, away))
         self.assertGreater(e.info(44) * away, 100)
-        self.assertEqual(e.hud(), ['Hits: 0', 'Session Best Frozen %: 0', 'Previous: 0'])
+        self.assertEqual(e.hud(), ['Hits: 0', 'Session Best Frozen %: 0  Previous: 0'])
         e.step(RESULT_FRAMES)
         self.assertEqual((e.phase(), e.info(16), e.info(43)), (SERVE, loads + 1, 1))
 
@@ -416,7 +479,7 @@ class PassingTests(unittest.TestCase):
             if e.phase() != VOLLEY:
                 break
         self.assertEqual((e.phase(), e.hits(), e.info(43)), (RESULT, 1, 1))
-        self.assertEqual(e.hud()[1:], ['Session Best Frozen %: 1', 'Previous: 1'])
+        self.assertEqual(e.hud()[1:], ['Session Best Frozen %: 1  Previous: 1'])
 
     def test_each_percent_mode_keeps_its_own_session_best_and_previous(self):
         e = Event()
@@ -426,16 +489,16 @@ class PassingTests(unittest.TestCase):
         self.assertTrue(e.until(RESULT))
         e.choose(MODE_ROW, RISING)
         e.step()
-        self.assertEqual(e.hud(), ['Hits: 0', 'Session Best Rising %: --', 'Previous: --'])
+        self.assertEqual(e.hud(), ['Hits: 0', 'Session Best Rising %: --  Previous: --'])
         # Rising percents fly farther each pass, so one is enough here.
         self.assertTrue(e.serve())
         self.assertTrue(e.pass_back())
         self.assertTrue(e.until(RESULT))
-        self.assertEqual(e.hud()[1:], ['Session Best Rising %: 1', 'Previous: 1'])
+        self.assertEqual(e.hud()[1:], ['Session Best Rising %: 1  Previous: 1'])
         self.assertEqual((e.info(3), e.info(4), e.info(5), e.info(6)), (2, 2, 1, 1))
         e.choose(MODE_ROW, FROZEN)
         e.step()
-        self.assertEqual(e.hud()[1:], ['Session Best Frozen %: 2', 'Previous: 2'])
+        self.assertEqual(e.hud()[1:], ['Session Best Frozen %: 2  Previous: 2'])
 
     # Percents.
     def test_frozen_percent_puts_the_enemy_back_after_every_hit(self):
@@ -492,7 +555,7 @@ class PassingTests(unittest.TestCase):
         loads = e.info(16)
         e.press(DPAD_DOWN)
         self.assertEqual((e.phase(), e.hits(), e.info(16)), (SERVE, 0, loads + 1))
-        self.assertEqual(e.hud()[1:], ['Session Best Frozen %: --', 'Previous: --'])
+        self.assertEqual(e.hud()[1:], ['Session Best Frozen %: --  Previous: --'])
         self.assertEqual((e.you_facing(), e.preferences()[FACING_ROW]), (e.toward(), AWAY))
         e.press(DPAD_DOWN)
         self.assertEqual((e.you_facing(), e.preferences()[FACING_ROW]), (-e.toward(), TOWARD))

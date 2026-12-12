@@ -1,7 +1,7 @@
     # To be inserted at 801a12a4
     # Marth Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While
-    # Marth is in the match on a legal stage, draws an orange line in
-    # short dashes at the top of Marth at a short hop's peak, and a teal
+    # Marth is in the match on a legal stage, draws a sky blue line in
+    # short dashes at the top of Marth at a short hop's peak, and a gray
     # one in long dashes at a full hop's, over the main floor and each
     # platform, then a light red dotted one at the top of Marth at the
     # highest double jump's peak, from a full hop's apex off the highest

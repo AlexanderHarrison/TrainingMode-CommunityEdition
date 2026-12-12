@@ -4,6 +4,9 @@
 /* Labels by stable OSD/flag identity; TMSettings_EditorIDs places them on a page. */
 static const char *line_names[TM_LINE_COUNT] = { TM_GLOBAL_LINE_COLOR_NAMES };
 /* The line color rows (TM_GLOBAL_LINE_COLOR_ROW on) are named by line_names. */
+typedef char editor_full_charge_row[(TM_GLOBAL_LINE_COLOR_ROW + TM_LINE_COUNT <= TM_GLOBAL_FULL_CHARGE_ROW) ? 1 : -1];
+typedef char editor_you_rows[(TM_GLOBAL_HOP_LINES_YOU_ROW == TM_GLOBAL_FULL_CHARGE_ROW + 1 &&
+    TM_GLOBAL_UPB_OVERLAY_YOU_ROW == TM_GLOBAL_HOP_LINES_YOU_ROW + 1) ? 1 : -1];
 static const char *row_names[TM_GLOBAL_UPB_OVERLAY_YOU_ROW + 1] = {
     [0] = "Wavedash Info", [1] = "L-Cancel", [3] = "Act OoS Frame", [5] = "Dashback",
     [8] = "Fighter-specific Tech", [9] = "Powershield Frame", [10] = "SDI Inputs",
@@ -23,6 +26,7 @@ static const char *row_names[TM_GLOBAL_UPB_OVERLAY_YOU_ROW + 1] = {
     [TM_GLOBAL_RUN_TURN_ROW] = TM_GLOBAL_RUN_TURN_NAME,
     [TM_GLOBAL_ACTION_CUES_ROW] = TM_GLOBAL_ACTION_CUES_NAME,
     [TM_GLOBAL_INFINITE_SHIELDS_ROW] = TM_GLOBAL_INFINITE_SHIELDS_NAME,
+    [TM_GLOBAL_FULL_CHARGE_ROW] = TM_GLOBAL_FULL_CHARGE_NAME,
     [TM_GLOBAL_INVINCIBILITY_ROW] = TM_GLOBAL_INVINCIBILITY_NAME,
     [TM_GLOBAL_RANDALL_ROW] = TM_GLOBAL_RANDALL_NAME,
     [TM_GLOBAL_DONT_RESET_TIMERS_ROW] = TM_GLOBAL_DONT_RESET_TIMERS_NAME,

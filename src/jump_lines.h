@@ -238,7 +238,7 @@ static const char *LineColorText[TM_TARGETS_LOW_LINE_COUNT] = {
     "Off", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta", "Orange", "Pink", "Purple", "Teal", "Lime",
     "Gray", "Sky Blue", "Lavender"
 };
-// A hop's color: its row's, Orange (FF9628) and Teal (00B4A0) unless picked otherwise.
+// A hop's color: its row's, Sky Blue (78C8FF) and Gray (A0A0A0) unless picked otherwise.
 static inline int JumpLines_HopColor(int value, int hop) {
     if (value < 0 || value >= TM_TARGETS_COLOR_COUNT)
         value = hop ? TM_TARGETS_FH_COLOR_DEFAULT : TM_TARGETS_SH_COLOR_DEFAULT;

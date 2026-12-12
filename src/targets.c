@@ -7,8 +7,11 @@
 /* Target Practice (Minigames): Fox and Falco shoot targets with their blaster,
  * on the six legal stages. A target is a small bullseye somewhere over the
  * main stage, centered on its spot, with four ticks pointing to it unless
- * Target Pointers is off. Shoot it and the next one appears. A timed
- * minute counts targets, with the best saved; Free Practice has no clock, and
+ * Target Pointers is off. Shoot it and the next one appears. Target Size makes
+ * single targets Tiny (the default), Small or Actual Size, Break the Targets'
+ * size, and Combo Target Size the same for pairs and combos (Small by
+ * default). A timed minute counts targets, with the best saved; Free Practice
+ * has no clock, and
  * its SH Double Lasers makes about half the spawns a pair that one short hop
  * double laser can hit, off the main floor, a side platform or the top one.
  * FH Multi Lasers does the same with two or three targets for one full hop.
@@ -36,8 +39,8 @@
  *   check runs from the fighter's ECB center to the shot; neither can.)
  * - Standing lasers come out 7.64 (Fox) and 8.09 (Falco) up, 2.53 and 3.99
  *   above the lowest laser, and a laser's hitbox is 1.17 across each way
- *   (0x12C / 256), so a target smaller than 1.35 needs a low laser at the
- *   bottom of its range.
+ *   (0x12C / 256), so a target smaller than 1.35 (Tiny) needs a low laser at
+ *   the bottom of its range.
  *
  * Jumps. A jump off the ground skips gravity on its first frame
  * (ftCo_Jump_Phys: mv.co.jump.x4 starts false), so it rises its whole speed
@@ -49,8 +52,9 @@
  * Hits. A laser's hitboxes sweep from last frame's spot to this one's
  * (it_80272674: state 1 is a new hitbox, 2 and on hold both ends), so a laser
  * moving 5 to 7 units a frame can't skip a target. One whose swept capsule
- * touches a target breaks it, and the laser ends there the way it does on a
- * wall: no more hitboxes, one frame left to live.
+ * touches a target breaks it, the one nearest where the sweep started if it
+ * touches two, and the laser ends there the way it does on a wall: no more
+ * hitboxes, one frame left to live.
  *
  * SHDL pairs. The aerial laser fires 9 frames after the B press (Start's 5
  * frames and the Loop's fire frame), then every Loop (Fox 10 frames, Falco 16)
@@ -67,15 +71,17 @@
  * FH combos. FullHopCombos walks a full hop the same way and times one B
  * press per combo: Hi-Hi-Low (three shots, the first two either side of the
  * apex at about the same height, then a fastfall that puts the third as low
- * as it gets before landing), High-MedHigh and High-Medium (no fastfall,
- * second shots between the peak press's and the highest and the lowest), and
- * High-Low: the first shot from the peak, B again, and a fastfall that puts
- * the second shot as low as it gets before landing (ft_80084DB0, every aerial
- * laser state's physics, checks for one, so both fastfalls take mid-laser).
- * A combo stacks over a floor the way a pair does, but for Hi-Hi-Low's two
- * high targets, side by side either side of the low one. All Combos makes
- * about half the spawns a combo at random; one combo picked makes every spawn
- * that combo, but for SH pairs if they're on too.
+ * as it gets before landing), High-MedHigh and High-Medium (the first shot on
+ * the full hop's Hop Peak Line, the second halfway down to the short hop's
+ * line or on it, with a fastfall if it takes one), and High-Low: the first
+ * shot from the peak, B again, and a fastfall that puts the second shot as low
+ * as it gets before landing (ft_80084DB0, every aerial laser state's physics,
+ * checks for one, so the fastfalls take mid-laser). A combo stacks over a
+ * floor the way a pair does, but any two of a group's targets so close in
+ * height that one's pointer would reach the other sit side by side (Hi-Hi-Low's
+ * high two at every size). All Combos makes about half the spawns a combo at
+ * random; one combo picked makes every spawn that combo, but for SH pairs if
+ * they're on too.
  *
  * Hop Peak Lines. Each floor gets two lines, a short hop's and a full hop's,
  * at the highest laser that jump can shoot (PeakPress): the one from its peak,
@@ -83,7 +89,7 @@
  * short hop peaks on airborne frame 12, which only B on frame 1 could shoot
  * from, and that B takes away the skipped gravity, so his line is B on frame
  * 2's, 0.14 under the peak. Each hop has a base color
- * (Orange and Teal unless picked otherwise), darker over the main floor and
+ * (Sky Blue and Gray unless picked otherwise), darker over the main floor and
  * lighter over the top platform. The main floor's and the top platform's go
  * from blast zone to blast zone; a side platform's stop at the middle (x = 0),
  * so the two sides' read apart (Dream Land's right platform is 0.1 higher).
@@ -112,7 +118,12 @@
  * Jump Lines rows are these rows, saved once for both. */
 
 #define TIMED_FRAMES 3600     // The timed run's minute.
-#define TARGET_RADIUS 1.3f    // Under 2.53 - 1.17: see above.
+/* Target Size and Combo Target Size: a target's radius. Tiny is under
+ * 2.53 - 1.17 (see above). Small is three times as wide, so a laser a frame
+ * early or late still breaks it, even falling a fastfall's 3.5 a frame (its
+ * reach is 5.07). Actual Size is Break the Targets': the hurtbox of item 209
+ * (itMato) in every target test stage's DAT, 6.6 at scale 1. */
+static const float TargetRadii[TM_TARGETS_SIZE_COUNT] = {1.3f, 3.9f, 6.6f};
 #define SPAWN_INSET 8.f       // From the main floor's ends, and a platform's.
 #define SPAWN_FROM_YOU 30.f
 #define SPAWN_FROM_LAST 25.f
@@ -120,24 +131,33 @@
 #define MAX_TARGETS MAX_SHOTS
 #define POP_FRAMES 12         // A broken target's ring.
 #define CIRCLE_STEPS 20
-#define CAMERA_MARGIN 10.f
-/* Hi-Hi-Low's two high targets, each this far left and right of the low one,
- * so they sit side by side, their ticks apart. */
-#define HHL_SPREAD 6.f
+#define CAMERA_MARGIN 10.f    // Around a Tiny target's center; it grows with the target.
+#define EDGE .25f             // The bullseye's black rim, past its radius.
+#define TICK_OUT 3.5f         // A pointer's far end, past the radius.
+/* A group's two targets closer in height than SideBySide would have one's
+ * pointer reaching into the other's bullseye, so they sit side by side, each
+ * Spread left and right of the group's x, SIDE_GAP between their pointers:
+ * 6 for Tiny targets. */
+#define SIDE_GAP 2.4f
+static float SideBySide(float radius) { return 2 * radius + TICK_OUT + EDGE; }
+static float Spread(float radius) { return radius + TICK_OUT + SIDE_GAP / 2; }
 /* The Blasters table, LowestLaser, the line colors and the floor lines are in
  * laser_lines.h, which Low Laser Puff Practice shares; the hop and double
  * jump lines in jump_lines.h, which Grabs-ercise shares. */
 
 enum options_main {
-    OPT_RETRY, OPT_STAGE, OPT_CHARACTER, OPT_FREEPRACTICE, OPT_SHDL, OPT_FULL_HOP, OPT_LINES, OPT_SH_COLOR,
-    OPT_FH_COLOR, OPT_LOW_LINE, OPT_DOUBLE_JUMP, OPT_POINTERS, OPT_COUNTER, OPT_DEFAULTS, OPT_EXIT, OPT_COUNT
+    OPT_RETRY, OPT_STAGE, OPT_CHARACTER, OPT_FREEPRACTICE, OPT_SIZE, OPT_COMBO_SIZE, OPT_SHDL, OPT_FULL_HOP,
+    OPT_LINES, OPT_SH_COLOR, OPT_FH_COLOR, OPT_LOW_LINE, OPT_DOUBLE_JUMP, OPT_POINTERS, OPT_COUNTER, OPT_DEFAULTS,
+    OPT_EXIT, OPT_COUNT
 };
 
 static void Retry(GOBJ *menu);
 static void Exit(GOBJ *menu);
 static void ChangeFreePractice(GOBJ *menu, int value);
+static void ChangeSize(GOBJ *menu, int value);
 static void ChangeDoubleLasers(GOBJ *menu, int value);
 static void ChangeFullHop(GOBJ *menu, int value);
+static void ChangeComboSize(GOBJ *menu, int value);
 static void ChangePeakLines(GOBJ *menu, int value);
 static void ChangeShortHopColor(GOBJ *menu, int value);
 static void ChangeFullHopColor(GOBJ *menu, int value);
@@ -150,6 +170,7 @@ static void ResetSettings(GOBJ *menu);
 static const char *CounterPositionText[TM_EGGS_COUNTER_COUNT] = {
     "Top Left", "Top Right", "Bottom Left", "Bottom Right", "Under Timer"
 };
+static const char *SizeText[TM_TARGETS_SIZE_COUNT] = {"Tiny", "Small", "Actual Size"};
 static char DoubleLasersName[] = "SH Double Lasers";
 static char DoubleLasersUnavailable[] = "SH Double Lasers (N/A)";
 /* FH Multi Lasers' values as the menu lists them, the combos from the highest
@@ -218,6 +239,28 @@ static EventOption Options_Main[OPT_COUNT] = {
         .OnChange = ChangeFreePractice,
     },
     {
+        .kind = OPTKIND_STRING,
+        .value_num = TM_TARGETS_SIZE_COUNT,
+        .name = "Target Size",
+        .desc = {"How big single targets are. Tiny takes a laser",
+                 "right on it, Small is three times as wide, and",
+                 "Actual Size is Break the Targets' size. Saved."},
+        .values = SizeText,
+        .OnChange = ChangeSize,
+    },
+    {
+        .kind = OPTKIND_STRING,
+        .value_num = TM_TARGETS_SIZE_COUNT,
+        .name = "Combo Target Size",
+        .desc = {"How big SH Double Lasers' and FH Multi Lasers'",
+                 "targets are: Small by default, three times Tiny's",
+                 "width, so a laser a frame off still hits. Free",
+                 "Practice only. Saved."},
+        .values = SizeText,
+        .disable = 1,
+        .OnChange = ChangeComboSize,
+    },
+    {
         .kind = OPTKIND_TOGGLE,
         .name = DoubleLasersName,
         .desc = {"About half the targets come in pairs for one short",
@@ -232,7 +275,7 @@ static EventOption Options_Main[OPT_COUNT] = {
         .value_num = FH_COUNT,
         .name = FullHopName,
         .desc = {"Targets stacked for one full hop multi laser.",
-                 "Hi-Hi-Low and High-Low fastfall. All Combos:",
+                 "All but High-MedHigh fastfall. All Combos:",
                  "about half the targets, any combo. A combo: every",
                  "target, to drill it. Free Practice only. Saved."},
         .values = FullHopText,
@@ -333,7 +376,9 @@ EventMenu *Event_Menu = &Menu_Main;
 
 // Session state, set up again by Event_Init.
 static struct target { Vec2 pos; bool live; } targets[MAX_TARGETS];
-static struct pop { Vec2 pos; int age; } pops[MAX_TARGETS]; // age 0: none.
+static struct pop { Vec2 pos; float radius; int age; } pops[MAX_TARGETS]; // age 0: none.
+static int group;            // The spawn's targets: 1 for a single, else a pair's or combo's.
+static float group_x;        // A pair's or combo's x, over its floor.
 static Vec2 last_spot;
 static bool placed;          // Targets have appeared this match.
 static bool checked;         // The fighter's been looked at (CheckFighter).
@@ -383,7 +428,7 @@ static int ShortHopPresses(FighterData *ft, const Blaster *blaster) {
 
 /* FH Multi Lasers' combos (FullHopCombos in laser_jumps.h, which Powershield
  * Training shares for Falco's Laser Pattern), in the rows' order from
- * FH_HI_HI_LOW. Hi-Hi-Low's two high targets go side by side (offsets): a
+ * FH_HI_HI_LOW. Hi-Hi-Low's two high targets go side by side (Across): a
  * laser at either height reaches both, so it breaks the nearer one. A combo
  * that doesn't fit the fighter has no shots. */
 static LaserCombo full_hops[FH_COUNT];
@@ -392,9 +437,6 @@ typedef char targets_combo_rows[(FH_HIGH_MEDHIGH - FH_HI_HI_LOW == COMBO_HIGH_ME
     FH_COUNT - FH_HI_HI_LOW == COMBO_COUNT) ? 1 : -1];
 static void TargetCombos(FighterData *ft, const Blaster *blaster) {
     FullHopCombos(ft, blaster, &full_hops[FH_HI_HI_LOW]);
-    if (!full_hops[FH_HI_HI_LOW].shots) return;
-    full_hops[FH_HI_HI_LOW].offsets[0] = -HHL_SPREAD;
-    full_hops[FH_HI_HI_LOW].offsets[1] = HHL_SPREAD;
 }
 static bool FullHopFits(void) {
     for (int c = FH_HI_HI_LOW; c < FH_COUNT; ++c)
@@ -406,6 +448,10 @@ static bool FullHopFits(void) {
 
 static bool FreePractice(void) { return stc_match->match.timer == MATCH_TIMER_COUNTUP; }
 static bool PairsOn(void) { return FreePractice() && Options_Main[OPT_SHDL].val && pair_presses > 0; }
+/* A target's radius at a size row's value, and the targets out's: Target
+ * Size's for a single, Combo Target Size's for a pair or combo. */
+static float RadiusOf(int size) { return TargetRadii[size > 0 && size < TM_TARGETS_SIZE_COUNT ? size : 0]; }
+static float Radius(void) { return RadiusOf(Options_Main[group > 1 ? OPT_COMBO_SIZE : OPT_SIZE].val); }
 /* The combo a full hop spawn uses: the row's, or for All Combos any that fits
  * the fighter. -1 if there's none. Only All Combos draws a number. */
 static int FullHopCombo(bool pick) {
@@ -424,6 +470,7 @@ static void GateLaserRows(void) {
     Options_Main[OPT_SHDL].name = checked && !pair_presses ? DoubleLasersUnavailable : DoubleLasersName;
     Options_Main[OPT_FULL_HOP].disable = !FreePractice() || !FullHopFits();
     Options_Main[OPT_FULL_HOP].name = checked && !FullHopFits() ? FullHopUnavailable : FullHopName;
+    Options_Main[OPT_COMBO_SIZE].disable = !FreePractice();
 }
 static void LoadSettings(void) {
     Options_Main[OPT_FREEPRACTICE].val = Options_Main[OPT_FREEPRACTICE].val_prev =
@@ -444,6 +491,9 @@ static void LoadSettings(void) {
         TM_GetSetting(TM_SETTING_TARGETS, TM_TARGETS_LOW_LINE);
     Options_Main[OPT_POINTERS].val = Options_Main[OPT_POINTERS].val_prev =
         TM_GetSetting(TM_SETTING_TARGETS, TM_TARGETS_POINTERS);
+    Options_Main[OPT_SIZE].val = Options_Main[OPT_SIZE].val_prev = TM_GetSetting(TM_SETTING_TARGETS, TM_TARGETS_SIZE);
+    Options_Main[OPT_COMBO_SIZE].val = Options_Main[OPT_COMBO_SIZE].val_prev =
+        TM_GetSetting(TM_SETTING_TARGETS, TM_TARGETS_COMBO_SIZE);
     Options_Main[OPT_COUNTER].val = Options_Main[OPT_COUNTER].val_prev = TM_GetSetting(TM_SETTING_EGGS_COUNTER, 0);
     best = TM_GetSetting(TM_SETTING_TARGETS, TM_TARGETS_BEST);
 }
@@ -474,6 +524,16 @@ static void ChangeDoubleJump(GOBJ *menu, int value) {
 }
 static void ChangePointers(GOBJ *menu, int value) {
     TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_POINTERS, value);
+}
+/* The sizes reach the targets out at once: a pair or combo lays itself out
+ * again for its new size (LayOut). */
+static void LayOut(void);
+static void ChangeSize(GOBJ *menu, int value) {
+    TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_SIZE, value);
+}
+static void ChangeComboSize(GOBJ *menu, int value) {
+    TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_COMBO_SIZE, value);
+    LayOut();
 }
 
 /* Where the count goes for each Counter Position: Eggs-ercise's spots, with
@@ -535,6 +595,8 @@ static void ResetSettings(GOBJ *menu) {
     TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_FH_COLOR, TM_TARGETS_FH_COLOR_DEFAULT);
     TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_LOW_LINE, 0);
     TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_POINTERS, 1);
+    TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_SIZE, TM_TARGETS_SIZE_DEFAULT);
+    TM_SetSetting(TM_SETTING_TARGETS, TM_TARGETS_COMBO_SIZE, TM_TARGETS_COMBO_SIZE_DEFAULT);
     LoadSettings();
     Retry(menu);
 }
@@ -608,20 +670,41 @@ static bool FloorSpot(int line, Vec2 *at) {
     at->Y = ground.Y;
     return true;
 }
-/* Target i of a group over a floor spot: `heights` above it, and `offsets`
- * (none for 0) across. */
-static Vec2 GroupSpot(Vec2 floor, const float *heights, const float *offsets, int i) {
-    return (Vec2){floor.X + (offsets ? offsets[i] : 0), floor.Y + heights[i]};
+/* Each of a group's `count` targets across from its x, at `heights`, for
+ * targets of `radius`: at it, but for any two closer in height than
+ * SideBySide, which sit side by side, the first on the left. */
+static void Across(const float *heights, int count, float radius, float *across) {
+    for (int i = 0; i < count; ++i) across[i] = 0;
+    for (int i = 0; i < count; ++i)
+        for (int j = i + 1; j < count; ++j) {
+            float dy = heights[i] - heights[j];
+            if (dy < 0) dy = -dy;
+            if (dy >= SideBySide(radius)) continue;
+            across[i] = -Spread(radius);
+            across[j] = Spread(radius);
+        }
+}
+/* A pair's or combo's targets across from its x again, for the size now. */
+static void LayOut(void) {
+    float heights[MAX_TARGETS], across[MAX_TARGETS];
+    if (group < 2) return;
+    for (int i = 0; i < group; ++i) heights[i] = targets[i].pos.Y;
+    Across(heights, group, Radius(), across);
+    for (int i = 0; i < group; ++i) targets[i].pos.X = group_x + across[i];
+}
+/* Target i of a group over a floor spot: `heights` above it, and `across`. */
+static Vec2 GroupSpot(Vec2 floor, const float *heights, const float *across, int i) {
+    return (Vec2){floor.X + across[i], floor.Y + heights[i]};
 }
 /* Targets stacked at one x at the `count` heights of one multi laser off a
- * floor, over that floor, but for `offsets` (Hi-Hi-Low's side by side). The floor is the main floor, a side platform (left
- * or right) or the top platform, each kind as likely as the others where the
- * stage has one that holds still: Fountain's side platforms move, so groups
- * leave them out, Stadium has no top platform and FD no platforms. The kind
- * holds for half the tries, so it stays even wherever you stand, and then
- * gives way when no spot on it is far enough from you (you're on the top
- * platform, say). */
-static void PickGroup(Vec2 you, const float *heights, const float *offsets, int count) {
+ * floor, over that floor, but for any side by side (Across). The floor is the
+ * main floor, a side platform (left or right) or the top platform, each kind
+ * as likely as the others where the stage has one that holds still:
+ * Fountain's side platforms move, so groups leave them out, Stadium has no top
+ * platform and FD no platforms. The kind holds for half the tries, so it stays
+ * even wherever you stand, and then gives way when no spot on it is far enough
+ * from you (you're on the top platform, say). */
+static void PickGroup(Vec2 you, const float *heights, int count) {
     int sides[2], side_count = 0, top_line, line;
     Vec3 center;
     if (Stage_GetExternalID() != GRKINDEXT_IZUMI)
@@ -630,6 +713,8 @@ static void PickGroup(Vec2 you, const float *heights, const float *offsets, int 
     if (!FindPlatform(0, &center, &top_line)) top_line = -1;
     // Kind 0 is the main floor, then the side platforms if any, then the top.
     int kinds = 1 + (side_count > 0) + (top_line >= 0), kind = HSD_Randi(kinds);
+    float across[MAX_TARGETS];
+    Across(heights, count, RadiusOf(Options_Main[OPT_COMBO_SIZE].val), across);
     for (int tries = 0; tries < SPAWN_TRIES; ++tries) {
         if (tries >= SPAWN_TRIES / 2) kind = HSD_Randi(kinds);
         line = !kind ? -1 : kind == 1 && side_count ? sides[HSD_Randi(side_count)] : top_line;
@@ -637,19 +722,22 @@ static void PickGroup(Vec2 you, const float *heights, const float *offsets, int 
         bool clear = true;
         if (!FloorSpot(line, &spot)) continue;
         for (int i = 0; i < count && clear; ++i)
-            clear = Clear(GroupSpot(spot, heights, offsets, i), you, tries);
+            clear = Clear(GroupSpot(spot, heights, across, i), you, tries);
         if (!clear) continue;
-        for (int i = 0; i < count; ++i) targets[i].pos = GroupSpot(spot, heights, offsets, i);
+        for (int i = 0; i < count; ++i) targets[i].pos = GroupSpot(spot, heights, across, i);
+        group_x = spot.X;
         return;
     }
     Vec3 ground;
     GroundPoint(0, &ground, &line);
-    for (int i = 0; i < count; ++i) targets[i].pos = GroupSpot((Vec2){0, ground.Y}, heights, offsets, i);
+    for (int i = 0; i < count; ++i) targets[i].pos = GroupSpot((Vec2){0, ground.Y}, heights, across, i);
+    group_x = 0;
 }
 
-// The live targets' middle, with CAMERA_MARGIN around them.
+/* The live targets' middle, with CAMERA_MARGIN around them, more for bigger
+ * targets. */
 static void AimCamera(void) {
-    float bottom = 0, top = 0, left = 0, right = 0;
+    float bottom = 0, top = 0, left = 0, right = 0, margin = CAMERA_MARGIN + Radius() - TargetRadii[0];
     int found = 0;
     for (int i = 0; i < MAX_TARGETS; ++i) {
         if (!targets[i].live) continue;
@@ -665,10 +753,10 @@ static void AimCamera(void) {
     cam->cam_pos.X = left + across;
     cam->cam_pos.Y = bottom + half;
     cam->cam_pos.Z = 0;
-    cam->boundleft_proj = -across - CAMERA_MARGIN;
-    cam->boundright_proj = across + CAMERA_MARGIN;
-    cam->boundtop_proj = half + CAMERA_MARGIN;
-    cam->boundbottom_proj = -half - CAMERA_MARGIN;
+    cam->boundleft_proj = -across - margin;
+    cam->boundright_proj = across + margin;
+    cam->boundtop_proj = half + margin;
+    cam->boundbottom_proj = -half - margin;
 }
 
 static bool AnyLive(void) {
@@ -692,13 +780,14 @@ static void Spawn(FighterData *ft) {
     if (kind == SPAWN_PAIR) {
         float pair[2];
         ShortHopShots(ft, BlasterOf(ft), 1 + HSD_Randi(pair_presses), &pair[0], &pair[1]);
-        PickGroup(you, pair, 0, shots = 2);
+        PickGroup(you, pair, shots = 2);
     } else if (kind == SPAWN_FULL_HOP) {
         LaserCombo *combo = &full_hops[FullHopCombo(true)];
-        PickGroup(you, combo->heights, combo->offsets, shots = combo->shots);
+        PickGroup(you, combo->heights, shots = combo->shots);
     } else {
         PickSingle(ft, you, &targets[0].pos);
     }
+    group = shots;
     for (int i = 0; i < shots; ++i) targets[i].live = true;
     last_spot = targets[0].pos;
     placed = true;
@@ -723,14 +812,17 @@ static float SegmentDistanceSquared(Vec3 a, Vec3 b, Vec2 p) {
 static void Break(int i) {
     targets[i].live = false;
     pops[i].pos = targets[i].pos;
+    pops[i].radius = Radius();
     pops[i].age = 1;
     ++score;
     SFX_PlayRaw(303, 255, 128, 0, 3); // Laser Land Training's success sound.
 }
 
 /* Your lasers whose hitboxes swept through a target this frame break it and
- * stop there. A laser breaks one target at most. */
+ * stop there. A laser breaks one target at most: of two it swept through,
+ * the one nearest where it came from, the one it reached first. */
 static void ShootTargets(GOBJ *you) {
+    float radius = Radius();
     for (GOBJ *item = (*stc_gobj_lookup)[MATCHPLINK_ITEM]; item; item = item->next) {
         ItemData *laser = item->userdata;
         if (!laser || !IsLaser(laser) || laser->fighter_gobj != you) continue;
@@ -738,10 +830,17 @@ static void ShootTargets(GOBJ *you) {
         for (int h = 0; h < 4 && hit < 0; ++h) {
             itHit *box = &laser->hitbox[h];
             if (box->active < 2) continue; // Off, or not placed yet.
-            float reach = TARGET_RADIUS + box->size;
-            for (int i = 0; i < MAX_TARGETS && hit < 0; ++i)
-                if (targets[i].live && SegmentDistanceSquared(box->pos_prev, box->pos, targets[i].pos) <= reach * reach)
+            float reach = radius + box->size, nearest = 0;
+            Vec2 from = {box->pos_prev.X, box->pos_prev.Y};
+            for (int i = 0; i < MAX_TARGETS; ++i) {
+                if (!targets[i].live || SegmentDistanceSquared(box->pos_prev, box->pos, targets[i].pos) > reach * reach)
+                    continue;
+                float distance = DistanceSquared(from, targets[i].pos);
+                if (hit < 0 || distance < nearest) {
                     hit = i;
+                    nearest = distance;
+                }
+            }
         }
         if (hit < 0) continue;
         Break(hit);
@@ -771,35 +870,35 @@ static void Circle(Vec2 center, float radius, GXColor color, u8 width) {
     }
 }
 /* A bullseye the size of the target, with four ticks around it (Target
- * Pointers, On unless it's turned off) so it's easy to spot zoomed out. With
- * no depth test the stage never hides it. */
-static void DrawTicks(Vec2 c) {
+ * Pointers, On unless it's turned off) so it's easy to spot zoomed out, the
+ * same length at every size. With no depth test the stage never hides it. */
+static void DrawTicks(Vec2 c, float radius) {
     static const float ticks[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     event_vars->GFX_Start(16, (GFX_Params){.shape = GX_LINES, .size = 18, .no_depth = true});
     for (int i = 0; i < 4; ++i)
         for (int end = 0; end < 2; ++end) {
-            float r = TARGET_RADIUS + (end ? 3.5f : 1.f);
+            float r = radius + (end ? TICK_OUT : 1.f);
             GFX_AddVtx(c.X + ticks[i][0] * r, c.Y + ticks[i][1] * r, 0, TargetEdge);
         }
     for (int i = 0; i < 4; ++i)
         for (int end = 0; end < 2; ++end) {
-            float r = TARGET_RADIUS + (end ? 3.2f : 1.3f);
+            float r = radius + (end ? 3.2f : 1.3f);
             GFX_AddVtx(c.X + ticks[i][0] * r, c.Y + ticks[i][1] * r, 0, TargetWhite);
         }
 }
-static void DrawTarget(Vec2 c) {
-    if (Options_Main[OPT_POINTERS].val) DrawTicks(c);
-    Disc(c, TARGET_RADIUS + .25f, TargetEdge);
-    Disc(c, TARGET_RADIUS, TargetRed);
-    Disc(c, TARGET_RADIUS * 2 / 3, TargetWhite);
-    Disc(c, TARGET_RADIUS / 3, TargetRed);
+static void DrawTarget(Vec2 c, float radius) {
+    if (Options_Main[OPT_POINTERS].val) DrawTicks(c, radius);
+    Disc(c, radius + EDGE, TargetEdge);
+    Disc(c, radius, TargetRed);
+    Disc(c, radius * 2 / 3, TargetWhite);
+    Disc(c, radius / 3, TargetRed);
 }
 // A white ring that grows and fades where a target broke.
 static void DrawPop(struct pop *pop) {
     float t = pop->age / (float)POP_FRAMES;
     u8 alpha = 255 * (1 - t);
     GXColor color = {alpha, alpha, alpha, alpha}; // Premultiplied.
-    Circle(pop->pos, TARGET_RADIUS + 6 * t, color, 18);
+    Circle(pop->pos, pop->radius + 6 * t, color, 18);
 }
 // Lowest Laser Lines in its row's color: the value less one, 0 being Off.
 static void DrawLowLines(int value) {
@@ -829,7 +928,7 @@ static void Targets_GX(GOBJ *gobj, int pass) {
     for (int i = 0; i < MAX_TARGETS; ++i)
         if (pops[i].age > 0) DrawPop(&pops[i]);
     for (int i = 0; i < MAX_TARGETS; ++i)
-        if (targets[i].live) DrawTarget(targets[i].pos);
+        if (targets[i].live) DrawTarget(targets[i].pos, Radius());
 }
 
 // Event -----------------------------------------------------------------------
@@ -890,12 +989,14 @@ void Event_Init(GOBJ *gobj) {
         pops[i].age = 0;
     }
     placed = checked = reset_clock = restarting = false;
+    group = 1;
+    group_x = 0;
     JumpLines_Reset(&jump_lines);
     pair_presses = score = 0;
     for (int i = 0; i < FH_COUNT; ++i) full_hops[i].shots = 0;
     LoadSettings();
     // A retry may reuse the module: rebuild the gating from the saved mode.
-    Options_Main[OPT_SHDL].disable = Options_Main[OPT_FULL_HOP].disable = 1;
+    Options_Main[OPT_SHDL].disable = Options_Main[OPT_FULL_HOP].disable = Options_Main[OPT_COMBO_SIZE].disable = 1;
     Options_Main[OPT_SHDL].name = DoubleLasersName;
     Options_Main[OPT_FULL_HOP].name = FullHopName;
     if (Options_Main[OPT_FREEPRACTICE].val) EnterFreePractice();

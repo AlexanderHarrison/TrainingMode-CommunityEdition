@@ -2502,7 +2502,7 @@ class GrabNativeChaseTests(unittest.TestCase):
  KIND_POPO, KIND_NANA, KIND_PIKACHU, KIND_SAMUS, KIND_YOSHI, KIND_PUFF, KIND_MEWTWO, KIND_LUIGI, KIND_MARTH, KIND_ZELDA,
  KIND_YLINK, KIND_DOC, KIND_FALCO, KIND_PICHU, KIND_GAW, KIND_GANON, KIND_ROY) = range(27)
 LASER_NAMES = {KIND_FOX: 'Fox', KIND_FALCO: 'Falco'}
-# Target Practice's saved rows that Jump Lines share, and its line color defaults (Orange, Teal).
+# Target Practice's saved rows that Jump Lines share, and its line color defaults (Sky Blue, Gray).
 TP_LINES, TP_DOUBLE_JUMP, TP_SH_COLOR, TP_FH_COLOR = 3, 5, 6, 7
 # Attack kinds, the move IDs Fighter_ChangeMotionState gives atk_kind (MexTK's ATKKIND_*).
 ATK_NONE, ATK_NAIR, ATK_SPECIALN, ATK_SPECIALS, ATK_SPECIALHI, ATK_SPECIALLW = 1, 13, 18, 19, 20, 21
@@ -2560,7 +2560,7 @@ def laser_fighters():
 
 class LinesProbe(Probe):
     """A Grabs-ercise probe with Target Practice's saved line rows and the GX FIFO recorded."""
-    def __init__(self, lines=0, double_jump=0, colors=(7, 10), kind=KIND_MARTH, attr=None, **kw):
+    def __init__(self, lines=0, double_jump=0, colors=(13, 12), kind=KIND_MARTH, attr=None, **kw):
         super().__init__(**kw)
         for index, value in ((TP_LINES, lines), (TP_DOUBLE_JUMP, double_jump), (TP_SH_COLOR, colors[0]),
                              (TP_FH_COLOR, colors[1])):
@@ -2851,12 +2851,12 @@ class GrabJumpLineTests(unittest.TestCase):
                     self.assertAlmostEqual(x, wx, delta=.002)
                     self.assertAlmostEqual(y, wy, delta=.002)
                     self.assertEqual((z, rgba), (0, wrgba))
-        # A color out of range draws the default, Orange or Teal.
+        # A color out of range draws the default, Sky Blue or Gray.
         p = self.start(lines=1, colors=(15, 99))
         _, vertices = p.draw()
         first_fh = 2 * len(dashes(*BLAST, SHORT_HOP))  # The main floor's full hop line comes after its short hop's dashes.
         self.assertEqual((vertices[0][3], vertices[first_fh][3]),
-                         (self.tt.line_color(self.tt.ORANGE, self.tt.DARK), self.tt.line_color(self.tt.TEAL, self.tt.DARK)))
+                         (self.tt.line_color(self.tt.SKY_BLUE, self.tt.DARK), self.tt.line_color(self.tt.GRAY, self.tt.DARK)))
 
     def test_the_rows_draw_at_once_and_only_what_they_say(self):
         p = self.start()
