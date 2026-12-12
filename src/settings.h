@@ -203,7 +203,7 @@ enum TMSettingsField {
     TM_SETTING_ESCAPE_IC, /* Escape ICs Grab's menu, TYEX word 76 bits 11-15 (v22), word 84 bits 13-15 (v25, T11) and the global flags word's byte 3 bits 0-1 (v28, T11); see TMEscapeICPreference. */
     TM_SETTING_GRABERCISE, /* Grabs-ercise's timed best and menu, TYEX word 76 bits 16-30, byte 51 bits 3-4 and word 80 bits 0-3 and 7-8 (T10), and word 84 bits 16-28 (T11); see TMGrabercisePreference. */
     TM_SETTING_ESCAPE_IC_FLASH, /* Index 0 only: Escape ICs Grab's Actionable Flash, core byte 37 bit 7 (T10); default On. */
-    TM_SETTING_TARGETS, /* Target Practice's timed best and menu, TYEX word 80 bits 10-19, 29 and 30, word 12 bits 6-8 (v24) and word 84 bits 0-12 (v25) (T10); see TMTargetsPreference. */
+    TM_SETTING_TARGETS, /* Target Practice's timed best and menu, TYEX word 80 bits 10-19, 29 and 30, word 12 bits 6-8 (v24) and word 84 bits 0-12 (v25) (T10), and the global flags word's byte 3 bits 3-6 (v28, T11); see TMTargetsPreference. */
     TM_SETTING_EVENT_LIST, /* Internal: All Events' place, TYEX word 80 bits 21-27 (T10); see TMEventListPreference. Use EVENT_PAGE and EVENT_SELECTION. */
     TM_SETTING_EVENT_HOME, /* Runtime-only, read-only: index is an event on the page shown; returns its index on its own page (Events_HomeEvent). */
     TM_SETTING_COOP_PASSING, /* Passing Practice Co-op's own menu rows, TYEX word 88 bits 18-27 (T11); see TMCoopPassingPreference. */
@@ -561,10 +561,21 @@ enum TMGrabsASDI {
  * owns them. Target Pointers, appended after, is word 84 bit 8, On by
  * default, stored as its distance from On the way the colors are, so 0 is On.
  * Lowest Laser Lines, appended after, is word 84 bits 9..12: Off (0, the
- * default) or a line color plus one, stored as itself. */
+ * default) or a line color plus one, stored as itself. Target Size and Combo
+ * Target Size (T11), appended after that, found no room in the record: they're
+ * the global flags word's byte 3 bits 3..4 and 5..6 (no bump), each stored as
+ * its distance from its default (Tiny and Small), so the word's zeros read as
+ * those. A stored 3 isn't a size and reads as the default. */
 enum TMTargetsPreference { TM_TARGETS_BEST, TM_TARGETS_FREE_PRACTICE, TM_TARGETS_SHDL, TM_TARGETS_LINES,
                            TM_TARGETS_FULL_HOP, TM_TARGETS_DOUBLE_JUMP, TM_TARGETS_SH_COLOR, TM_TARGETS_FH_COLOR,
-                           TM_TARGETS_POINTERS, TM_TARGETS_LOW_LINE, TM_TARGETS_PREF_COUNT };
+                           TM_TARGETS_POINTERS, TM_TARGETS_LOW_LINE, TM_TARGETS_SIZE, TM_TARGETS_COMBO_SIZE,
+                           TM_TARGETS_PREF_COUNT };
+/* How big a target is (TargetRadii in targets.c): Target Size's for single
+ * targets, Tiny by default, and Combo Target Size's for SH pairs and FH combos,
+ * Small by default. */
+enum TMTargetsSize { TM_TARGETS_SIZE_TINY, TM_TARGETS_SIZE_SMALL, TM_TARGETS_SIZE_ACTUAL, TM_TARGETS_SIZE_COUNT };
+#define TM_TARGETS_SIZE_DEFAULT TM_TARGETS_SIZE_TINY
+#define TM_TARGETS_COMBO_SIZE_DEFAULT TM_TARGETS_SIZE_SMALL
 /* A Hop Peak Line's base color: the OSD palette's White..Lavender, value v
  * being TM_COLOR_WHITE + v. Each is stored as its distance from its default,
  * Orange for the short hop's and Teal for the full hop's, so word 84's zeros

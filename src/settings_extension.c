@@ -467,7 +467,11 @@ typedef char TMExtension_EdgeguardUpBOverlay[(TM_EG_UPB_OVERLAY_CPU==TM_EG_UPB_O
 #define IS_TARGETS_WORD_84(field,index) ((field)==TM_SETTING_TARGETS && \
     ((index)==TM_TARGETS_SH_COLOR || (index)==TM_TARGETS_FH_COLOR || (index)==TM_TARGETS_POINTERS || \
      (index)==TM_TARGETS_LOW_LINE))
-static const ExtensionPreference targets_preferences[TM_TARGETS_PREF_COUNT] = {
+/* Target Size and Combo Target Size (T11) found no room in the record: they're
+ * the global flags word's (global_target_size, below). The record's rows end
+ * before them. */
+#define TARGETS_RECORD_ROWS TM_TARGETS_SIZE
+static const ExtensionPreference targets_preferences[TARGETS_RECORD_ROWS] = {
     {TARGETS_SHIFT,8,TM_TARGETS_BEST_MAX+1,0}, {TARGETS_SHIFT+8,1,2,0}, {TARGETS_SHIFT+9,1,2,0},
     {TARGETS_LINES_SHIFT,1,2,0}, {TARGETS_FULL_HOP_SHIFT,3,TM_TARGETS_FH_COUNT,TM_TARGETS_FH_OFF},
     {TARGETS_DOUBLE_JUMP_SHIFT,1,2,0},
@@ -475,7 +479,8 @@ static const ExtensionPreference targets_preferences[TM_TARGETS_PREF_COUNT] = {
     {TARGETS_POINTERS_SHIFT,1,2,1}, {TARGETS_LOW_LINE_SHIFT,4,TM_TARGETS_LOW_LINE_COUNT,0},
 };
 typedef char TMExtension_TargetsColors[(TM_TARGETS_SH_COLOR==6 && TM_TARGETS_FH_COLOR==7 &&
-    TM_TARGETS_POINTERS==8 && TM_TARGETS_LOW_LINE==9 && TM_TARGETS_PREF_COUNT==10 &&
+    TM_TARGETS_POINTERS==8 && TM_TARGETS_LOW_LINE==9 && TARGETS_RECORD_ROWS==10 &&
+    TM_TARGETS_COMBO_SIZE==TM_TARGETS_SIZE+1 && TM_TARGETS_PREF_COUNT==TM_TARGETS_COMBO_SIZE+1 &&
     TARGETS_POINTERS_SHIFT==4+4 && TARGETS_LOW_LINE_SHIFT==TARGETS_POINTERS_SHIFT+1 &&
     TM_TARGETS_LOW_LINE_COUNT==1u<<4 &&
     TM_TARGETS_COLOR_COUNT==15 && TM_TARGETS_SH_COLOR_DEFAULT<TM_TARGETS_COLOR_COUNT &&
@@ -599,8 +604,12 @@ static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
  * (TMLine). Escape ICs Grab's Handoff Precision (T11, no version bump either)
  * is byte 3's bits 0..1, stored as itself: Perfect, its default, is 0, and
  * every 2-bit value is a choice. Edgeguard's Camera (T11, no version bump
- * either) keeps its top bit in byte 3's bit 2 (EG_CAMERA_TOP_BIT). The other 9
- * bits are free: byte 0's bits 4..7 for On/Offs, and byte 3's bits 3..7. */
+ * either) keeps its top bit in byte 3's bit 2 (EG_CAMERA_TOP_BIT). Target
+ * Practice's Target Size and Combo Target Size (T11, no version bump either)
+ * are byte 3's bits 3..4 and 5..6, each stored as its distance from its
+ * default (Tiny and Small), so the zeros read as those; a stored 3 isn't a
+ * size and reads as the default. The other 5 bits are free: byte 0's bits
+ * 4..7 for On/Offs, and byte 3's bit 7. */
 static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SIZE; }
 #define THREAT_LINES_BIT 0x01u
 #define THREAT_LINES_YOU_BIT 0x02u
@@ -624,6 +633,28 @@ typedef char TMExtension_EscapeICPrecision[(TM_ESC_IC_PRECISION_COUNT==ESCAPE_IC
 /* Escape ICs Grab's Handoff Precision, kept in the global flags word. */
 static int global_precision(unsigned field,unsigned index) {
     return field==TM_SETTING_ESCAPE_IC && index==TM_ESC_IC_PRECISION;
+}
+/* Target Practice's Target Size and Combo Target Size, kept in the global
+ * flags word: byte 3's bits 3..4 and 5..6, past Handoff Precision and
+ * Edgeguard's Camera's top bit. */
+#define TARGETS_SIZE_BYTE 3
+#define TARGETS_SIZE_MASK 3u
+#define TARGETS_SIZE_SHIFT 3
+#define TARGETS_COMBO_SIZE_SHIFT 5
+typedef char TMExtension_TargetsSizes[(TM_TARGETS_SIZE_COUNT==TARGETS_SIZE_MASK &&
+    !(((TARGETS_SIZE_MASK<<TARGETS_SIZE_SHIFT)|(TARGETS_SIZE_MASK<<TARGETS_COMBO_SIZE_SHIFT)) &
+      (ESCAPE_IC_PRECISION_MASK|EG_CAMERA_TOP_BIT)) &&
+    TARGETS_SIZE_MASK<<TARGETS_SIZE_SHIFT<0x100u && TARGETS_SIZE_MASK<<TARGETS_COMBO_SIZE_SHIFT<0x100u &&
+    TARGETS_SIZE_BYTE==ESCAPE_IC_PRECISION_BYTE && TARGETS_SIZE_BYTE==EG_CAMERA_TOP_BYTE &&
+    TM_TARGETS_SIZE_DEFAULT<TM_TARGETS_SIZE_COUNT && TM_TARGETS_COMBO_SIZE_DEFAULT<TM_TARGETS_SIZE_COUNT) ? 1 : -1];
+static int global_target_size(unsigned field,unsigned index) {
+    return field==TM_SETTING_TARGETS && (index==TM_TARGETS_SIZE || index==TM_TARGETS_COMBO_SIZE);
+}
+static unsigned target_size_shift(unsigned index) {
+    return index==TM_TARGETS_SIZE?TARGETS_SIZE_SHIFT:TARGETS_COMBO_SIZE_SHIFT;
+}
+static unsigned target_size_default(unsigned index) {
+    return index==TM_TARGETS_SIZE?TM_TARGETS_SIZE_DEFAULT:TM_TARGETS_COMBO_SIZE_DEFAULT;
 }
 /* A global flag's bit in byte 0 of the word, or 0 for any other setting. */
 static unsigned global_bit(unsigned field,unsigned index) {
@@ -757,7 +788,7 @@ static unsigned preference_count(unsigned field) {
         field==TM_SETTING_ESCAPE_SAMUS ? TM_ESC_SAMUS_PREF_COUNT :
         field==TM_SETTING_ESCAPE_IC ? ESCAPE_IC_RECORD_ROWS :
         field==TM_SETTING_GRABERCISE ? TM_GRABS_PREF_COUNT :
-        field==TM_SETTING_TARGETS ? TM_TARGETS_PREF_COUNT :
+        field==TM_SETTING_TARGETS ? TARGETS_RECORD_ROWS :
         field==TM_SETTING_EVENT_LIST ? TM_EVENT_LIST_PREF_COUNT :
         field==TM_SETTING_COOP_PASSING ? TM_COOP_PREF_COUNT : 0;
 }
@@ -781,7 +812,7 @@ static const ExtensionPreference *preference(unsigned field,unsigned index) {
     if(field==TM_SETTING_ESCAPE_SAMUS && index<TM_ESC_SAMUS_PREF_COUNT) return &escape_samus_preferences[index];
     if(field==TM_SETTING_ESCAPE_IC && index<ESCAPE_IC_RECORD_ROWS) return &escape_ic_preferences[index];
     if(field==TM_SETTING_GRABERCISE && index<TM_GRABS_PREF_COUNT && index!=TM_GRABS_PERCENT) return &grabercise_preferences[index];
-    if(field==TM_SETTING_TARGETS && index<TM_TARGETS_PREF_COUNT) return &targets_preferences[index];
+    if(field==TM_SETTING_TARGETS && index<TARGETS_RECORD_ROWS) return &targets_preferences[index];
     if(field==TM_SETTING_EVENT_LIST && index<TM_EVENT_LIST_PREF_COUNT) return &event_list_preferences[index];
     if(field==TM_SETTING_COOP_PASSING && index<TM_COOP_PREF_COUNT) return &coop_preferences[index];
     return 0;
@@ -1090,6 +1121,11 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
     if(global_precision(field,index))
         return supported(r)?globals((uint8_t *)r)[ESCAPE_IC_PRECISION_BYTE]&ESCAPE_IC_PRECISION_MASK:0;
     if(hop_line(field,index)) return TMExtension_Read(r,TM_SETTING_TARGETS,hop_line_index(index));
+    if(global_target_size(field,index)) {
+        unsigned initial=target_size_default(index);
+        unsigned stored=supported(r)?(globals((uint8_t *)r)[TARGETS_SIZE_BYTE]>>target_size_shift(index))&TARGETS_SIZE_MASK:0;
+        return stored<TM_TARGETS_SIZE_COUNT?(stored+initial)%TM_TARGETS_SIZE_COUNT:initial;
+    }
     if(global_line(field,index)) {
         unsigned initial=TM_LineDefault(index);
         unsigned stored=supported(r)?(*line_byte((uint8_t *)r,index)>>line_shift(index))&15:0;
@@ -1259,13 +1295,14 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int translucent=field==TM_SETTING_FLAG && index==TM_FLAG_TRAILS_TRANSLUCENT;
     unsigned threat=global_bit(field,index);
     int precision=global_precision(field,index);
+    int size=global_target_size(field,index);
     int extra=field==TM_SETTING_OSD_COLOR_EXTRA && index<TM_OSD_CATEGORIES;
     int grid=field==TM_SETTING_OSD_GRID_CELL && index<TM_OSD_GRID_SLOTS;
     int costume=field==TM_SETTING_COSTUME && index<2;
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !precision && !line && !extra && !grid && !costume && !name && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat?2:precision?TM_ESC_IC_PRECISION_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !precision && !size && !line && !extra && !grid && !costume && !name && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
@@ -1274,6 +1311,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     /* Half Zoomed Out's top bit is outside the record. */
     int camera=IS_EG_CAMERA(field,index);
     uint8_t camera_before=camera?globals(r)[EG_CAMERA_TOP_BYTE]:0;
+    uint8_t size_before=size?globals(r)[TARGETS_SIZE_BYTE]:0;
     uint8_t line_before=line?*line_byte(r,index):0;
     if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r)) TMExtension_Prepare(r);
     else if(!supported(r)) TMExtension_Init(r);
@@ -1291,6 +1329,11 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
         uint8_t *byte=&globals(r)[ESCAPE_IC_PRECISION_BYTE];
         *byte=(*byte&~ESCAPE_IC_PRECISION_MASK)|value;
     }
+    else if(size) {
+        unsigned shift=target_size_shift(index), stored=(value+TM_TARGETS_SIZE_COUNT-target_size_default(index))%TM_TARGETS_SIZE_COUNT;
+        uint8_t *byte=&globals(r)[TARGETS_SIZE_BYTE];
+        *byte=(*byte&~(TARGETS_SIZE_MASK<<shift))|(stored<<shift);
+    }
     else if(line) {
         unsigned shift=line_shift(index), stored=(value+TM_TARGETS_COLOR_COUNT-TM_LineDefault(index))%TM_TARGETS_COLOR_COUNT;
         uint8_t *byte=line_byte(r,index);
@@ -1305,6 +1348,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     if(threat && globals(r)[0]!=globals_before) return 1;
     if(precision && globals(r)[ESCAPE_IC_PRECISION_BYTE]!=precision_before) return 1;
     if(camera && globals(r)[EG_CAMERA_TOP_BYTE]!=camera_before) return 1;
+    if(size && globals(r)[TARGETS_SIZE_BYTE]!=size_before) return 1;
     if(line && *line_byte(r,index)!=line_before) return 1;
     for(unsigned i=0;i<TM_EXTENSION_SIZE;++i) if(before[i]!=r[i]) return 1;
     return 0;
