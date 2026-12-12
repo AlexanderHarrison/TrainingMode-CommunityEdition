@@ -212,11 +212,12 @@ static EventOption Options_Main[] = {
     {
         .kind = OPTKIND_STRING,
         .name = "Camera",
-        .value_num = 2,
-        .values = (const char *[]) { ZOOM_CAMERA_VALUES },
+        .value_num = TM_EG_CAMERA_COUNT,
+        .values = (const char *[]) { ZOOM_CAMERA_HALF_VALUES },
         .OnChange = ChangeCamera,
-        .desc = {"Zoom out to see farther offstage.",
-                 "This setting is saved."},
+        .desc = {"Zoom out to see farther offstage. Zoomed Out",
+                 "shows down to the bottom blast zone, and Half",
+                 "Zoomed Out halfway there. This setting is saved."},
     },
     {
         .kind = OPTKIND_MENU,
