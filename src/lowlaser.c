@@ -215,9 +215,10 @@ static int IsBlaster(FighterData *ft) { return ft->kind == FTKIND_FOX || ft->kin
 /* Lowest Laser Lines: for Fox or Falco, one line over the main floor and each
  * platform at the lowest laser shot from it, as Target Practice's row draws
  * them (laser_lines.h), from the live lines every frame so Fountain's follow
- * its platforms. Drawn behind the paused menu too. */
+ * its platforms. Drawn behind the fighters and items (LINES_GX_LINK), so they
+ * never cover Puff or you, and behind the paused menu too. */
 static void LowLaser_GX(GOBJ *gobj, int pass) {
-    if (pass != 2 || !options[OPT_LOW_LINE].val) return;
+    if (pass != LINES_GX_PASS || !options[OPT_LOW_LINE].val) return;
     GOBJ *human = Fighter_GetGObj(0);
     FighterData *hmn = human ? human->userdata : 0;
     if (hmn && IsBlaster(hmn)) DrawLowestLaserLines(hmn, LOW_LINE_COLOR);
@@ -264,7 +265,7 @@ void Event_Init(GOBJ *gobj) {
         Text_AddSubtext(timer, 0, 0, "00:00");
         Text_SetColor(timer, 0, &white);
     }
-    GObj_AddGXLink(GObj_Create(0, 7, 0), LowLaser_GX, MATCHGX_EFFECT, 255);
+    GObj_AddGXLink(GObj_Create(0, 7, 0), LowLaser_GX, LINES_GX_LINK, 255);
 }
 void Event_Think(GOBJ *gobj) {
     if (Pause_CheckStatus(1) == 2) return;

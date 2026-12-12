@@ -30,6 +30,15 @@ static inline float LowestLaser(const Blaster *blaster) {
 }
 
 #define PEAK_LINE_WIDTH 12    // 2 pixels, in sixths.
+/* Lines across the stage draw behind the fighters and items, so they never
+ * cover a character: from a GObj on GX link LINES_GX_LINK (MATCHGX_4), on pass
+ * LINES_GX_PASS only. The match camera draws links 4, 5 (the fighters) and 6
+ * (items) a pass at a time, link 4 first in each (Camera_800311EC in the
+ * decomp's cm/camera.c), so everything on 5 and 6 draws over these. With no
+ * depth test, the stage drawn before them never hides them, and they write no
+ * depth, so they hide nothing drawn after. */
+#define LINES_GX_LINK MATCHGX_4
+#define LINES_GX_PASS 0
 #define PEAK_FLOORS 4         // The main floor and up to three platforms.
 /* A side platform closer than this to the main floor is sunk: Fountain's
  * settle 0.37 above it, inside the stage, while they're hidden. */
@@ -81,19 +90,17 @@ static inline void PeakVertex(float x, float y, unsigned rgba) {
 }
 /* `lines` lines over each of `count` floors in one GX_LINES batch, line i at
  * heights[i] above it in line color colors[i], shaded for the floor, and
- * dashed in patterns[i] (PeakDashes) if there are patterns. 2 pixels wide.
- * on_top: with no depth test, so the stage never hides them. Otherwise depth
- * tested without writing depth (GFX_Start without no_depth), as Up-B
- * Sweetspot's gap fill is: they're at z = 0, the plane the fighters move in,
- * so fighters, items and anything else solid in front of it draw over them. */
+ * dashed in patterns[i] (PeakDashes) if there are patterns. 2 pixels wide,
+ * with no depth test so the stage never hides them. Draw them on
+ * LINES_GX_LINK's LINES_GX_PASS, behind the fighters and items. */
 static inline void DrawOverFloors(const PeakFloor *floors, int count, int lines, const float *heights,
-                                  const int *colors, const PeakPattern *const *patterns, bool on_top) {
+                                  const int *colors, const PeakPattern *const *patterns) {
     int vertices = 0;
     if (!count) return;
     for (int f = 0; f < count; ++f)
         for (int i = 0; i < lines; ++i)
             vertices += patterns ? PeakDashes(floors[f].left, floors[f].right, 0, patterns[i], 0, 0) : 2;
-    event_vars->GFX_Start(vertices, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = on_top});
+    event_vars->GFX_Start(vertices, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
     for (int f = 0; f < count; ++f)
         for (int i = 0; i < lines; ++i) {
             float y = floors[f].y + heights[i];
@@ -107,11 +114,11 @@ static inline void DrawOverFloors(const PeakFloor *floors, int count, int lines,
             }
         }
 }
-// The same over each floor PeakFloors finds now, over everything.
+// The same over each floor PeakFloors finds now.
 static inline void DrawFloorLines(int lines, const float *heights, const int *colors,
                                   const PeakPattern *const *patterns) {
     PeakFloor floors[PEAK_FLOORS];
-    DrawOverFloors(floors, PeakFloors(floors), lines, heights, colors, patterns, true);
+    DrawOverFloors(floors, PeakFloors(floors), lines, heights, colors, patterns);
 }
 /* The lowest laser's line over each floor, for Fox or Falco, in line color
  * `value`. */

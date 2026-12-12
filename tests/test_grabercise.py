@@ -2512,7 +2512,7 @@ ASID_CLIFFCATCH, ASID_CLIFFWAIT, ASID_CLIFFESCAPEQUICK = 252, 253, 259
 SPECIAL = 345  # Any of a character's own states, after the common 341.
 MULTI_JUMP_FIRST = 341  # Kirby's and Jigglypuff's JumpAerialF1, then F2 to F5 (Kirby's F1Met to F5Met after).
 OPTKIND_MENU, OPTKIND_STRING, OPTKIND_TOGGLE = 0, 1, 5
-MATCHGX_EFFECT = 7
+MATCHGX_4 = 4  # LINES_GX_LINK
 # Battlefield's floors in the probe, as the lines go over them: the main floor from blast zone to blast
 # zone (dark), the left platform to the middle (base), the top one across (light), the right one from the
 # middle (base). The Hop Peak Lines over them are dashed, and the double jump's line dotted
@@ -2536,7 +2536,7 @@ def top_batch(jumps=1):
     """The Hop Peak Lines' last batch: the highest double jump's dotted line (Kirby's and
     Jigglypuff's five), as TestGrabsDrawInfo gives it."""
     import test_targets
-    return (test_targets.GX_LINES, dot_vertices(jumps=jumps), 12, 0)
+    return (test_targets.GX_LINES, dot_vertices(jumps=jumps), 12, 1)
 
 
 def jump_tops_measured():
@@ -2594,12 +2594,15 @@ class LinesProbe(Probe):
     def lines_menu(self, row, value): self.m.call('TestGrabsLinesMenu', row, value)
     def target_pref(self, index): return self.m.call('TestGrabsTargetPrefValue', index)
 
-    def draw(self, pass_=2):
-        """The batches the lines' GX link starts, (shape, count, width, no depth), and the
-        vertices, each (x, y, z, color)."""
+    def draw(self, pass_=None):
+        """The batches a frame's GX passes start (0, 1 and 2, in that order, as the match camera
+        draws them), or just pass_'s: (shape, count, width, no depth), and the vertices, each
+        (x, y, z, color)."""
         self.fifo.clear()
-        count = self.m.call('TestGrabsDrawLines', pass_)
-        batches = [tuple(signed(self.m.call('TestGrabsDrawInfo', i, k)) for k in range(4)) for i in range(count)]
+        batches = []
+        for one in (0, 1, 2) if pass_ is None else (pass_,):
+            count = self.m.call('TestGrabsDrawLines', one)
+            batches += [tuple(signed(self.m.call('TestGrabsDrawInfo', i, k)) for k in range(4)) for i in range(count)]
         vertices = []
         for at in range(0, len(self.fifo), 7):
             sizes, values = zip(*self.fifo[at:at + 7])
@@ -2722,7 +2725,7 @@ class GrabJumpLineTests(unittest.TestCase):
     def test_its_proc_runs_after_the_fighters_and_draws_with_the_effects(self):
         p = LinesProbe()
         self.assertEqual((p.lines(3), p.lines(0), p.lines(13)), (1, 15, 1))
-        self.assertEqual((p.lines(1), p.lines(2)), (MATCHGX_EFFECT, 255))  # As Target Practice's.
+        self.assertEqual((p.lines(1), p.lines(2)), (MATCHGX_4, 255))  # As Target Practice's: behind the fighters.
 
     def test_each_characters_lines_are_the_top_of_the_character(self):
         for kind in range(27):
@@ -2785,7 +2788,7 @@ class GrabJumpLineTests(unittest.TestCase):
                 self.assertEqual(jumps, 5 if kind in (KIND_KIRBY, KIND_PUFF) else 1)
                 batches, vertices = p.draw()
                 # One batch, Kirby's and Jigglypuff's five lines too.
-                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(), 12, 0), top_batch(jumps)])
+                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch(jumps)])
                 vertices = vertices[hop_vertices():]
                 # Battlefield's top platform, the highest floor: each jump's line, first to last, in
                 # its own dots, the first dense and the rest in groups of 2 to 5.
@@ -2833,7 +2836,7 @@ class GrabJumpLineTests(unittest.TestCase):
                 p = self.start(kind, lines=1, colors=(2, 13))
                 hops = [p.height(5), p.height(6)]
                 batches, vertices = p.draw()
-                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(), 12, 0), top_batch()])
+                self.assertEqual(batches, [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch()])
                 vertices = vertices[:hop_vertices()]
                 floors = [(BLAST[0], BLAST[1], 0, self.tt.DARK), (BLAST[0], 0, 27.2, self.tt.BASE),
                           (BLAST[0], BLAST[1], 54.4, self.tt.LIGHT), (0, BLAST[1], 27.2, self.tt.BASE)]
@@ -2859,9 +2862,9 @@ class GrabJumpLineTests(unittest.TestCase):
         p = self.start()
         self.assertEqual(p.draw(), ([], []))
         p.lines_menu(0, 1)
-        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 0), top_batch()])
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch()])
         p.lines_menu(3, 1)
-        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 0), top_batch(),
+        self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, hop_vertices(), 12, 1), top_batch(),
                                        (self.tt.GX_LINES, dot_vertices(), 12, 1)])  # Hops, then this.
         p.lines_menu(0, 0)
         self.assertEqual(p.draw()[0], [(self.tt.GX_LINES, dot_vertices(), 12, 1)])
@@ -2869,7 +2872,7 @@ class GrabJumpLineTests(unittest.TestCase):
         p.m.call('TestGrabsPause', 1)
         self.assertEqual(len(p.draw()[0]), 1)
         p.m.call('TestGrabsPause', 0)
-        for pass_ in (0, 1, 3):
+        for pass_ in (1, 2, 3):  # The lines draw on pass 0.
             self.assertEqual(p.draw(pass_), ([], []))
 
     def test_nothing_before_your_first_frame(self):

@@ -806,9 +806,12 @@ static void DrawLowLines(int value) {
     int color = value - 1;
     DrawFloorLines(1, &low_laser, &color, 0);
 }
-static void Targets_GX(GOBJ *gobj, int pass) {
-    if (pass != 2) return;
-    // Under the targets. The heights are the fighter's, known from its first frame.
+/* The lines, behind the fighters and items (LINES_GX_LINK, in laser_lines.h),
+ * so they never cover a character, and so under the targets too: the hop
+ * lines, then the lowest laser's, then the double jump's. The heights are the
+ * fighter's, known from its first frame. */
+static void Targets_LinesGX(GOBJ *gobj, int pass) {
+    if (pass != LINES_GX_PASS) return;
     if (checked && Options_Main[OPT_LINES].val)
         JumpLines_DrawHops(&jump_lines, Options_Main[OPT_SH_COLOR].val, Options_Main[OPT_FH_COLOR].val,
                            TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_DOUBLE_JUMP));
@@ -817,6 +820,10 @@ static void Targets_GX(GOBJ *gobj, int pass) {
     GOBJ *you = Fighter_GetGObj(0);
     if (checked && Options_Main[OPT_DOUBLE_JUMP].val && you)
         JumpLines_DrawDoubleJump(&jump_lines, you->userdata, TM_GetSetting(TM_SETTING_LINE_COLOR, TM_LINE_DOUBLE_JUMP));
+}
+// The targets and their pops, over everything.
+static void Targets_GX(GOBJ *gobj, int pass) {
+    if (pass != 2) return;
     for (int i = 0; i < MAX_TARGETS; ++i)
         if (pops[i].age > 0) DrawPop(&pops[i]);
     for (int i = 0; i < MAX_TARGETS; ++i)
@@ -902,6 +909,7 @@ void Event_Init(GOBJ *gobj) {
     hud_score_text = CreateText(canvas, 1);
     hud_best_text = CreateText(canvas, .35f);
     PlaceCounter(Options_Main[OPT_COUNTER].val);
+    GObj_AddGXLink(GObj_Create(0, 7, 0), Targets_LinesGX, LINES_GX_LINK, 255);
     GObj_AddGXLink(GObj_Create(0, 7, 0), Targets_GX, MATCHGX_EFFECT, 255);
     stc_match->end_kind = MATCHENDKIND_NONE;
 }

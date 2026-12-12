@@ -56,6 +56,7 @@ FX_SPECIALHIHOLDAIR, FX_SPECIALAIRHI, FX_SPECIALHIFALL, FX_SPECIALHIBOUND, FX_SP
 FX_SPECIALAIRLWLOOP = 366  # The shine, which jumps out.
 HEADN = 35  # MexTK's FtCommonBoneNames; RHaveN, laser_heights.RHAVEN, is 49.
 INSET, FROM_YOU, FROM_LAST = 8, 30, 25
+MATCHGX_4 = 4  # LINES_GX_LINK: drawn before the fighters' link 5, pass by pass.
 MATCHGX_EFFECT = 7
 SIZE_SCALE_AT = 0x804DC790  # The item hitbox command's size scale, about 1/256.
 CKIND_FOX, CKIND_FALCO = 2, 20
@@ -232,12 +233,15 @@ class TargetsMachine:
         self.m.cpu.hook_add(UC_HOOK_MEM_WRITE, lambda cpu, access, address, size, value, user:
                             self.fifo.append((size, value & 0xFFFFFFFF)), begin=FIFO, end=FIFO + 3)
 
-    def draw(self, pass_=2):
-        """The batches one GX pass starts: (shape, count, width, no depth), and the vertices,
-        each (x, y, z, color)."""
+    def draw(self, pass_=None):
+        """The batches a frame's GX passes start (0, 1 and 2, in that order, as the match camera
+        draws them), or just pass_'s: (shape, count, width, no depth), and the vertices, each
+        (x, y, z, color)."""
         self.fifo.clear()
-        count = self.m.call('TestTargetsDraw', pass_)
-        batches = [tuple(self.m.call('TestTargetsDrawInfo', i, k) for k in range(4)) for i in range(count)]
+        batches = []
+        for one in (0, 1, 2) if pass_ is None else (pass_,):
+            count = self.m.call('TestTargetsDraw', one)
+            batches += [tuple(self.m.call('TestTargetsDrawInfo', i, k) for k in range(4)) for i in range(count)]
         vertices = []
         for at in range(0, len(self.fifo), 7):
             sizes, values = zip(*self.fifo[at:at + 7])
@@ -671,7 +675,7 @@ class TargetPlacementTests(unittest.TestCase):
 
 BLAST = (-224, 224)  # The probe's blast zones.
 # The Hop Peak Lines' last batch: the highest double jump's dotted line, from blast zone to blast zone.
-TOP_BATCH = (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 0)
+TOP_BATCH = (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 1)
 
 
 def peak_vertices(floors):
@@ -800,8 +804,8 @@ class TargetPeakLineTests(unittest.TestCase):
                     batches, vertices = m.draw()
                     floors = peak_floors(m.lines)
                     self.assertEqual(len(floors), counts.get(filename, 4))
-                    # Depth tested, so fighters and items draw over them.
-                    self.assertEqual(batches, [(GX_LINES, peak_vertices(floors), 12, 0), TOP_BATCH])
+                    # No depth test, on link 4's pass 0: over the stage, behind the fighters.
+                    self.assertEqual(batches, [(GX_LINES, peak_vertices(floors), 12, 1), TOP_BATCH])
                     self.assertTrue(all(v[2] == 0 for v in vertices))
                     hops, top = self.drawn(m)
                     self.assertLines(hops, floors, kind)
@@ -834,7 +838,7 @@ class TargetPeakLineTests(unittest.TestCase):
         m.m.call('TestTargetsMoveLine', 0, 375, 375)
         batches, vertices = m.draw()
         floors = [(-224, 224, main, DARK), (-224, 224, 42.75, LIGHT), (0, 224, 22.125, BASE)]
-        self.assertEqual(batches, [(GX_LINES, peak_vertices(floors), 12, 0), TOP_BATCH])
+        self.assertEqual(batches, [(GX_LINES, peak_vertices(floors), 12, 1), TOP_BATCH])
         self.assertLines(self.drawn(m)[0], floors, FOX)
 
     def test_each_hop_has_a_color_darker_over_the_floor_and_lighter_over_the_top(self):
@@ -888,7 +892,7 @@ class TargetPeakLineTests(unittest.TestCase):
         self.assertEqual(m.draw(), ([], []))
         m.choose(OPT_LINES, 1)
         self.assertEqual((m.info(37), m.info(4), m.info(29)), (1, 0, 0))  # Saved; no retry or restart.
-        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 0), TOP_BATCH])
+        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH])
         m.choose(OPT_LINES, 0)
         self.assertEqual((m.info(37), m.draw()), (0, ([], [])))
         # A saved On loads into the row, its value and the menu's copy alike.
@@ -905,16 +909,16 @@ class TargetPeakLineTests(unittest.TestCase):
         m.capture()
         self.assertEqual(m.draw(), ([], []))  # Its heights aren't known yet.
         m.you(control=0); m.think()
-        for pass_ in (0, 1, 3):
+        for pass_ in (1, 2, 3):  # The lines draw on pass 0.
             self.assertEqual(m.draw(pass_), ([], []))
-        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices([(-224, 224), (-224, 0), (0, 224)]), 12, 0), TOP_BATCH])
+        self.assertEqual(m.draw()[0], [(GX_LINES, peak_vertices([(-224, 224), (-224, 0), (0, 224)]), 12, 1), TOP_BATCH])
 
     def test_the_lines_go_under_the_targets(self):
         m = self.start()
         m.you(); m.think()
         self.assertEqual(len(m.targets()), 1)
         batches, _ = m.draw()
-        self.assertEqual(batches[:2], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 0), TOP_BATCH])
+        self.assertEqual(batches[:2], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH])
         self.assertGreater(len(batches), 2)  # The target, drawn after.
 
     def test_the_highest_double_jump_tops_them_from_the_highest_floor(self):
@@ -1033,7 +1037,7 @@ class TargetPeakLineTests(unittest.TestCase):
         m = self.start(lines=1, low_line=0)
         m.choose(OPT_LOW_LINE, 5)  # Yellow.
         peaks = peak_vertices(peak_floors(m.lines))
-        self.assertEqual(m.draw()[0], [(GX_LINES, peaks, 12, 0), TOP_BATCH, (GX_LINES, 8, 12, 1)])  # Peak lines, then these.
+        self.assertEqual(m.draw()[0], [(GX_LINES, peaks, 12, 1), TOP_BATCH, (GX_LINES, 8, 12, 1)])  # Peak lines, then these.
         m.choose(OPT_LINES, 0)
         floors = peak_floors(m.lines)
         batches, vertices = m.draw()
@@ -1052,7 +1056,7 @@ class TargetPeakLineTests(unittest.TestCase):
         m.capture()
         self.assertEqual(m.draw(), ([], []))  # The fighter's height isn't known yet.
         m.you(control=0); m.think()
-        for pass_ in (0, 1, 3):
+        for pass_ in (1, 2, 3):  # The lines draw on pass 0.
             self.assertEqual(m.draw(pass_), ([], []))
         self.assertEqual(m.draw()[0], [(GX_LINES, 6, 12, 1)])
 
@@ -1061,7 +1065,7 @@ class TargetPeakLineTests(unittest.TestCase):
         m.air()  # In the air with the double jump left.
         m.place(30, 40)
         batches, _ = m.draw()
-        self.assertEqual(batches[:4], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 0), TOP_BATCH,
+        self.assertEqual(batches[:4], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH,
                                        (GX_LINES, 8, 12, 1), (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 1)])
         self.assertGreater(len(batches), 4)  # Then the target.
 
@@ -1263,7 +1267,7 @@ class TargetDoubleJumpTests(unittest.TestCase):
         m.air()
         self.assertEqual(m.draw(), ([], []))  # Its rise isn't known yet.
         m.you(control=0); m.think()
-        for pass_ in (0, 1, 3):
+        for pass_ in (1, 2, 3):  # The lines draw on pass 0.
             self.assertEqual(m.draw(pass_), ([], []))
         self.assertEqual(len(m.draw()[0]), 1)
 
@@ -1271,7 +1275,7 @@ class TargetDoubleJumpTests(unittest.TestCase):
         m = self.start(lines=1)
         m.place(30, 40)
         batches, _ = m.draw()
-        self.assertEqual(batches[:3], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 0), TOP_BATCH,
+        self.assertEqual(batches[:3], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH,
                                        (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 1)])  # Lines, then this line,
         self.assertGreater(len(batches), 3)  # then the target.
 
@@ -1597,9 +1601,11 @@ class TargetEventTests(unittest.TestCase):
         m.choose(OPT_COUNTER, 3)
         self.assertEqual((m.info(20), m.info(22), m.info(23), m.info(24), m.info(4)), (3, 590000, 408000, 423000, 0))
 
-    def test_targets_draw_on_the_effect_link_over_everything(self):
+    def test_targets_draw_on_the_effect_link_over_everything_and_the_lines_behind_the_fighters(self):
         m = self.start()
         self.assertEqual((m.info(25), m.info(26), m.info(27)), (1, MATCHGX_EFFECT, 255))
+        # The lines' own GObj, on the link the camera draws before the fighters' and items'.
+        self.assertEqual((m.info(68), m.info(69), m.info(70)), (1, MATCHGX_4, 255))
 
     def test_only_the_legal_stages_play_and_any_other_restarts_on_battlefield(self):
         for stage_id in LEGAL_IDS + (GRKINDEXT_CASTLE, GRKINDEXT_KONGO):

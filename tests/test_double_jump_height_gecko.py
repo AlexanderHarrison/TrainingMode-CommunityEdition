@@ -494,8 +494,8 @@ class LineTests(unittest.TestCase):
         self.assertIn('{255, 255, 255}, {255, 70, 70},', (ROOT / 'src/laser_lines.h').read_text())
         self.assertIn('GXColor c = ShadedColor(color, shade);', source)
         self.assertIn('float y = JumpLines_DoubleJumpLine(lines, ft);', source)
-        self.assertIn('JumpLines_DrawDots(&y, JumpLines_NextJump(ft), 1, color, SHADE_BASE, true);', source)
-        self.assertIn('JumpLines_DrawDots(&lines->held, 0, 1, color, SHADE_BASE, true);', source)
+        self.assertIn('JumpLines_DrawDots(&y, JumpLines_NextJump(ft), 1, color, SHADE_BASE);', source)
+        self.assertIn('JumpLines_DrawDots(&lines->held, 0, 1, color, SHADE_BASE);', source)
         self.assertEqual(RED, int.from_bytes(bytes([255 * 230 // 255, 70 * 230 // 255, 70 * 230 // 255, 230]), 'big'))
         # The dots, as far out: each jump in the air's (PeakDots), the first dense and Kirby's and
         # Jigglypuff's later ones in groups, the code's table.
@@ -522,8 +522,8 @@ class LineTests(unittest.TestCase):
             self.assertEqual((60 % pattern[1], 1200 % pattern[1]), (0, 0))
         # Kirby's and Jigglypuff's jumps in the air aren't JumpAerialF or B: their line never holds.
         self.assertIn('return ft->state_id == ASID_JUMPAERIALF || ft->state_id == ASID_JUMPAERIALB;', source)
-        # Over everything (on_top true above), as the code draws it with depth testing off.
-        self.assertIn('.size = PEAK_LINE_WIDTH, .no_depth = on_top', source)
+        # No depth test, as the code's. The events draw it behind the fighters (LINES_GX_LINK).
+        self.assertIn('.size = PEAK_LINE_WIDTH, .no_depth = true', source)
         self.assertIn('#define PEAK_LINE_WIDTH 12', (ROOT / 'src/laser_lines.h').read_text())
         helpless = re.search(r'static inline bool SideBHelpless\(int kind\) \{\s*return (.*?);', source, re.S)[1]
         names = {'FOX': FOX, 'FALCO': FALCO, 'FALCON': FALCON, 'GANONDORF': GANONDORF, 'POPO': POPO,

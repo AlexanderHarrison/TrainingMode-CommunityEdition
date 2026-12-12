@@ -236,9 +236,9 @@ static inline int JumpLines_HopColor(int value, int hop) {
  * Peak Lines go, line i at ys[i] in PeakDots[first + i], in line color
  * `color` (the Global Overlays page's Double Jump Lines, TM_LINE_DOUBLE_JUMP:
  * red unless picked otherwise) in `shade`. One GX_LINES batch, 2 pixels wide,
- * over everything if on_top, and otherwise behind fighters and items
- * (DrawOverFloors). */
-static inline void JumpLines_DrawDots(const float *ys, int first, int count, int color, int shade, bool on_top) {
+ * drawn as DrawOverFloors draws (no depth test, on LINES_GX_LINK's
+ * LINES_GX_PASS). */
+static inline void JumpLines_DrawDots(const float *ys, int first, int count, int color, int shade) {
     if (color < 0 || color >= TM_TARGETS_COLOR_COUNT) color = TM_LINE_DOUBLE_JUMP_DEFAULT;
     float left = Stage_GetBlastzoneLeft(), right = Stage_GetBlastzoneRight();
     if (left < -JUMP_LINES_DOTS_REACH) left = -JUMP_LINES_DOTS_REACH;
@@ -247,7 +247,7 @@ static inline void JumpLines_DrawDots(const float *ys, int first, int count, int
     int vertices = 0;
     for (int i = 0; i < count; ++i) vertices += PeakDashes(left, right, ys[i], &PeakDots[first + i], 0, 0);
     if (!vertices) return;
-    event_vars->GFX_Start(vertices, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = on_top});
+    event_vars->GFX_Start(vertices, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
     for (int i = 0; i < count; ++i)
         PeakDashes(left, right, ys[i], &PeakDots[first + i], (unsigned)c.r << 24 | c.g << 16 | c.b << 8 | c.a,
                    PeakVertex);
@@ -261,33 +261,31 @@ static inline void JumpLines_DrawDots(const float *ys, int first, int count, int
  * dotted like Double Jump Height's line, in line color `dj_color` lightened as
  * over the top platform. Kirby and Jigglypuff get one for each of their five
  * jumps in the air, each from the last one's apex, in that jump's dots: the
- * first dense, the rest in groups of 2 to 5. All of them behind fighters and
- * items, so they don't cover the characters, as the Hop Peak Lines Gecko codes
- * draw them. */
+ * first dense, the rest in groups of 2 to 5. */
 static inline void JumpLines_DrawHops(const JumpLines *lines, int short_color, int full_color, int dj_color) {
     int colors[2] = {JumpLines_HopColor(short_color, 0), JumpLines_HopColor(full_color, 1)};
     const PeakPattern *patterns[2] = {&PeakShortHop, &PeakFullHop};
     PeakFloor floors[PEAK_FLOORS];
     int count = PeakFloors(floors);
-    DrawOverFloors(floors, count, 2, lines->hops, colors, patterns, false);
+    DrawOverFloors(floors, count, 2, lines->hops, colors, patterns);
     if (!count || !lines->highests) return;
     float top = floors[0].y, ys[JUMP_LINES_MULTI];
     for (int f = 1; f < count; ++f)
         if (floors[f].y > top) top = floors[f].y;
     for (int jump = 0; jump < lines->highests; ++jump) ys[jump] = top + lines->highest[jump];
-    JumpLines_DrawDots(ys, 0, lines->highests, dj_color, SHADE_LIGHT, false);
+    JumpLines_DrawDots(ys, 0, lines->highests, dj_color, SHADE_LIGHT);
 }
 /* Double Jump Height: a dotted line from blast zone to blast zone, live while
  * the jump can come and held once it has, in line color `color` as it is
- * (JumpLines_DrawDots), over everything, as its Gecko code draws it. Its dots
+ * (JumpLines_DrawDots). Its dots
  * are the next jump's, so Kirby's and Jigglypuff's get sparser with each jump
  * they use, as their Hop Peak Lines do. */
 static inline void JumpLines_DrawDoubleJump(const JumpLines *lines, const FighterData *ft, int color) {
     if (JumpLines_Ready(ft)) {
         float y = JumpLines_DoubleJumpLine(lines, ft);
-        JumpLines_DrawDots(&y, JumpLines_NextJump(ft), 1, color, SHADE_BASE, true);
+        JumpLines_DrawDots(&y, JumpLines_NextJump(ft), 1, color, SHADE_BASE);
     } else if (lines->frozen) {
-        JumpLines_DrawDots(&lines->held, 0, 1, color, SHADE_BASE, true);
+        JumpLines_DrawDots(&lines->held, 0, 1, color, SHADE_BASE);
     }
 }
 
