@@ -1,10 +1,11 @@
 # Hitbox Trails (Slippi Gecko codes)
 
-Standalone versions of Tyro Edition's **Hitbox Trails** for vanilla NTSC 1.02 Melee, including Slippi netplay and replays. There are four, one for each combination of Training Mode's global trail settings: Very Fast or Instant, with Hitbox Trails See-Thru off or on. Each file name starts with the trail's speed, and ends in `-translucent` for the translucent one.
+Standalone versions of Tyro Edition's **Hitbox Trails** for vanilla NTSC 1.02 Melee, including Slippi netplay and replays. There are five: one for each combination of Training Mode's global trail settings Very Fast or Instant with Hitbox Trails See-Thru off or on, and Very Fast with Hitbox Trails Behind on. Each file name starts with the trail's speed, and ends in `-translucent` for the translucent ones and `-behind` for the one behind the fighters.
 
 - **Very Fast** ([hitbox-trails-very-fast.txt](hitbox-trails-very-fast.txt)): every hitbox is drawn while it's out, and each frame it leaves a faint copy behind that fades within a third of a second. You can see where a move swept and where it hit, not just the frame you happened to catch.
 - **Instant** ([hitbox-trails-instant.txt](hitbox-trails-instant.txt)): every hitbox is drawn while it's out, with no trail. Use it to see the hitboxes without the clutter.
 - **Translucent Very Fast** ([hitbox-trails-very-fast-translucent.txt](hitbox-trails-very-fast-translucent.txt)) and **Translucent Instant** ([hitbox-trails-instant-translucent.txt](hitbox-trails-instant-translucent.txt)): the same, drawn a little under half as opaque, so you can still see the characters clearly through a pile of hitboxes like Fox's drill.
+- **Very Fast Behind** ([hitbox-trails-very-fast-behind.txt](hitbox-trails-very-fast-behind.txt)): Very Fast, drawn behind the fighters and items instead of over them, so you can see the move itself with its trail around it. It's Training Mode's Very Fast with Hitbox Trails Behind on. The stage still hides the parts of a hitbox behind it.
 
 Enable only one. They use the same hook, so with more than one on only one runs.
 
@@ -30,17 +31,17 @@ In teams, players take their team's color. Ice Climbers' Nana uses her player's 
 3. Keep Slippi's standard required codes enabled and restart the game.
 4. When a code changes, the version after its name goes up, like **v2**, so the same name and version is the same code. To update, add the new one and remove the old one: they hook the same place, so only one of them would run.
 
-All four hook `8016E730`, StartMelee's first instruction. Every other code in the parent folder hooks inside StartMelee or elsewhere, so any one of them can run alongside all of them: [Actionable Yellow-Green](../actionable/README.md), the [Invincibility Overlay](../invincibility-overlay/README.md) and [Stoplight](../invincibility-stoplight/README.md), the [Randall Overlay](../randall-overlay/README.md) and [Timer Minimap](../randall-timer-minimap/README.md), the [Blast Zone Overlay](../blast-zone-overlay/README.md), the [Double-Jump Height Indicators](../dj-height-indicator/README.md), the [Double Jump Height](../double-jump-height/README.md) line, the [Hop Peak Lines](../hop-peak-lines/README.md) (Fox, Falco and the [whole cast](../whole-cast-hop-peak-lines/README.md)), the [Up-B Overlays](../up-b-overlay/README.md), the [Air Dodge Ledge Lines](../airdodge-ledge-lines/README.md) and the [Threat Range Lines](../threat-range-lines/README.md).
+All five hook `8016E730`, StartMelee's first instruction. Every other code in the parent folder hooks inside StartMelee or elsewhere, so any one of them can run alongside all of them: [Actionable Yellow-Green](../actionable/README.md), the [Invincibility Overlay](../invincibility-overlay/README.md) and [Stoplight](../invincibility-stoplight/README.md), the [Randall Overlay](../randall-overlay/README.md) and [Timer Minimap](../randall-timer-minimap/README.md), the [Blast Zone Overlay](../blast-zone-overlay/README.md), the [Double-Jump Height Indicators](../dj-height-indicator/README.md), the [Double Jump Height](../double-jump-height/README.md) line, the [Hop Peak Lines](../hop-peak-lines/README.md) (Fox, Falco and the [whole cast](../whole-cast-hop-peak-lines/README.md)), the [Up-B Overlays](../up-b-overlay/README.md), the [Air Dodge Ledge Lines](../airdodge-ledge-lines/README.md) and the [Threat Range Lines](../threat-range-lines/README.md).
 
 ## How it works
 
 - **Hook:** `8016E730`, the first instruction (`mflr r0`) of StartMelee, which sets up every match. The code wraps the whole function: it runs the original from `8016E734`, then creates one GObj for the match. Slippi's own StartMelee hooks (`8016E748`, `8016E74C` and `8016E904`) and the other codes' still run, since the original code runs unchanged.
-- **The GObj** has a process at priority 22, after fighters and items (the same as Training Mode's trails), and a GX link 5 draw. Its history of up to 128 capsules is allocated on the match heap (5 KB) and freed with the match.
+- **The GObj** has a process at priority 22, after fighters and items (the same as Training Mode's trails), and a draw on GX link 5, render pass 2, after the fighters. Very Fast Behind's draw is on GX link 4, pass 0 instead: the match camera draws link 4 before the fighters' link 5 and the items' link 6, so they cover it, as with Training Mode's Hitbox Trails Behind ([src/trails_game.c](../../src/trails_game.c)). Its history of up to 128 capsules is allocated on the match heap (5 KB) and freed with the match.
 - **Sampling:** once per frame of the match counter (MatchInfo `0x8046B6A0` + `0x24`, which the match update at `8016CD98` advances each unpaused frame), it records every active hitbox of every fighter (`8003418C`, both Ice Climbers) and every item (the item GObj list), like Training Mode's [src/trails_game.c](../../src/trails_game.c). Dead fighters are skipped. Colors come from each port's player block (`80453080`, `0xE90` apart).
 - **Rollback:** each capsule is stamped with its match frame. When Slippi rolls back and replays frames, the code drops everything stamped at or after the frame being replayed before recording it again, so a rollback replaces the predicted frames instead of stacking them. That works whether or not Slippi's savestate restores the history along with the match heap. New capsules take an empty slot, or else the oldest, so replayed frames can't push visible trail out.
 - **Drawing:** history first, then the current frame on top, with the game's hitbox capsule renderer (`80008FC8`, what Develop mode's hitbox display uses).
 
-The fade, colors and damage shades come from [src/trails.c](../../src/trails.c), the same code Training Mode uses, so both always match. The source is [overlay.c](overlay.c) and [entry.S](entry.S), the same for every code: Instant is built with `-DMODE=TM_TRAIL_INSTANT`, so only the fade differs, and the translucent codes OR `TM_TRAIL_TRANSLUCENT` into their mode, so only the alphas differ. It keeps the same history, which still holds a frozen hitbox to one capsule and lets a rollback replace the frames it replays. The C2 payload is position independent, with a one-time relocation of its data pointers, like the Invincibility Overlay's. Only a C2 code type is used, since Slippi's bootloader doesn't run Gecko conditionals.
+The fade, colors and damage shades come from [src/trails.c](../../src/trails.c), the same code Training Mode uses, so both always match. The source is [overlay.c](overlay.c) and [entry.S](entry.S), the same for every code: Instant is built with `-DMODE=TM_TRAIL_INSTANT`, so only the fade differs, the translucent codes OR `TM_TRAIL_TRANSLUCENT` into their mode, so only the alphas differ, and Very Fast Behind is built with `-DBEHIND=1`, so only its GX link and render pass differ. It keeps the same history, which still holds a frozen hitbox to one capsule and lets a rollback replace the frames it replays. The C2 payload is position independent, with a one-time relocation of its data pointers, like the Invincibility Overlay's. Only a C2 code type is used, since Slippi's bootloader doesn't run Gecko conditionals.
 
 ## Rebuild the text code
 
@@ -50,11 +51,11 @@ With devkitPPC installed, from the repository root:
 python scripts/build_hitbox_trails_gecko.py
 ```
 
-It writes each code's `.txt` and `.gct`: `hitbox-trails-very-fast`, `hitbox-trails-instant`, `hitbox-trails-very-fast-translucent` and `hitbox-trails-instant-translucent`. Compiler scratch files stay under `build/<name>-gecko`.
+It writes each code's `.txt` and `.gct`: `hitbox-trails-very-fast`, `hitbox-trails-instant`, `hitbox-trails-very-fast-translucent`, `hitbox-trails-instant-translucent` and `hitbox-trails-very-fast-behind`. Compiler scratch files stay under `build/<name>-gecko`.
 
 ## Tests
 
-[tests/test_hitbox_trails_gecko.py](../../tests/test_hitbox_trails_gecko.py) runs the built codes in a PowerPC emulator, installed at two unrelated addresses the way the Gecko handler installs them. Match start, colors, items, paused frames and render passes are checked for all four, and each translucent code runs its opaque code's checks with its own alphas. It checks:
+[tests/test_hitbox_trails_gecko.py](../../tests/test_hitbox_trails_gecko.py) runs the built codes in a PowerPC emulator, installed at two unrelated addresses the way the Gecko handler installs them. Match start, colors, items, paused frames and render passes are checked for all five, each translucent code runs its opaque code's checks with its own alphas, and Very Fast Behind runs Very Fast's on its own link and pass. It checks:
 
 - Match start runs the original StartMelee with its argument first, then creates the GObj, its zeroed history, process and draw, and preserves the registers it must.
 - The Very Fast fade frame by frame, the capsule's ends and size, and that the current frame draws over its trail.
@@ -63,6 +64,7 @@ It writes each code's `.txt` and `.gct`: `hitbox-trails-very-fast`, `hitbox-trai
 - A full history keeps the newest 128 capsules, and other render passes draw nothing.
 - Instant draws only the current frame: nothing the frame a hitbox goes away, only where a moving one is now, one capsule for a frozen one, the resimulated frame after a rollback, and every current hitbox on a screen busy enough to fill the history.
 - Each translucent code draws exactly the capsules its opaque code does, in the same order, with every alpha lowered the same way for the same age.
+- Very Fast Behind adds its draw on GX link 4 and draws only on pass 0, exactly the capsules Very Fast draws, in the same order.
 - When `melee.iso` is at the repo root, that the hook, the frame counter, the player blocks and the game functions match the disc.
 
 The renderer is stubbed, so it checks what the code asks the game to draw, not the picture.

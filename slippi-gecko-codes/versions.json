@@ -7,6 +7,7 @@
   "double-jump-height/double-jump-height.txt": {"version": 4, "sha256": "12cb87c4b4818ee2"},
   "hitbox-trails/hitbox-trails-instant-translucent.txt": {"version": 1, "sha256": "834fa59f167a0d6d"},
   "hitbox-trails/hitbox-trails-instant.txt": {"version": 1, "sha256": "67fa763ddad67697"},
+  "hitbox-trails/hitbox-trails-very-fast-behind.txt": {"version": 1, "sha256": "d4cd8ce700992aaa"},
   "hitbox-trails/hitbox-trails-very-fast-translucent.txt": {"version": 1, "sha256": "e0f57d3c4ed2014e"},
   "hitbox-trails/hitbox-trails-very-fast.txt": {"version": 1, "sha256": "fb999d5e65792e61"},
   "hop-peak-lines/bowser-hop-peak-lines.txt": {"version": 1, "sha256": "101a14022258628e"},

@@ -1,6 +1,7 @@
 /* Standalone Slippi NTSC 1.02 Hitbox Trails, Training Mode's Very Fast mode, or
  * with -DMODE=TM_TRAIL_INSTANT its Instant mode (the current frame only), and
- * either OR'd with TM_TRAIL_TRANSLUCENT for its translucent ones.
+ * either OR'd with TM_TRAIL_TRANSLUCENT for its translucent ones. -DBEHIND=1
+ * draws behind the fighters and items, as Hitbox Trails Behind does.
  * No Training Mode exports. The trail history lives on the match heap, in a
  * GObj created once per match. It only reads game state and draws. */
 #include "../../MexTK/mex.h"
@@ -17,6 +18,16 @@
 #ifndef MODE
 #define MODE TM_TRAIL_VERY_FAST
 #endif
+#ifndef BEHIND
+#define BEHIND 0
+#endif
+/* Over everything from GX link 5 on pass 2, after the fighters. Behind, from
+ * GX link 4 on pass 0: the match camera draws link 4 before the fighters'
+ * link 5 and the items' link 6, as Training Mode's Hitbox Trails Behind
+ * (Trails_GXBehind in src/trails_game.c). The capsule renderer depth tests,
+ * so the stage still hides what's behind it and the fighters cover the rest. */
+#define GX_LINK (BEHIND ? 4 : 5)
+#define GX_PASS (BEHIND ? 0 : 2)
 
 typedef char sample_size[(sizeof(TMTrailSample) == 40) ? 1 : -1];
 static Playerblock *player(unsigned ply) { return (Playerblock *)(0x80453080 + ply * 0xE90); }
@@ -85,7 +96,7 @@ static void think(GOBJ *gobj) {
 
 static void draw(GOBJ *gobj, int pass) {
     TMTrailBank *bank = gobj->userdata;
-    if (pass != 2 || !bank->has_frame) return;
+    if (pass != GX_PASS || !bank->has_frame) return;
     /* History first, so the current hitboxes are drawn over it. */
     for (int current = 0; current < 2; ++current) {
         for (unsigned i = 0; i < TM_TRAIL_CAPACITY; ++i) {
@@ -112,7 +123,7 @@ void gecko_match_start(void) {
     TMTrail_Clear(bank);
     GObjAddUserData(gobj, 4, MemFree, bank);
     GObjAddProc(gobj, think, 22); /* After fighters and items, as in Training Mode. */
-    GObjAddGXLink(gobj, draw, 5, 0);
+    GObjAddGXLink(gobj, draw, GX_LINK, 0);
 }
 
 /* Freestanding GCC may emit these for structure copies. */
