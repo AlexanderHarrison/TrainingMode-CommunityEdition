@@ -28,11 +28,13 @@
  * loses kb_frameDecay a frame along its direction (Fighter_procUpdate), and
  * position += self_vel + kb_vel. The teammate's jump follows ftCo_800CB110 and
  * ftCo_Jump_Phys (the first frame in the air skips gravity and drift), and its
- * drift ftCommon_CalcSelfAccel_AccelToVelClampedFrom. It only goes for an
- * enemy that's coming down nearer it than you. One coming down nearer you is
- * still yours, as when an up tilt sets up your own back air, so your teammate
- * waits on its spot for where your last hit sends it. However many times you
- * hit it first, that's one pass.
+ * drift ftCommon_CalcSelfAccel_AccelToVelClampedFrom. Whose each of your hits
+ * is gets worked out once, from where everyone is as it connects, so following
+ * your pass doesn't call your teammate off: it's your teammate's if the enemy
+ * comes down nearer it than you, or in its area after your hit sent it its
+ * way. One that goes up and comes down near you is still yours, as when an up
+ * tilt sets up your own back air, so your teammate waits on its spot for where
+ * your last hit sends it. However many times you hit it first, that's one pass.
  *
  * The volley is over when the enemy lands or catches the ledge: a fighter on
  * the ledge is airborne (ftCliffCommon_80081370 calls ftCommon_8007D5D4). With
@@ -67,6 +69,8 @@
 #define WALK_STICK 70           // Walk, well short of a dash.
 #define TURN_STICK 45           // A standing turn.
 #define LCANCEL_LOOKAHEAD 4     // R this many frames or fewer before landing, of the 7 that count.
+#define PASS_TRAVEL 8.f         // A hit that sends the enemy this far toward your teammate is a pass...
+#define MATE_AREA 25.f          // ...if it comes down this close to your teammate.
 
 void Exit(GOBJ *menu);
 
@@ -318,6 +322,8 @@ static struct volley {
     int since_touch;
     float enemy_pct;   // The enemy's percent last frame.
     bool new_best;
+    bool judge;        // You just hit it: whose it is gets worked out on the next plan.
+    bool to_mate;      // Your last hit is your teammate's to return.
 } volley;
 
 /* Session-only: this .dat reloads with each match, which clears them. */
@@ -343,6 +349,7 @@ static void TrackHits(FighterData *enemy) {
         if (who == hmn_ply) {
             if (volley.last != TOUCH_YOU && phase != PHASE_RESULT) volley.hits++;
             volley.last = TOUCH_YOU;
+            volley.judge = true;
         } else if (who == mate_ply) {
             volley.last = TOUCH_MATE;
         }
@@ -579,14 +586,21 @@ static void ResetControl(void) {
     control = (struct control) { .jump_at = -1, .lifted_at = -1, .aerial_at = -1, .aerial_state = -1, .measured_at = -1 };
 }
 
+/* A plain landing (Landing, not LandingAir) takes a jump, dash, turn or walk
+ * once its frame reaches the normal landing lag (ftCo_Landing_IASA), long
+ * before its animation ends. allow_interrupt is mv.co.landing's first word. */
+static bool LandingActionable(FighterData *ft) {
+    return ft->state_id == ASID_LANDING && ft->state_var.state_var1 && ft->state.frame >= ft->attr.normal_landing_lag;
+}
+
 enum category { CAT_BUSY, CAT_GROUND, CAT_KNEEBEND, CAT_AIR, CAT_AERIAL };
 static int Category(FighterData *ft) {
     int state = ft->state_id;
     if (state == ASID_KNEEBEND) return CAT_KNEEBEND;
     if (control.aerial_at >= 0 && state == control.aerial_state) return CAT_AERIAL;
     if (ft->phys.air_state == 0)
-        return (state >= ASID_WAIT && state <= ASID_RUNBRAKE) || (state >= ASID_SQUAT && state <= ASID_SQUATRV)
-            ? CAT_GROUND : CAT_BUSY;
+        return (state >= ASID_WAIT && state <= ASID_RUNBRAKE) || (state >= ASID_SQUAT && state <= ASID_SQUATRV) ||
+            LandingActionable(ft) ? CAT_GROUND : CAT_BUSY;
     return state >= ASID_JUMPF && state <= ASID_FALLAERIALB ? CAT_AIR : CAT_BUSY;
 }
 
@@ -911,19 +925,28 @@ static void GoHome(FighterData *mate, int category, Input *in) {
     else if (category == CAT_AIR || category == CAT_AERIAL) FallHome(mate, in);
 }
 
-/* Whether the enemy comes down nearer your teammate than you: a pass. One that
- * comes down nearer you, as after an up tilt you'll back air, is still yours. */
+/* Whether your hit is a pass, from where everyone is as it connects: the enemy
+ * comes down nearer your teammate than you, or your hit sent it PASS_TRAVEL
+ * toward your teammate and it comes down within MATE_AREA of it. One that
+ * comes down nearer you without going your teammate's way, as after an up
+ * tilt you'll back air, is still yours. */
 static bool PassToMate(const Path *path, FighterData *hmn, FighterData *mate) {
-    float end = path->feet_x[path->frames];
-    return fabs(end - mate->phys.pos.X) <= fabs(end - hmn->phys.pos.X);
+    float start = path->feet_x[0], end = path->feet_x[path->frames], at = mate->phys.pos.X;
+    if (fabs(end - at) <= fabs(end - hmn->phys.pos.X)) return true;
+    return (end - start) * Sign(at - start) >= PASS_TRAVEL && fabs(end - at) <= MATE_AREA;
 }
 
 static Path path;
 static void Intercept(FighterData *hmn, FighterData *mate, FighterData *enemy, int category, Input *in) {
     PredictEnemy(enemy, &path);
+    // Decided once a hit, so it doesn't change as you follow your pass.
+    if (volley.judge) {
+        volley.judge = false;
+        volley.to_mate = PassToMate(&path, hmn, mate);
+    }
     // Not passed yet: back to its spot, ready for where your next hit sends it.
     // A jump already started goes ahead.
-    if (category != CAT_KNEEBEND && !PassToMate(&path, hmn, mate)) {
+    if (category != CAT_KNEEBEND && !volley.to_mate) {
         GoHome(mate, category, in);
         return;
     }
@@ -1042,62 +1065,79 @@ static void TeammateThink(FighterData *hmn, FighterData *mate, FighterData *enem
 
 /* Under the match timer: its digits end 74 down the 640x480 screen, and the
  * count's start about 9.6 into its line at this size, so they clear it by 5.
- * A black outline of four, then the colored text on top, as in Ledgegrab
- * Speedrun. */
+ * At the bottom of the screen, smaller, on one row, the session's best and
+ * the previous volley, as Passing Practice Co-op's team row: a smaller row's
+ * letters run from about 20 to 36 below its y and the version watermark in the
+ * bottom right ends about 463 down, so it starts just under the watermark,
+ * which it would otherwise cross, and ends at the bottom edge. A black outline
+ * of four, then the colored text on top, as in Ledgegrab Speedrun. */
 #define HUD_Y 70
+#define RECORDS_Y 443
+#define SMALL_SCALE .5625f
 #define ROW_SUBTEXTS 5
 #define ROW_FOREGROUND (ROW_SUBTEXTS - 1)
-enum hud_row { ROW_COUNTER, ROW_BEST, ROW_PREVIOUS, ROW_COUNT };
-static Text *hud_text;
-static int shown[ROW_COUNT][2];
+enum hud_row { ROW_COUNTER, ROW_RECORDS, ROW_COUNT };
+static Text *hud_text, *records_text; // One row each.
+static int shown[ROW_COUNT][3];
 
-static void CreateHUD(void) {
-    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
-    Text *text = hud_text = Text_CreateText(2, canvas);
-    if (!text) return;
+// A centered text at y.
+static Text *CreateText(int canvas, float y) {
+    Text *text = Text_CreateText(2, canvas);
+    if (!text) return 0;
     text->kerning = text->align = 1;
-    text->trans = (Vec3){320, HUD_Y, 0};
+    text->trans = (Vec3){320, y, 0};
     text->viewport_scale.X = text->viewport_scale.Y = 1;
     text->scale.X = text->scale.Y = .8f;
+    return text;
+}
+// A text's row: its outline, then its color on top.
+static void AddRow(Text *text, GXColor *color, float scale) {
     static const Vec2 offsets[ROW_SUBTEXTS] = {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}, {0, 0}};
-    static const float row_y[ROW_COUNT] = {0, 34, 62};
-    for (int row = 0; row < ROW_COUNT; ++row) {
-        for (int i = 0; i < ROW_SUBTEXTS; ++i) {
-            int subtext = Text_AddSubtext(text, offsets[i].X, row_y[row] + offsets[i].Y, "");
-            Text_SetColor(text, subtext, i < ROW_FOREGROUND ? &Outline : row == ROW_COUNTER ? &White : &Gold);
-            if (row != ROW_COUNTER) Text_SetScale(text, subtext, .5625f, .5625f);
-        }
-        shown[row][0] = shown[row][1] = -2;
+    for (int i = 0; i < ROW_SUBTEXTS; ++i) {
+        int subtext = Text_AddSubtext(text, offsets[i].X, offsets[i].Y, "");
+        Text_SetColor(text, subtext, i < ROW_FOREGROUND ? &Outline : color);
+        if (scale != 1) Text_SetScale(text, subtext, scale, scale);
     }
 }
 
-static void SetRow(int row, int value, int extra, const char *format, const char *name) {
-    if (shown[row][0] == value && shown[row][1] == extra) return;
-    shown[row][0] = value;
-    shown[row][1] = extra;
-    for (int i = 0; i < ROW_SUBTEXTS; ++i) {
-        int subtext = row * ROW_SUBTEXTS + i;
-        if (value < 0) Text_SetText(hud_text, subtext, format, name, "--");
-        else Text_SetText(hud_text, subtext, format, name, value);
+static void CreateHUD(void) {
+    for (int row = 0; row < ROW_COUNT; ++row) shown[row][0] = shown[row][1] = shown[row][2] = -2;
+    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
+    hud_text = CreateText(canvas, HUD_Y);
+    records_text = CreateText(canvas, RECORDS_Y);
+    if (!hud_text || !records_text) {
+        hud_text = 0;
+        return;
     }
+    AddRow(hud_text, &White, 1);
+    AddRow(records_text, &Gold, SMALL_SCALE);
 }
+
+// Whether a row shows something else now; it's redrawn only then.
+static bool RowChanged(int row, int a, int b, int c) {
+    if (shown[row][0] == a && shown[row][1] == b && shown[row][2] == c) return false;
+    shown[row][0] = a;
+    shown[row][1] = b;
+    shown[row][2] = c;
+    return true;
+}
+#define SHOW_ROW(text, ...) for (int i_ = 0; i_ < ROW_SUBTEXTS; ++i_) Text_SetText(text, i_, __VA_ARGS__)
 
 void Event_Update(void) {
     if (!hud_text) return;
-    hud_text->hidden = !roles_found || !RolesReady() ||
+    hud_text->hidden = records_text->hidden = !roles_found || !RolesReady() ||
         ((MenuData *)event_vars->menu_gobj->userdata)->mode == MenuMode_Paused;
     int mode = Options_Main[OPT_MODE].val;
     struct record *record = &records[mode];
     GXColor *color = phase != PHASE_RESULT ? &White : volley.new_best ? &Cyan : &Red;
-    Text_SetColor(hud_text, ROW_COUNTER * ROW_SUBTEXTS + ROW_FOREGROUND, color);
-    SetRow(ROW_COUNTER, volley.hits, 0, "%sHits: %d", "");
+    Text_SetColor(hud_text, ROW_FOREGROUND, color);
+    if (RowChanged(ROW_COUNTER, volley.hits, 0, 0)) SHOW_ROW(hud_text, "Hits: %d", volley.hits);
     // Session Best Frozen %: 5, with the mode named apart so its % isn't a format.
-    if (record->played) {
-        SetRow(ROW_BEST, record->best, mode, "Session Best %s: %d", Values_Mode[mode]);
-        SetRow(ROW_PREVIOUS, record->previous, mode, "%sPrevious: %d", "");
-    } else {
-        SetRow(ROW_BEST, -1, mode, "Session Best %s: %s", Values_Mode[mode]);
-        SetRow(ROW_PREVIOUS, -1, mode, "%sPrevious: %s", "");
+    if (RowChanged(ROW_RECORDS, record->played ? record->best : -1, record->played ? record->previous : -1, mode)) {
+        if (record->played)
+            SHOW_ROW(records_text, "Session Best %s: %d  Previous: %d", Values_Mode[mode], record->best,
+                     record->previous);
+        else SHOW_ROW(records_text, "Session Best %s: --  Previous: --", Values_Mode[mode]);
     }
 }
 
