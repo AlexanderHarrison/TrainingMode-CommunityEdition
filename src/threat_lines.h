@@ -1,9 +1,9 @@
 #ifndef THREAT_LINES_H
 #define THREAT_LINES_H
 /* Threat Range Lines (T11), a global overlay: colored lines on the floors
- * around each fighter, as far as its burst movement reaches on each. Cyan is
- * its dash, orange a short hop out of a dash, teal a full hop out of a dash and
- * green a platform drop, each over a black outline so it shows on any stage.
+ * around each fighter, as far as its burst movement reaches on each. Teal is
+ * its dash, sky blue a short hop out of a dash, gray a full hop out of a dash
+ * and blue a platform drop, each over a black outline so it shows on any stage.
  * Each is the Global Overlays page's line color for it (TMLine), which
  * Training Mode passes to ThreatLines_Emit; the Gecko codes draw the defaults
  * (ThreatColors). Each hop's line runs from its shortest landing (a fast
@@ -16,12 +16,12 @@
  *
  * In a run (ThreatLines_PlanRun) they follow the fighter instead, ahead of it
  * only, and show what it can do from the run at its speed now: a short hop
- * (orange) and a wavedash (magenta, on its own floor). A short or full hop
+ * (sky blue) and a wavedash (lavender, on its own floor). A short or full hop
  * and a double jump (red) was one too, and is commented out. Each runs from landing as far back as it can
  * (holding back) to as far forward (holding forward), which can be behind the
  * fighter, with the start tick at the back end. In a dash the hops and the
  * wavedash follow it the same way, at the dash's speed, with the full hop
- * (teal) too, so a jump late in the dash still
+ * (gray) too, so a jump late in the dash still
  * lands inside them; the dash's own line stays where it started.
  *
  * Floors (ThreatLines_Plan): every enabled floor line of the stage. The one the
@@ -103,15 +103,15 @@ static const ThreatChar ThreatChars[FTKIND_ROY + 1] = {
     {18.900003f, 6.5800004f, 1.335f, 3.6171963f, 2.4755774f, 35.0f, 5.4616528f, 50.0f}, // Ganondorf
     {22.330002f, 5.56f, 1.2f, 3.4718525f, 3.594687f, 45.0f, 4.3501315f, 50.0f}, // Roy
 };
-/* The lines' default colors, the OSD palette's (OSD_PaletteColor) Cyan,
- * Orange, Teal, Green, Red and Magenta, premultiplied at THREAT_LINE_ALPHA as
+/* The lines' default colors, the OSD palette's (OSD_PaletteColor) Teal,
+ * Sky Blue, Gray, Blue, Red and Lavender, premultiplied at THREAT_LINE_ALPHA as
  * GFX_AddVtx expects, and the outline's black under them. Training Mode draws
  * each line in its line color instead (TMLine). */
 #define THREAT_LINE_ALPHA 230
 #define THREAT_COLOR(rgb) {(u8)(((rgb) >> 16 & 255) * THREAT_LINE_ALPHA / 255),     (u8)(((rgb) >> 8 & 255) * THREAT_LINE_ALPHA / 255), (u8)(((rgb) & 255) * THREAT_LINE_ALPHA / 255), THREAT_LINE_ALPHA}
 static const GXColor ThreatColors[THREAT_LINE_COUNT] = {
-    THREAT_COLOR(0x00FFFF), THREAT_COLOR(0xFF9628), THREAT_COLOR(0x00B4A0), THREAT_COLOR(0x8DFF6E),
-    THREAT_COLOR(0xFF4646), THREAT_COLOR(0xFF50FF),
+    THREAT_COLOR(0x00B4A0), THREAT_COLOR(0x78C8FF), THREAT_COLOR(0xA0A0A0), THREAT_COLOR(0x4691FF),
+    THREAT_COLOR(0xFF4646), THREAT_COLOR(0xC8A0FF),
 };
 static const GXColor ThreatOutline = THREAT_COLOR(0x000000);
 

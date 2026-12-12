@@ -9,8 +9,8 @@
     # Match start creates one GObj with a GX link 5 callback. Each frame,
     # while a fighter of FIGHTER_KIND is in the match on a legal stage, the
     # callback draws two dashed lines over the main floor and over each
-    # platform: orange at a short hop's height, in short dashes close
-    # together, and teal at a full hop's, in long dashes far apart. That's the
+    # platform: sky blue at a short hop's height, in short dashes close
+    # together, and gray at a full hop's, in long dashes far apart. That's the
     # top of the character at the hop's peak (src/jump_lines.h's JumpTops), or
     # for Fox and Falco, where the highest laser the hop can shoot flies. Each
     # dash starts at a multiple of its pattern's every in x (src/peak_dashes.h).
@@ -499,16 +499,16 @@ DataTable:
     .float 1.0                       # SUNK_PLATFORM in src/targets.c
     .float -600.0                    # D_DASH_FROM: every legal stage's blast zones are inside 300
     .long FIGHTER_KIND
-    # Training Mode's Orange (FF9628) and Teal (00B4A0) at alpha 230,
+    # Training Mode's Sky Blue (78C8FF) and Gray (A0A0A0) at alpha 230,
     # premultiplied, in ShadedColor's shades: 3/5 of each channel over the
     # main floor, as they are over a side platform, then halfway to white
     # over the top platform.
-    .long 0x8A5115E6                 # SHADE_DARK: orange
-    .long 0x006156E6                 # teal
-    .long 0xE68724E6                 # SHADE_BASE: orange
-    .long 0x00A290E6                 # teal
-    .long 0xE6B684E6                 # SHADE_LIGHT: orange
-    .long 0x72C3BAE6                 # teal
+    .long 0x406C8AE6                 # SHADE_DARK: sky blue
+    .long 0x565656E6                 # gray
+    .long 0x6CB4E6E6                 # SHADE_BASE: sky blue
+    .long 0x909090E6                 # gray
+    .long 0xA8CCE6E6                 # SHADE_LIGHT: sky blue
+    .long 0xBABABAE6                 # gray
     .long 0xE69292E6                 # D_DJ_COLOR: red (FF4646, the Double Jump Lines default), SHADE_LIGHT
     pattern 3.0, 5.0, 1, 0.0         # PeakShortHop in src/peak_dashes.h
     pattern 6.0, 12.0, 1, 0.0        # PeakFullHop

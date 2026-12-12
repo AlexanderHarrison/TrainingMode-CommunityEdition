@@ -1,5 +1,5 @@
-$Fox Hop Peak Lines v6 (Slippi NTSC 1.02)
-*Orange, short dashes: a short hop's highest laser. Teal, long dashes: a full hop's. Over each floor.
+$Fox Hop Peak Lines v7 (Slippi NTSC 1.02)
+*Sky blue, short dashes: a short hop's highest laser. Gray, long dashes: a full hop's. Over each floor.
 *Darker over the main floor, lighter over the top platform. Fighters draw over them.
 *Light red dots on top: the highest double jump laser, from a full hop off the highest floor.
 *Legal stages, while this character is in the match. Side platform lines stop at the middle. Visual only.
@@ -186,10 +186,10 @@ BBA10054 80010064
 4E800020 4E800021
 00000000 3F000000
 3F800000 C4160000
-00000001 8A5115E6
-006156E6 E68724E6
-00A290E6 E6B684E6
-72C3BAE6 E69292E6
+00000001 406C8AE6
+565656E6 6CB4E6E6
+909090E6 A8CCE6E6
+BABABAE6 E69292E6
 40400000 40A00000
 00000001 00000000
 40C00000 41400000

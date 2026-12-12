@@ -1,5 +1,5 @@
-$Whole Cast Hop Peak Lines v6 (Slippi NTSC 1.02)
-*Orange, short dashes: the top of your character at a short hop's peak. Teal, long dashes: a full hop's.
+$Whole Cast Hop Peak Lines v7 (Slippi NTSC 1.02)
+*Sky blue, short dashes: the top of your character at a short hop's peak. Gray, long dashes: a full hop's.
 *Fox and Falco: the highest laser each hop shoots. Over the floor and each platform.
 *Darker over the main floor, lighter over the top platform. Fighters draw over them.
 *Light red dots on top: your highest double jump, from a full hop off the highest floor.
@@ -558,7 +558,7 @@ DBE10180 4BFFF2E0
 80010014 83C10008
 83E1000C 7C0803A6
 38210010 4E800020
-FF962800 B4A0FF46
+78C8FFA0 A0A0FF46
 46000000 3F000000
 3FC00000 00000001
 00000000 3F000000

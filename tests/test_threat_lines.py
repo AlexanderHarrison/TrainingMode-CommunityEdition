@@ -40,9 +40,9 @@ GROUND_INDEX, ATTR, GROUND_SPEED, OUTLINE_WIDTH = 29, 30, 31, 32
 DASH, SH, FH, DROP, DJ, WD = range(6)
 LINES = 6
 SH_FAR, SH_NEAR, FH_FAR, FH_NEAR, DROP_FAR = range(5)
-# The OSD palette (OSD_PaletteColor): Cyan, Orange, Teal, Green, Red, Magenta, the line colors'
+# The OSD palette (OSD_PaletteColor): Teal, Sky Blue, Gray, Blue, Red, Lavender, the line colors'
 # defaults (ThreatColors).
-PALETTE = [0x00FFFF, 0xFF9628, 0x00B4A0, 0x8DFF6E, 0xFF4646, 0xFF50FF]
+PALETTE = [0x00B4A0, 0x78C8FF, 0xA0A0A0, 0x4691FF, 0xFF4646, 0xC8A0FF]
 # The line colors (TMLine), by the TestSet line color they're set with, and each line's.
 LINE_DOUBLE_JUMP, LINE_FULL_HOP, LINE_SHORT_HOP, LINE_DASH, LINE_WAVEDASH, LINE_DROP = range(6)
 LINE_OF = {DASH: LINE_DASH, SH: LINE_SHORT_HOP, FH: LINE_FULL_HOP, DROP: LINE_DROP, DJ: LINE_DOUBLE_JUMP,
@@ -632,15 +632,15 @@ class ThreatLineTests(unittest.TestCase):
         m = self.m
         m.lines(FLAT)
         m.fighter(0, FOX, -10, 0)
-        # The defaults: cyan dash, orange short hop, teal full hop.
+        # The defaults: teal dash, sky blue short hop, gray full hop.
         self.assertEqual(set(v[3] for v in m.draws()[0][4]), {color(DASH), color(SH), color(FH)})
-        # And the platform drop's green.
+        # And the platform drop's blue.
         m.lines(STAGE)
         m.fighter(0, FOX, -40, 27.2)
         self.assertIn(color(DROP), set(v[3] for v in m.draws()[0][4]))
         m.lines(FLAT)
         m.fighter(0, FOX, -10, 0)
-        picks = {LINE_DASH: 14, LINE_SHORT_HOP: 0, LINE_FULL_HOP: 3, LINE_DOUBLE_JUMP: 8, LINE_WAVEDASH: 11, LINE_DROP: 9}
+        picks = {LINE_DASH: 14, LINE_SHORT_HOP: 0, LINE_FULL_HOP: 4, LINE_DOUBLE_JUMP: 8, LINE_WAVEDASH: 11, LINE_DROP: 9}
         for line, value in picks.items():
             m.fn("TestSet", 5, line << 8 | value)
         self.assertEqual(set(v[3] for v in m.draws()[0][4]),
@@ -1101,7 +1101,7 @@ class ThreatLineTests(unittest.TestCase):
                     s, e = single(x + lo[line]), single(x + hi[line])
                     self.assertEqual(segments(draw, line), [((s, 0), (e, 0))])
                     self.assertEqual(sorted(segments(draw, line, ticks=True)), [((s, 0), (s, -1.5)), ((e, 0), (e, 3))])
-                self.assertEqual((hi[DJ], hi[DROP], ceiling[DJ]), (0, 0, 0))  # (Its magenta is the full hop.)
+                self.assertEqual((hi[DJ], hi[DROP], ceiling[DJ]), (0, 0, 0))  # (Its gray is the full hop.)
                 self.assertGreater(ceiling[FH], ceiling[SH])
                 self.assertGreater(hi[FH], hi[SH])
                 self.assertGreater(hi[SH], hi[WD])

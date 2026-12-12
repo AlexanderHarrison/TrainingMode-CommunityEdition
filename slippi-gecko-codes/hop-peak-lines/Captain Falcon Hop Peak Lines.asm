@@ -1,8 +1,8 @@
     # To be inserted at 801a113c
     # Captain Falcon Hop Peak Lines for vanilla NTSC 1.02 Melee /
     # Slippi. While Captain Falcon is in the match on a legal stage,
-    # draws an orange line in short dashes at the top of Captain Falcon
-    # at a short hop's peak, and a teal one in long dashes at a full
+    # draws a sky blue line in short dashes at the top of Captain Falcon
+    # at a short hop's peak, and a gray one in long dashes at a full
     # hop's, over the main floor and each platform, then a light red
     # dotted one at the top of Captain Falcon at the highest double
     # jump's peak, from a full hop's apex off the highest floor. Written

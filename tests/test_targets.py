@@ -26,12 +26,13 @@ FIFO, GX_LINES, GX_TRIANGLEFAN, GX_LINESTRIP = 0xCC008000, 0xA8, 0xA0, 0xB0
 # A target: its four ticks (Target Pointers) in one batch, then the bullseye's four discs.
 TARGET_BATCHES = [(GX_LINES, 16, 18, 1)] + [(GX_TRIANGLEFAN, 22, 0, 1)] * 4
 # Hop Peak Lines' colors: the OSD palette's White to Lavender (osd_style.c and .h), each line
-# its row's color, Orange and Teal by default, darker over the main floor, as picked over the
+# its row's color, Sky Blue and Gray by default, darker over the main floor, as picked over the
 # side platforms and lighter over the top platform, at alpha 230 premultiplied.
 OSD_STYLE = (ROOT / 'src/osd_style.c').read_text().split('OSD_PaletteColor', 1)[1].split('};', 1)[0]
 LINE_RGB = [int(h, 16) >> 8 for h in re.findall(r'0x([0-9A-Fa-f]{8})', OSD_STYLE)][1:]
 LINE_NAMES = re.findall(r'"([^"]+)"', (ROOT / 'src/osd_style.h').read_text().split('TM_OSD_COLOR_NAMES', 1)[1]
                         .split('#define', 1)[0])[1:]
+SKY_BLUE, GRAY = LINE_NAMES.index('Sky Blue'), LINE_NAMES.index('Gray')  # The defaults.
 ORANGE, TEAL = LINE_NAMES.index('Orange'), LINE_NAMES.index('Teal')
 DARK, BASE, LIGHT = range(3)
 
@@ -837,7 +838,7 @@ class TargetPeakLineTests(unittest.TestCase):
             self.assertAlmostEqual(gy, y, delta=.002)
             self.assertEqual(gc, color)
 
-    def assertLines(self, got, floors, kind, colors=(ORANGE, TEAL)):
+    def assertLines(self, got, floors, kind, colors=(SKY_BLUE, GRAY)):
         """got is each hop's dashed line over each floor (src/peak_dashes.h)."""
         sh, fh = self.peaks(kind)
         wanted = dashed([(left, right, y + h, line_color(color, shade))
@@ -892,7 +893,7 @@ class TargetPeakLineTests(unittest.TestCase):
                   (0, 224, 30.2425, BASE)]
         self.assertLines(got, floors, FOX)
         # The right platform's lines sit 0.1 over the left's, on their own half.
-        side = [g for g in got if g[3] == line_color(ORANGE, BASE)]
+        side = [g for g in got if g[3] == line_color(SKY_BLUE, BASE)]
         left, right = [g[2] for g in side if g[1] <= 0], [g[2] for g in side if g[0] >= 0]
         self.assertEqual((len(set(left)), len(set(right))), (1, 1))
         self.assertAlmostEqual(right[0] - left[0], 30.2425 - 30.1421, delta=.001)
@@ -915,12 +916,12 @@ class TargetPeakLineTests(unittest.TestCase):
         self.assertLines(self.drawn(m)[0], floors, FOX)
 
     def test_each_hop_has_a_color_darker_over_the_floor_and_lighter_over_the_top(self):
-        # By hand: Orange FF9628 and Teal 00B4A0 at 230/255 over the side platforms, 3/5 of each
+        # By hand: Sky Blue 78C8FF and Gray A0A0A0 at 230/255 over the side platforms, 3/5 of each
         # channel over the main floor and halfway to white over the top platform.
-        self.assertEqual([line_color(ORANGE, s) for s in (DARK, BASE, LIGHT)],
-                         [(138, 81, 21, 230), (230, 135, 36, 230), (230, 182, 132, 230)])
-        self.assertEqual([line_color(TEAL, s) for s in (DARK, BASE, LIGHT)],
-                         [(0, 97, 86, 230), (0, 162, 144, 230), (114, 195, 186, 230)])
+        self.assertEqual([line_color(SKY_BLUE, s) for s in (DARK, BASE, LIGHT)],
+                         [(64, 108, 138, 230), (108, 180, 230, 230), (168, 204, 230, 230)])
+        self.assertEqual([line_color(GRAY, s) for s in (DARK, BASE, LIGHT)],
+                         [(86, 86, 86, 230), (144, 144, 144, 230), (186, 186, 186, 230)])
         m = self.start()
         batches, vertices = m.draw()
         vertices = vertices[:batches[0][1]]
@@ -928,19 +929,19 @@ class TargetPeakLineTests(unittest.TestCase):
         self.assertEqual([f[3] for f in floors], [DARK, BASE, LIGHT, BASE])
         self.assertLines(self.lines(vertices), floors, FOX)
         self.assertEqual([color for color, _ in groupby(v[3] for v in vertices[::2])],
-                         [line_color(c, s) for s in (DARK, BASE, LIGHT, BASE) for c in (ORANGE, TEAL)])
+                         [line_color(c, s) for s in (DARK, BASE, LIGHT, BASE) for c in (SKY_BLUE, GRAY)])
 
     def test_the_color_rows_offer_the_osd_palette_save_and_recolor_at_once(self):
         self.assertEqual(len(LINE_NAMES), 15)
         self.assertEqual(len(LINE_RGB), 15)
         m = self.start()
-        self.assertEqual((m.info(50), m.info(51), m.info(54), m.info(55), m.info(56)), (ORANGE, TEAL, ORANGE, TEAL, 1))
+        self.assertEqual((m.info(50), m.info(51), m.info(54), m.info(55), m.info(56)), (SKY_BLUE, GRAY, SKY_BLUE, GRAY, 1))
         for row in (OPT_SH_COLOR, OPT_FH_COLOR):
             texts = [bytes(m.m.cpu.mem_read(m.m.call('TestTargetsColorText', row, v), 16)).split(b'\0', 1)[0].decode()
                      for v in range(15)]
             self.assertEqual(texts, LINE_NAMES)
         floors = peak_floors(m.lines)
-        for sh, fh in ((1, 12), (0, 14), (TEAL, 3)):  # Red and Gray, White and Lavender, Teal and Blue.
+        for sh, fh in ((1, 7), (0, 14), (TEAL, 3)):  # Red and Orange, White and Lavender, Teal and Blue.
             with self.subTest(sh=LINE_NAMES[sh], fh=LINE_NAMES[fh]):
                 m.choose(OPT_SH_COLOR, sh); m.choose(OPT_FH_COLOR, fh)
                 self.assertEqual((m.info(52), m.info(53), m.info(4), m.info(29)), (sh, fh, 0, 0))  # Saved, no restart.
@@ -1629,15 +1630,15 @@ class TargetEventTests(unittest.TestCase):
 
     def test_reset_keeps_the_best_and_the_counter_position(self):
         m = self.start(free_practice=1, shdl=1, best=17, counter=3, lines=1, full_hop=FH_ALL, double_jump=1,
-                       colors=(1, 12), pointers=0, low_line=6, size=ACTUAL, combo_size=TINY)
+                       colors=(1, 7), pointers=0, low_line=6, size=ACTUAL, combo_size=TINY)
         self.assertEqual((m.info(36), m.info(41), m.info(45), m.info(50), m.info(51), m.info(60), m.info(63)),
-                         (1, FH_ALL, 1, 1, 12, 0, 6))
+                         (1, FH_ALL, 1, 1, 7, 0, 6))
         m.m.call('TestTargetsSelect', OPT_DEFAULTS)
         self.assertEqual((m.info(2), m.info(3), m.info(1), m.info(20), m.info(4)), (0, 0, 17, 3, 1))
         self.assertEqual((m.info(37), m.info(36)), (0, 0))  # Hop Peak Lines goes Off too,
         self.assertEqual((m.info(42), m.info(41)), (FH_OFF, FH_OFF))  # FH Multi Lasers,
         self.assertEqual((m.info(46), m.info(45)), (0, 0))  # Double Jump Height,
-        self.assertEqual((m.info(52), m.info(53), m.info(50), m.info(51)), (ORANGE, TEAL, ORANGE, TEAL))  # the colors,
+        self.assertEqual((m.info(52), m.info(53), m.info(50), m.info(51)), (SKY_BLUE, GRAY, SKY_BLUE, GRAY))  # the colors,
         self.assertEqual((m.info(64), m.info(63)), (0, 0))  # Lowest Laser Lines,
         self.assertEqual((m.info(61), m.info(60)), (1, 1))  # Target Pointers comes back On,
         self.assertEqual((m.info(72), m.info(71), m.info(75), m.info(74)), (TINY, TINY, SMALL, SMALL))  # and the sizes.

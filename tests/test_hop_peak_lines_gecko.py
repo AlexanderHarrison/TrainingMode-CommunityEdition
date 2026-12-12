@@ -37,10 +37,10 @@ BLR = 0x4E800020
 STOP, RETURN, R13, FIFO, SCRATCH = 0x80004000, 0x80004100, 0x804DB6A0, 0xCC008000, 0x80F00000
 LINES_AT, DESCS_AT, VERTS_AT = 0x80B00000, 0x80B10000, 0x80B20000
 GX_LINES, WIDTH = 0xA8, 12
-ORANGE, TEAL = 0xE68724E6, 0x00A290E6  # Premultiplied RGBA: Target Practice's default Orange and Teal.
+SKY_BLUE, GRAY = 0x6CB4E6E6, 0x909090E6  # Premultiplied RGBA: Target Practice's default Sky Blue and Gray.
 # Each floor's (short hop, full hop) colors, Target Practice's shades of them (ShadedColor): darker
-# over the main floor, Orange and Teal over a side platform and lighter over the top platform.
-DARK, BASE, LIGHT = (0x8A5115E6, 0x006156E6), (ORANGE, TEAL), (0xE6B684E6, 0x72C3BAE6)
+# over the main floor, Sky Blue and Gray over a side platform and lighter over the top platform.
+DARK, BASE, LIGHT = (0x406C8AE6, 0x565656E6), (SKY_BLUE, GRAY), (0xA8CCE6E6, 0xBABABAE6)
 # The jumps in the air's lines: the Double Jump Lines default, red (FF4646), lightened as over the
 # top platform (FFA2A2), premultiplied.
 DJ_LIGHT = 0xE69292E6
@@ -511,7 +511,7 @@ class DrawTests(unittest.TestCase):
         source = ''.join((ROOT / 'src' / name).read_text() for name in ('targets.c', 'laser_lines.h', 'jump_lines.h'))
         self.assertIn('#define SUNK_PLATFORM 1.f', source)
         self.assertIn('#define PEAK_LINE_WIDTH 12', source)
-        # The codes draw the event's default colors, Orange and Teal, at its alpha, premultiplied,
+        # The codes draw the event's default colors, Sky Blue and Gray, at its alpha, premultiplied,
         # in its shades: 3/5 of each channel over the main floor, halfway to white over the top
         # platform, and as they are over the side platforms.
         self.assertIn('#define PEAK_ALPHA 230', source)
@@ -529,12 +529,12 @@ class DrawTests(unittest.TestCase):
             rgb = [int(v) for v in rgbs[names.index(name)]]
             rgb = [v * 3 // 5 if shade is DARK else v + (255 - v) // 2 if shade is LIGHT else v for v in rgb]
             return int.from_bytes(bytes([v * 230 // 255 for v in rgb] + [230]), 'big')
-        self.assertEqual((ORANGE, TEAL), (shaded('Orange', BASE), shaded('Teal', BASE)))
+        self.assertEqual((SKY_BLUE, GRAY), (shaded('Sky Blue', BASE), shaded('Gray', BASE)))
         for shade in (DARK, BASE, LIGHT):
-            self.assertEqual(shade, (shaded('Orange', shade), shaded('Teal', shade)))
+            self.assertEqual(shade, (shaded('Sky Blue', shade), shaded('Gray', shade)))
         settings = (ROOT / 'src/settings.h').read_text()
-        self.assertIn('#define TM_TARGETS_SH_COLOR_DEFAULT (TM_COLOR_ORANGE - TM_COLOR_WHITE)', settings)
-        self.assertIn('#define TM_TARGETS_FH_COLOR_DEFAULT (TM_COLOR_TEAL - TM_COLOR_WHITE)', settings)
+        self.assertIn('#define TM_TARGETS_SH_COLOR_DEFAULT (TM_COLOR_SKY_BLUE - TM_COLOR_WHITE)', settings)
+        self.assertIn('#define TM_TARGETS_FH_COLOR_DEFAULT (TM_COLOR_GRAY - TM_COLOR_WHITE)', settings)
         # The jumps in the air's lines: the Double Jump Lines color, red by default, lightened as
         # over the top platform, dotted, over the highest floor (JumpLines_DrawHops).
         self.assertIn('#define TM_LINE_DOUBLE_JUMP_DEFAULT (TM_COLOR_RED - TM_COLOR_WHITE)', settings)
@@ -618,10 +618,10 @@ class DrawTests(unittest.TestCase):
         m.draw('Fox')
         (_, _, count), lines = m.drawn()
         wanted = dashed([
-            (-224, 224, 20.197, 0x8A5115E6), (-224, 224, 40.827, 0x006156E6),  # the main floor, darker
-            (-224, 0, 47.397, ORANGE), (-224, 0, 68.027, TEAL),                # the left platform, to the middle
-            (-224, 224, 74.597, 0xE6B684E6), (-224, 224, 95.227, 0x72C3BAE6),  # the top one, across, lighter
-            (0, 224, 47.397, ORANGE), (0, 224, 68.027, TEAL),                  # the right one, from the middle
+            (-224, 224, 20.197, 0x406C8AE6), (-224, 224, 40.827, 0x565656E6),  # the main floor, darker
+            (-224, 0, 47.397, SKY_BLUE), (-224, 0, 68.027, GRAY),              # the left platform, to the middle
+            (-224, 224, 74.597, 0xA8CCE6E6), (-224, 224, 95.227, 0xBABABAE6),  # the top one, across, lighter
+            (0, 224, 47.397, SKY_BLUE), (0, 224, 68.027, GRAY),                # the right one, from the middle
         ]) + dashed([(-224, 224, 135.431, DJ_LIGHT)], (DOTS,))  # The highest double jump, over the top one.
         self.assertEqual(count, 2 * len(wanted))
         got = [(round(l, 3), round(r, 3), round(y, 3), color) for l, r, y, color in lines]
@@ -660,9 +660,9 @@ class DrawTests(unittest.TestCase):
         (_, _, count), lines = m.drawn()
         wanted = dashed([
             (-224, 224, 31.11, DARK[0]), (-224, 224, 52.151, DARK[1]),
-            (-224, 0, 58.31, ORANGE), (-224, 0, 79.351, TEAL),
+            (-224, 0, 58.31, SKY_BLUE), (-224, 0, 79.351, GRAY),
             (-224, 224, 85.51, LIGHT[0]), (-224, 224, 106.551, LIGHT[1]),
-            (0, 224, 58.31, ORANGE), (0, 224, 79.351, TEAL),
+            (0, 224, 58.31, SKY_BLUE), (0, 224, 79.351, GRAY),
         ]) + dashed([(-224, 224, 131.16, DJ_LIGHT)], (DOTS,))
         self.assertEqual(count, 2 * len(wanted))
         self.assertEqual([(l, r, round(y, 3), c) for l, r, y, c in lines], wanted)

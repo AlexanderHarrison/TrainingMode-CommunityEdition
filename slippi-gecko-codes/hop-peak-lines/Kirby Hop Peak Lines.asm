@@ -1,7 +1,7 @@
     # To be inserted at 801a1144
     # Kirby Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While
-    # Kirby is in the match on a legal stage, draws an orange line in
-    # short dashes at the top of Kirby at a short hop's peak, and a teal
+    # Kirby is in the match on a legal stage, draws a sky blue line in
+    # short dashes at the top of Kirby at a short hop's peak, and a gray
     # one in long dashes at a full hop's, over the main floor and each
     # platform, then five light red dotted ones at the top of Kirby at
     # the peak of each jump in the air, the first from a full hop's apex

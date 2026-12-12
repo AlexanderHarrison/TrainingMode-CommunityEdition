@@ -19,8 +19,8 @@ import hop_peak_lines  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = hop_peak_lines.FOLDER
 GCT = ROOT / 'build/hop-peak-lines.gct'
-LASER = "Orange, short dashes: a short hop's highest laser. Teal, long dashes: a full hop's. Over each floor."
-TOP = "Orange, short dashes: the top of the character at a short hop's peak. Teal, long dashes: a full hop's."
+LASER = "Sky blue, short dashes: a short hop's highest laser. Gray, long dashes: a full hop's. Over each floor."
+TOP = "Sky blue, short dashes: the top of the character at a short hop's peak. Gray, long dashes: a full hop's."
 SHADES = 'Darker over the main floor, lighter over the top platform. Fighters draw over them.'
 LASER_HIGHEST = 'Light red dots on top: the highest double jump laser, from a full hop off the highest floor.'
 HIGHEST = 'Light red dots on top: the highest double jump, from a full hop off the highest floor.'

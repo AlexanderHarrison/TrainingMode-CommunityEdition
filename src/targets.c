@@ -89,7 +89,7 @@
  * short hop peaks on airborne frame 12, which only B on frame 1 could shoot
  * from, and that B takes away the skipped gravity, so his line is B on frame
  * 2's, 0.14 under the peak. Each hop has a base color
- * (Orange and Teal unless picked otherwise), darker over the main floor and
+ * (Sky Blue and Gray unless picked otherwise), darker over the main floor and
  * lighter over the top platform. The main floor's and the top platform's go
  * from blast zone to blast zone; a side platform's stop at the middle (x = 0),
  * so the two sides' read apart (Dream Land's right platform is 0.1 higher).
