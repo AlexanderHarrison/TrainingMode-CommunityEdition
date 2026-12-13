@@ -94,6 +94,7 @@ enum menu_options {
     OPT_STRICT,
     OPT_SUPPRESS,
     OPT_OVERLAY,
+    OPT_CPU_LINES,
     OPT_HELP,
     OPT_EXIT,
 };
@@ -372,6 +373,14 @@ static EventOption Options_Main[] = {
      .desc = {"Hide global OSDs during this event only.", "Keeps the event's two OSDs independent.", "Defaults Off. This setting is saved."}},
     {.kind = OPTKIND_TOGGLE, .name = "Laser Recovery Cue", .val = 1, .OnChange = ChangeOverlay,
      .desc = {"Yellow for the final two hitstun / shieldstun frames.", "Green on recovery, including reflected lasers.", "Independent of global cues. This setting is saved."}},
+    /* The values are LineColorText's, Off then the line colors (jump_lines.h);
+     * LabelRows names the CPU's shot. */
+    {.kind = OPTKIND_STRING, .name = "CPU Hop Peak Lines", .value_num = TM_TARGETS_LOW_LINE_COUNT,
+     .values = LineColorText, .OnChange = ChangePreference,
+     .desc = {"Off, or a color for lines where Falco's laser flies",
+              "from his short hop's and full hop's peaks, over each",
+              "floor. Pick a color apart from your own hop lines'.",
+              "Defaults Off. This setting is saved."}},
     {.kind = OPTKIND_MENU, .name = "Help", .menu = &help_menu,
      .desc = {"Learn the native reflection window and read both OSDs."}},
     {
@@ -458,7 +467,7 @@ static PowershieldData *Data(void) { return event_vars->event_gobj->userdata; }
 static const unsigned preference_rows[TM_PS_PREF_COUNT] = {
     OPT_FIRE_SPEED, OPT_FIRE_DELAY_RANDOM_MIN, OPT_FIRE_DELAY_RANDOM_MAX, OPT_HEIGHT_MIN,
     OPT_DIRECTION, OPT_MOVEMENT, OPT_ALLOW_NANA, OPT_OSDS, OPT_SUPPRESS, OPT_OVERLAY,
-    OPT_SAMUS_PATTERN, OPT_LASER_PATTERN, OPT_POSITION,
+    OPT_SAMUS_PATTERN, OPT_LASER_PATTERN, OPT_POSITION, OPT_CPU_LINES,
 };
 static int IsSamus(FighterData *ft) { return ft && ft->kind == FTKIND_SAMUS; }
 static int CPUIsSamus(void) {
@@ -505,6 +514,10 @@ static void LabelRows(void) {
         "Show Act out of Laser and Powershield side by side.";
     Options_Main[OPT_STRICT].desc[0] = samus ? "Off: after a powershield, Act out of Missile's color" :
         "Off: after a powershield, Act out of Laser's color";
+    Options_Main[OPT_CPU_LINES].desc[0] = samus ? "Off, or a color for lines where Samus's missile flies" :
+        "Off, or a color for lines where Falco's laser flies";
+    Options_Main[OPT_CPU_LINES].desc[1] = samus ? "from her short hop's and full hop's peaks, over each" :
+        "from his short hop's and full hop's peaks, over each";
     Options_Main[OPT_SAMUS_PATTERN].disable = !samus;
     Options_Main[OPT_SAMUS_PATTERN].values = Stage_GetExternalID() == GRKINDEXT_FD ?
         Options_SamusPatternFD : Options_SamusPattern;
@@ -530,6 +543,22 @@ static void LabelRows(void) {
             if (ground_codes[i] == position_code) row->val = row->val_prev = i;
         }
     }
+}
+/* CPU Hop Peak Lines: the CPU's Hop Peak Lines (jump_lines.h), its short
+ * hop's and full hop's alone, with no double jump dots, both in the row's
+ * color: Falco's lasers' and Samus's super missiles', from the live
+ * attributes, measured once the CPU is there. They draw over each floor the
+ * way yours do, shaded for it and dashed short for the short hop and long
+ * for the full hop, behind the fighters and items (LINES_GX_LINK). */
+static JumpLines cpu_lines;
+static void DrawCPULines(GOBJ *gobj, int pass) {
+    int value = Options_Main[OPT_CPU_LINES].val;
+    GOBJ *cpu = Fighter_GetGObj(1);
+    if (pass != LINES_GX_PASS || value <= 0 || value >= TM_TARGETS_LOW_LINE_COUNT || !cpu) return;
+    JumpLines_Measure(&cpu_lines, cpu->userdata);
+    int colors[2] = {value - 1, value - 1};
+    const PeakPattern *patterns[2] = {&PeakShortHop, &PeakFullHop};
+    DrawFloorLines(2, cpu_lines.hops, colors, patterns);
 }
 /* Laser Height's saved range for the Min and Max rows. */
 static int HeightCode(void) {
@@ -573,6 +602,8 @@ void Event_Init(GOBJ *event) {
     event_vars->set_powershield_observer(LaserContact, LaserTiming, ClearTiming);
     ClearTiming();
     PSReadouts_Create(&data->readouts, CPUIsSamus() ? "Act out of Missile" : "Act out of Laser");
+    JumpLines_Reset(&cpu_lines);
+    GObj_AddGXLink(GObj_Create(0, 7, 0), DrawCPULines, LINES_GX_LINK, 255);
 }
 void Event_Update(void) {
     int paused = ((MenuData *)event_vars->menu_gobj->userdata)->mode == MenuMode_Paused;

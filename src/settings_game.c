@@ -24,11 +24,12 @@ typedef char TMSettings_EventHomeField[TM_SETTING_EVENT_HOME == 55 ? 1 : -1];
 typedef char TMSettings_EventColorFields[(TM_SETTING_EVENT_COLOR == 57 && TM_SETTING_EVENT_NAME_COLOR == 59) ? 1 : -1];
 static int pending_save; /* Survives native archive unload clearing its own xC. */
 static int queued_to_native;
-/* The private record, after its own global flags and event name colors: the
- * codec reaches those through the record's address (TM_GLOBALS_OFFSET,
- * TM_EVENT_COLOR_OFFSET). */
-static u8 extension_fallback_area[TM_GLOBALS_SIZE + TM_EVENT_COLOR_SIZE + TM_EXTENSION_SIZE];
-#define extension_fallback (extension_fallback_area + TM_GLOBALS_SIZE + TM_EVENT_COLOR_SIZE)
+/* The private record, after its own global words and event name colors: the
+ * codec reaches those through the record's address (TM_GLOBALS2_OFFSET,
+ * TM_GLOBALS_OFFSET, TM_EVENT_COLOR_OFFSET). */
+#define EXTENSION_BELOW (TM_GLOBALS2_SIZE + TM_GLOBALS_SIZE + TM_EVENT_COLOR_SIZE)
+static u8 extension_fallback_area[EXTENSION_BELOW + TM_EXTENSION_SIZE];
+#define extension_fallback (extension_fallback_area + EXTENSION_BELOW)
 static int extension_private_mode;
 static int card_ready(void) {
     return stc_memcard_state->enable && stc_memcard_state->x5C &&
@@ -237,24 +238,26 @@ void *Settings_EventScoreSlot(unsigned event) {
     if(slot==TM_EVENT_UNDERFIRE_SCORE_SLOT && (extension_view()==extension_fallback ||
         !Settings_Get(TM_SETTING_UNDERFIRE,TM_UNDERFIRE_COUNTER_SCORE))) return 0;
     /* Slot 50, Ledgechase's until T11, is the TYEX record's since version 26,
-     * slots 20..27 its event name colors since version 27, and slot 19 its
-     * global flags since version 28. */
-    return slot<TM_GLOBALS_SLOT ? (u8 *)stc_memcard+TM_EVENT_SCORE_OFFSET+slot*4 : 0;
+     * slots 20..27 its event name colors since version 27, slot 19 its global
+     * flags since version 28, and slot 18 its second global word since
+     * version 29. */
+    return slot<TM_GLOBALS2_SLOT ? (u8 *)stc_memcard+TM_EVENT_SCORE_OFFSET+slot*4 : 0;
 }
 void Settings_ResetEventRecords(void *card) {
     u8 *bytes = card;
     if (!bytes) return;
     if (same_bytes((const u8 *)0x80000000, (const u8 *)TM_GAME_ID, 6)) {
-        /* Clear the played flags and score slots 0..18, and the native word
-         * after slot 50, but keep slots 19..50: the global flags, the event
+        /* Clear the played flags and score slots 0..17, and the native word
+         * after slot 50, but keep slots 18..50: the global words, the event
          * name colors and the TYEX record, whatever its version. Until T11 a
          * record this build couldn't read kept slot 50 and one it could lost
          * it, as Ledgechase's score; since version 26 every record keeps it.
          * A record older than version 27 doesn't own slots 20..27, nor one
-         * older than 28 slot 19, which hold zeros, and claims them by zeroing
-         * them when it migrates. Slots 0..18 that no event writes any more
-         * are cleared with the scores until a setting claims one. */
-        memset(bytes+0x1A68,0,TM_GLOBALS_OFFSET-0x1A68);
+         * older than 28 slot 19, nor one older than 29 slot 18, which hold
+         * zeros, and claims them by zeroing them when it migrates. Slots
+         * 0..17 that no event writes any more are cleared with the scores
+         * until a setting claims one. */
+        memset(bytes+0x1A68,0,TM_GLOBALS2_OFFSET-0x1A68);
         memset(bytes+TM_EXTENSION_REGION_END,0,0x1B40-TM_EXTENSION_REGION_END);
     } else memset(bytes + 0x1A68, 0, 216);
 }

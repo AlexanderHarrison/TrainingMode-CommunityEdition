@@ -14,6 +14,28 @@ static float animation_end;
 static u32 text_colors[2][3];
 static char labels[2][3][80];
 static unsigned preferences[TM_PS_PREF_COUNT] = {0,0,20,0,0,0,1,1,0,1,0};
+/* CPU Hop Peak Lines' gobj and its GX link, and the batches it starts: each
+ * GFX_Start's shape, count, width and depth test. The vertices go to the GX
+ * FIFO, which the test records. */
+static GOBJ lines_gobj;
+static void (*lines_draw)(GOBJ *gobj, int pass);
+static int lines_link, lines_gx_priority, lines_gobjs;
+GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { lines_gobjs++; return &lines_gobj; }
+void GObj_AddGXLink(GOBJ *gobj, void *cb, int gx_link_id, int gx_pri) {
+    lines_draw = cb; lines_link = gx_link_id; lines_gx_priority = gx_pri;
+}
+#define DRAWS 4
+static int draws, draw_info[DRAWS][4];
+static void GFXStart(u16 count, GFX_Params params) {
+    if (draws < DRAWS) {
+        draw_info[draws][0] = params.shape; draw_info[draws][1] = count;
+        draw_info[draws][2] = params.size; draw_info[draws][3] = params.no_depth;
+    }
+    ++draws;
+}
+static float blast_left = -224, blast_right = 224;
+float Stage_GetBlastzoneLeft() { return blast_left; }
+float Stage_GetBlastzoneRight() { return blast_right; }
 static const s16 *suppression;
 static void (*contact_cb)(FighterData *, int, int, int, int);
 static void (*timing_cb)(FighterData *, int, int);
@@ -670,6 +692,7 @@ void TestPSInit(void) {
     vars.set_powershield_observer = Observe; vars.set_osd_suppression = Suppress; vars.set_timing_overlay = Overlay;
     vars.Savestate_Save_v1 = Save; vars.Savestate_Load_v1 = Load;
     vars.restart_on_stage = RestartStage; vars.restart_on_fighters = RestartFighters;
+    vars.GFX_Start = GFXStart;
     event.userdata = &data; menu_object.userdata = &menu_data;
     *stc_colldata = &test_stage; *stc_collline = test_lines; *stc_collvert = test_vertices;
     for (int i = 0; i < 3; ++i) {
@@ -680,6 +703,37 @@ void TestPSInit(void) {
     ft[1].kind = FTKIND_FALCO;
     *stc_ftcommon = (ftCommonData *)common_data;
     Event_Init(&event); Event_Update();
+}
+/* The CPU's kind and jump attributes (x 10000), as its fighter data has them. */
+void TestPSCPUJumps(int kind, int hop_v, int jump_v, int air_jump_mult, int gravity, int terminal) {
+    FighterData *f = &ft[1];
+    f->kind = kind;
+    f->attr.hop_v_initial_velocity = hop_v / 10000.f;
+    f->attr.jump_v_initial_velocity = jump_v / 10000.f;
+    f->attr.air_jump_v_multiplier = air_jump_mult / 10000.f;
+    f->attr.gravity = gravity / 10000.f;
+    f->attr.terminal_velocity = terminal / 10000.f;
+}
+// Run the lines' GX link; returns how many batches it started.
+int TestPSDrawLines(int pass) {
+    draws = 0;
+    if (lines_draw) lines_draw(&lines_gobj, pass);
+    return draws;
+}
+int TestPSDrawInfo(int draw, int key) { return draw < DRAWS ? draw_info[draw][key] : -1; }
+void TestPSBlast(int left, int right) { blast_left = left / 1000.f; blast_right = right / 1000.f; }
+int TestPSLines(int key) {
+    switch (key) {
+    case 0: return lines_link;
+    case 1: return lines_gx_priority;
+    case 2: return lines_gobjs;
+    case 3: return lines_draw == DrawCPULines;
+    case 4: return cpu_lines.kind;
+    case 5: return cpu_lines.hops[0] * 10000;
+    case 6: return cpu_lines.hops[1] * 10000;
+    case 7: return OPT_CPU_LINES;
+    }
+    return -1;
 }
 void TestPSReenter(void) { text_count = rows[0] = rows[1] = 0; TestPSInit(); }
 void TestPSContact(int kind, int frame, int reason, int slot, int damage) { contact_cb(&ft[slot], kind, frame, reason, damage); Event_Update(); }
