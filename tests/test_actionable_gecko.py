@@ -246,6 +246,65 @@ class GeckoTests(unittest.TestCase):
                 m.tick(7, 29, 1)
                 self.assertEqual(m.draw(), GREEN)
 
+    def test_a_ground_release_cues_its_end_then_greens_in_wait(self):
+        # CaptureCut, after mashing out: no interrupt, Wait at its animation's end (DK's is 20).
+        for end in (30, 20):
+            with self.subTest(end=end):
+                m = Machine()
+                m.boundary = end
+                shown = []
+                for tick, frame in enumerate(range(end - 3, end), 1):
+                    m.tick(tick, 229, frame)
+                    shown.append(m.draw())
+                for tick in range(4, 7):
+                    m.tick(tick, 14, tick - 4)
+                    shown.append(m.draw())
+                self.assertEqual(shown, [0, YELLOW, YELLOW, GREEN, GREEN, 0])
+
+    def test_an_air_release_greens_at_its_30th_frame_not_its_animation_end(self):
+        m = Machine()
+        common = 0x80C10000
+        m.w(0x804DB6A0 - 0x514C, common)  # stc_ftcommon, PlCo.
+        m.w(common + 0x3B8, 30, "f")
+        m.boundary = 50  # CaptureJump's animation is 50 frames.
+        shown = []
+        for frame in range(27, 35):
+            m.w(FT + 0x2340, frame, "f")  # Its frame count, a float in state_var1.
+            m.tick(frame, 230, frame)
+            shown.append(m.draw())
+        self.assertEqual(shown, [0, YELLOW, YELLOW, GREEN, GREEN, 0, 0, 0])
+
+    def test_missed_grabs_cue_their_end_then_green_in_wait(self):
+        # Standing and running grabs (a boost grab is a running grab) have empty IASA
+        # callbacks, so neither a script's IASA nor a dash attack's leftover IASA bit
+        # turns them green early.
+        script = 0x80C04000
+        for state in (212, 214):  # Catch, CatchDash.
+            with self.subTest(state=state):
+                m = Machine()
+                m.cpu.mem_write(script, bytes.fromhex("04000001 58000000 00000000"))
+                m.w(FT + 0x3E4, 0, "f")
+                m.w(FT + 0x3E8, 10, "f")
+                m.w(FT + 0x3EC, script)
+                m.cpu.mem_write(FT + 0x2218, b"\x80")  # past_iasa.
+                m.boundary = 40
+                m.tick(1, state, 10)
+                self.assertEqual(m.draw(), 0)
+                m.cpu.mem_write(FT + 0x2218, b"\0")
+                shown = []
+                for tick, frame in enumerate(range(37, 40), 2):
+                    m.tick(tick, state, frame)
+                    shown.append(m.draw())
+                for tick in range(5, 8):
+                    m.tick(tick, 14, tick - 5)
+                    shown.append(m.draw())
+                self.assertEqual(shown, [0, YELLOW, YELLOW, GREEN, GREEN, 0])
+        m = Machine()
+        m.boundary = 40
+        for tick, state in enumerate((213, 215, 216), 1):  # CatchPull, CatchDashPull, CatchWait.
+            m.tick(tick, state, 38)
+            self.assertEqual(m.draw(), 0)
+
     def test_native_iasa_lookahead_and_lcancel_rate(self):
         m = Machine()
         # Native script wait one frame, then enable IASA, then end.

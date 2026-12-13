@@ -31,8 +31,11 @@ The tint appears on **all fighters**, including opponents and Ice Climbers'
 subfighters. Yellow lasts the final two unfrozen recovery frames; green confirms
 recovery for two frames. Normal/autocancel landing, special landing, aerial
 landing lag at its actual L-cancel rate, ordinary grounded/aerial attacks,
-ordinary throws (F/B/U/D) and the ledge options (getup, roll, attack and the
-end of ledge jump's airborne stage, under and over 100%) follow the Training Mode overlay. Game & Watch's custom normal attacks and
+ordinary throws (F/B/U/D), the ledge options (getup, roll, attack and the
+end of ledge jump's airborne stage, under and over 100%), grab releases (the
+ground release at its end, the air release at its 30th frame, when it can
+act in the air) and missed grabs (standing, running and boost grabs, at their
+end) follow the Training Mode overlay. Game & Watch's custom normal attacks and
 Kirby's dash attack are included. Specials, rapid-jab startup/loops, animation
 loops and other unsupported recovery types do not get guessed timing cues.
 FoD's separate floor reflection keeps its native appearance.
@@ -73,7 +76,8 @@ Slippi's bootloader installs a supported subset of Gecko commands and does not
 evaluate standard Gecko conditional commands.
 
 Tests execute the distributed C2 bodies at two unrelated allocations and check
-yellow/green timing, native-script IASA lookahead, scaled landing rates, corrected
+yellow/green timing, grab releases, missed grabs (which ignore IASA, as the game
+does), native-script IASA lookahead, scaled landing rates, corrected
 rollback futures, repeated ticks, hitlag, respawns, ring wrap, full injection
 register preservation, and byte-for-byte restoration of fighter color data.
 When `melee.iso` is present, another check executes the disc's actual native

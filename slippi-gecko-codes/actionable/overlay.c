@@ -50,13 +50,29 @@ static int remaining(GOBJ *obj) {
     if (state == ASID_CLIFFJUMPSLOW1 || state == ASID_CLIFFJUMPQUICK1) return 3;
     int ledge = (state >= ASID_CLIFFCLIMBSLOW && state <= ASID_CLIFFESCAPEQUICK) ||
         state == ASID_CLIFFJUMPSLOW2 || state == ASID_CLIFFJUMPQUICK2;
-    if ((!landing && !attack && !thrown && !ledge) || state == ASID_ATTACK100START ||
+    /* Grab releases, such as after mashing out. The ground release, CaptureCut,
+     * has no interrupt and ends in Wait (or Fall) at its animation end. The air
+     * release, CaptureJump, falls at its end, but takes aerial actions once its
+     * frame count, state_var1 (a float), reaches PlCo 0x3B8 (30). */
+    int release = state == ASID_CAPTURECUT || state == ASID_CAPTUREJUMP;
+    /* Missed grabs: Catch (standing, shield and jump-cancel grabs) and CatchDash
+     * (running grabs, and boost grabs, dash attack's IASA entering CatchDash).
+     * Both IASA callbacks are empty, so they act once their animation ends into
+     * Wait. A grab that catches moves on to CatchPull, which isn't cued. */
+    int grab = state == ASID_CATCH || state == ASID_CATCHDASH;
+    if ((!landing && !attack && !thrown && !ledge && !release && !grab) || state == ASID_ATTACK100START ||
         state == ASID_ATTACK100LOOP || ft->action_flags.loop_anim || !(ft->state.rate > 0)) return -1;
     float end = ((float (*)(GOBJ *))0x8006F484)(obj);
     if (!(end > 0)) return -1;
     if ((state == ASID_LANDING || state == ASID_LANDINGFALLSPECIAL) &&
         ft->state_var.state_var1 && ft->attr.normal_landing_lag < end) end = ft->attr.normal_landing_lag;
     int result = TMCue_Remaining(ft->state.frame, ft->state.rate, end);
+    if (state == ASID_CAPTUREJUMP) {
+        float held; /* A float, whatever MexTK's int says. */
+        __builtin_memcpy(&held, &ft->state_var.state_var1, sizeof(held));
+        int air = TMCue_Remaining(held, 1, (**stc_ftcommon).x3b8);
+        if (air >= 0 && air < result) result = air;
+    }
     if (thrown || ledge || (attack && !(ft->kind == FTKIND_KIRBY && ft->state_id == 352))) {
         /* past_iasa can be stale from an earlier attack; throws and ledge options use the script only. */
         if (attack && ft->flags.past_iasa) return 0;
