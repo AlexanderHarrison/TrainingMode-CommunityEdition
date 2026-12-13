@@ -52,10 +52,11 @@ int TMShine_After(TMShineEpisode *s, uint32_t frame, int state, int frozen) {
     if (s->elapsed >= 15) { s->done = 1; return TM_SHINE_FAIL; }
     return TM_SHINE_PENDING; /* A released shine remains pending until the deadline. */
 }
+int TMAttack_Grab(int state) { return state == ASID_CATCH || state == ASID_CATCHDASH; }
 int TMAttack_Tracked(int state) {
     return (state >= ASID_ATTACK11 && state <= ASID_ATTACKLW4) ||
         (state >= ASID_THROWF && state <= ASID_THROWLW) ||
-        state == ASID_CLIFFATTACKSLOW || state == ASID_CLIFFATTACKQUICK;
+        state == ASID_CLIFFATTACKSLOW || state == ASID_CLIFFATTACKQUICK || TMAttack_Grab(state);
 }
 int TMAttack_Idle(int state) {
     return state == ASID_WAIT || (state >= ASID_WALKSLOW && state <= ASID_TURN) ||

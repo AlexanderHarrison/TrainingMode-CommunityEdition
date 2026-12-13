@@ -279,7 +279,14 @@ int ActionCues_Remaining(GOBJ *gobj) {
      * reaches PlCo 0x3B8 (30). Its animation callback counts that frame before
      * the interrupt check, the way TMCue_Remaining counts frames. */
     int release = state == ASID_CAPTURECUT || state == ASID_CAPTUREJUMP;
-    if ((!landing && !attack && !thrown && !ledge && !release) || state == ASID_ATTACK100START ||
+    /* Missed grabs: Catch (standing, shield and jump-cancel grabs) and
+     * CatchDash (running grabs, and boost grabs, which are dash attack's IASA
+     * entering CatchDash, 800D8AE0). Both IASA callbacks are empty (800D8D80,
+     * 800D8D84), so they act only once their animation ends into Wait
+     * (800D8CC8, 800D8D24). A grab that catches moves on to CatchPull, which
+     * isn't cued. */
+    int grab = state == ASID_CATCH || state == ASID_CATCHDASH;
+    if ((!landing && !attack && !thrown && !ledge && !release && !grab) || state == ASID_ATTACK100START ||
         state == ASID_ATTACK100LOOP || data->action_flags.loop_anim || !(data->state.rate > 0))
         return -1;
     float end = Fighter_GetCurrentAnimLength(gobj);

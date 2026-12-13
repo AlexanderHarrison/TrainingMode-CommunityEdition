@@ -11,12 +11,13 @@ static const struct { u8 id, kind; char *format; } no_action_osds[NO_ACTIONS] = 
 typedef struct OSDContextFighter {
     FighterData *fighter; int spawn; TMOSDContext context; TMShineEpisode shine;
     TMAttackEpisode attack; int throw_iasa_clear; /* past_iasa survives into throws. */
+    int boost_grab; /* The episode's CatchDash came out of a dash attack. */
     TMNoAction no_action[NO_ACTIONS];
     uint32_t no_action_frame; /* Last update + 1; 0 = not yet observed. */
     int no_action_state, no_action_hitstun;
 } OSDContextFighter;
 typedef char osd_context_layout[(sizeof(TMOSDContext) == 64 && sizeof(TMShineEpisode) == 60 &&
-    sizeof(TMAttackEpisode) == 36 && sizeof(TMNoAction) == 12 && sizeof(OSDContextFighter) == 244) ? 1 : -1];
+    sizeof(TMAttackEpisode) == 36 && sizeof(TMNoAction) == 12 && sizeof(OSDContextFighter) == 248) ? 1 : -1];
 static OSDContextFighter contexts[12];
 static OSDContextFighter *entry_for(FighterData *fighter) {
     unsigned slot = (unsigned)(u8)fighter->ply * 2 + !!fighter->flags.ms;
@@ -45,7 +46,12 @@ void OSDContext_Tick(FighterData *fighter) {
     int common = ActionCues_CommonState(fighter->kind, state);
     TMAttackEpisode *attack = &entry->attack;
     if (TMAttack_Tracked(common) && (!attack->active || attack->state != common ||
-        attack->instance != (unsigned)fighter->atk_instance)) entry->throw_iasa_clear = 0;
+        attack->instance != (unsigned)fighter->atk_instance)) {
+        entry->throw_iasa_clear = 0;
+        /* A boost grab is a running grab entered from dash attack's IASA (800D8AE0). */
+        entry->boost_grab = common == ASID_CATCHDASH &&
+            ActionCues_CommonState(fighter->kind, fighter->TM.state_prev[0]) == ASID_ATTACKDASH;
+    }
     TMAttack_Tick(attack, common, fighter->atk_instance, hitlag, fighter->flags.dead);
     int shield = state >= ASID_GUARDON && state <= ASID_GUARDREFLECT;
     int victim = (state >= ASID_DAMAGEHI1 && state <= ASID_DAMAGEFLYROLL) || state == ASID_DAMAGEFALL;
@@ -178,7 +184,7 @@ static void no_action_tick(OSDContextFighter *entry, FighterData *data, int froz
         if (TMNoAction_Tick(&n[i], frozen, data->flags.dead)) no_action_display(data, &n[i], i);
 }
 
-static const char *attack_label(int state) {
+static const char *attack_label(int state, int boost_grab) {
     static const char *names[] = {
         "Jab", "Jab", "Jab", "Rapid jab", "Rapid jab", "Rapid jab", "Dash attack",
         "Ftilt", "Ftilt", "Ftilt", "Ftilt", "Ftilt", "Utilt", "Dtilt",
@@ -188,15 +194,18 @@ static const char *attack_label(int state) {
     if (state >= ASID_ATTACK11 && state <= ASID_ATTACKLW4) return names[state - ASID_ATTACK11];
     if (state >= ASID_THROWF && state <= ASID_THROWLW) return throws[state - ASID_THROWF];
     if (state == ASID_CLIFFATTACKSLOW || state == ASID_CLIFFATTACKQUICK) return "Ledge attack";
+    if (state == ASID_CATCH) return "Grab";
+    if (state == ASID_CATCHDASH) return boost_grab ? "Boost grab" : "Running grab";
     return "Attack";
 }
 typedef char attack_label_layout[(ASID_ATTACKLW4 - ASID_ATTACK11 == 20 && ASID_THROWLW - ASID_THROWF == 3) ? 1 : -1];
 /* Count each native IASA call that could have accepted an action: an attack or
- * throw past its interrupt point, or its Wait/crouch once the animation ends. */
+ * throw past its interrupt point, or its Wait/crouch once the animation ends.
+ * A missed grab's IASA is empty, so it counts from its Wait. */
 static void attack_before(GOBJ *object, FighterData *data, OSDContextFighter *entry) {
     int state = ActionCues_CommonState(data->kind, data->state_id);
     int actionable = 0;
-    if (TMAttack_Tracked(state)) {
+    if (TMAttack_Tracked(state) && !TMAttack_Grab(state)) {
         actionable = ActionCues_Remaining(object) == 0;
         if (state >= ASID_THROWF && state <= ASID_THROWLW) {
             /* Throw entry keeps an earlier attack's IASA bit; trust it only
@@ -208,7 +217,8 @@ static void attack_before(GOBJ *object, FighterData *data, OSDContextFighter *en
     TMAttack_Before(&entry->attack, stc_match->time_frames, state, data->atk_instance, actionable,
         data->flags.hitlag || data->flags.freeze || data->flags.dead);
     if (entry->attack.prepared && entry->attack.opportunity == 1 && !data->flags.ms)
-        TMNoAction_Start(&entry->no_action[NO_ACTION_ATTACK], 0, attack_label(entry->attack.state));
+        TMNoAction_Start(&entry->no_action[NO_ACTION_ATTACK], 0,
+            attack_label(entry->attack.state, entry->boost_grab));
 }
 static void attack_after(FighterData *data, OSDContextFighter *entry) {
     TMAttackEpisode *attack = &entry->attack;
@@ -218,7 +228,7 @@ static void attack_after(FighterData *data, OSDContextFighter *entry) {
     if (!frame || data->flags.ms || !(Settings_Get(TM_SETTING_OSD_MASK, 0) & (1u << OSD_ActOoAttack))) return;
     GOBJ *message = Message_Display(OSD_MessageTag(OSD_ActOoAttack, OSD_ActOoAttack, 2, 2, 0) |
         TM_OSD_POINTER_FIRST | TM_OSD_DEFER_FORMAT, data->ply, MSGCOLOR_WHITE,
-        "Act OoAttack\n%s\n%df", attack_label(attack->state), frame);
+        "Act OoAttack\n%s\n%df", attack_label(attack->state, entry->boost_grab), frame);
     MsgData *msg = message->userdata;
     msg->timing_hitlag = attack->hitlag; /* The attack's own hitlag, not the new state's. */
     OSD_FormatTiming(msg, 0, -MSGTEXT_YOFFSET);

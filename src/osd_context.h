@@ -27,8 +27,8 @@ typedef struct TMShineEpisode {
 void TMShine_Tick(TMShineEpisode *shine, uint32_t frame, int state, int hitlag, int dead);
 void TMShine_Before(TMShineEpisode *shine, uint32_t frame, int state, int frozen, int jump_available);
 int TMShine_After(TMShineEpisode *shine, uint32_t frame, int state, int frozen);
-/* Act OoAttack: one grounded attack, throw or ledge attack, then its actionable recovery.
- * States are already normalized by ActionCues_CommonState. */
+/* Act OoAttack: one grounded attack, throw, ledge attack or missed grab, then its
+ * actionable recovery. States are already normalized by ActionCues_CommonState. */
 #define TM_ATTACK_WINDOW 13
 typedef struct TMAttackEpisode {
     int state, active;
@@ -38,6 +38,9 @@ typedef struct TMAttackEpisode {
     unsigned prepared_instance;
 } TMAttackEpisode;
 int TMAttack_Tracked(int state);
+/* Catch or CatchDash: a grab whose IASA is empty, so it acts only from the Wait
+ * its animation ends in. One that catches moves on to CatchPull and reports nothing. */
+int TMAttack_Grab(int state);
 /* Wait, crouch and Act OoWait's buffered walk/turn/squat: not yet an action. */
 int TMAttack_Idle(int state);
 void TMAttack_Tick(TMAttackEpisode *attack, int state, unsigned instance, int hitlag, int dead);

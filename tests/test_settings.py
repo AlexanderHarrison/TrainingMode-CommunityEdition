@@ -2466,6 +2466,7 @@ class OSDContextTests(unittest.TestCase):
 
 
 FTILT, JAB1, JAB2, THROWF, WAIT, WALK, KNEEBEND, DAMAGE = 53, 44, 45, 219, 14, 15, 24, 75
+CATCH, CATCHPULL, CATCHDASH, DASH, ATTACKDASH = 212, 213, 214, 20, 50
 
 class AttackEpisodeTests(unittest.TestCase):
     """Act OoAttack counts native IASA calls that could have accepted an action."""
@@ -2517,6 +2518,22 @@ class AttackEpisodeTests(unittest.TestCase):
             self.tick(WAIT);self.assertEqual(self.act(3,WAIT,0,WAIT),0)
             self.tick(WAIT);self.assertEqual(self.act(4,WAIT,0,KNEEBEND),2)
             self.assertEqual(self.fields()[1],0)
+
+    def test_missed_grabs_report_through_wait_and_a_caught_grab_reports_nothing(self):
+        for grab in (CATCH, CATCHDASH):
+            self.m.cpu.mem_write(self.episode,bytes(36))
+            self.assertEqual(self.m.call("TMAttack_Tracked",grab),1)
+            self.assertEqual(self.m.call("TMAttack_Grab",grab),1)
+            for frame in (1,2): self.tick(grab);self.act(frame,grab,0,grab)
+            self.tick(WAIT);self.assertEqual(self.act(3,WAIT,0,WAIT),0)
+            self.tick(WAIT);self.assertEqual(self.act(4,WAIT,0,KNEEBEND),2)
+            self.assertEqual(self.fields()[1],0)
+        for state in (CATCHPULL, CATCHPULL + 2, THROWF):  # CatchPull, CatchDashPull, Fthrow.
+            self.assertEqual(self.m.call("TMAttack_Grab",state),0)
+        self.m.cpu.mem_write(self.episode,bytes(36))
+        self.tick(CATCH);self.act(1,CATCH,0,CATCHPULL)
+        self.tick(CATCHPULL);self.assertEqual(self.act(2,CATCHPULL,0,CATCHPULL + 3),0)
+        self.assertEqual(self.fields()[1],0)
 
     def test_being_hit_or_waiting_past_the_window_reports_nothing(self):
         self.tick(FTILT);self.act(1,FTILT,0,DAMAGE)
@@ -2575,6 +2592,37 @@ class AttackEpisodeTests(unittest.TestCase):
             m.call("TestCueState",0,after,f,40,100);m.call("TestShineAfter",0)
         self.assertEqual(m.call("TestWaitFrame"),1)
         self.assertEqual("".join(chr(m.call("TestWaitLabelChar",i)) for i in range(12)),"Ledge attack")
+
+    def test_native_adapter_labels_missed_grabs_and_counts_from_their_wait(self):
+        m=self.m;m.init();m.call("TestCueInit");m.call("TestCueKind",0,2)
+        m.call("Settings_Set",14,27,1)
+        def frame(f,state,after,iasa=0):
+            m.call("TestCueState",0,state,f,40,100);m.call("TestCueIASA",0,iasa)
+            m.call("TestCueFrozen",0,0);m.call("TestContextTick",0,f)
+            m.call("TestShineBefore",0)
+            m.call("TestCueState",0,after,f,40,100);m.call("TestShineAfter",0)
+        # A boost grab is a running grab entered from dash attack; a running grab from a dash
+        # or run is the same state, and so is a shield grab during a run's shield.
+        for start,grab,before,label in [(10,CATCH,WAIT,"Grab"),(20,CATCHDASH,DASH,"Running grab"),
+                                        (30,CATCHDASH,ATTACKDASH,"Boost grab")]:
+            m.call("TestWaitClear");m.call("TestCuePrevious",0,before)
+            # A dash attack's leftover IASA bit can't make the grab actionable: its IASA is empty.
+            frame(start,grab,grab,1);frame(start+1,grab,WAIT,1)
+            m.call("TestCuePrevious",0,grab)
+            frame(start+2,WAIT,WAIT);self.assertEqual(m.call("TestWaitFrame"),0)
+            frame(start+3,WAIT,KNEEBEND)
+            self.assertEqual(m.call("TestWaitFrame"),2)
+            self.assertEqual("".join(chr(m.call("TestWaitLabelChar",i)) for i in range(len(label)+1)),label+"\0")
+            self.assertEqual(m.call("OSD_MessageSettings",m.call("TestWaitTag")),27)
+        # Out of the first Wait frame is 1f.
+        m.call("TestWaitClear");m.call("TestCuePrevious",0,DASH)
+        frame(40,CATCHDASH,CATCHDASH);frame(41,CATCHDASH,WAIT)
+        m.call("TestCuePrevious",0,CATCHDASH);frame(42,WAIT,KNEEBEND)
+        self.assertEqual(m.call("TestWaitFrame"),1)
+        # A grab that catches reports nothing.
+        m.call("TestWaitClear");m.call("TestCuePrevious",0,WAIT)
+        frame(50,CATCH,CATCHPULL);frame(51,CATCHPULL,CATCHPULL);frame(52,CATCHPULL+3,CATCHPULL+3)
+        self.assertEqual(m.call("TestWaitFrame"),0)
 
 
 LANDING, LANDINGAIRN, FALL, JUMPF, JUMPAERIALF, PASS = 42, 70, 29, 25, 27, 244
@@ -4569,6 +4617,19 @@ class ActionCueTests(unittest.TestCase):
         m.call("TestCueHeld", 0, 49)
         self.assertEqual(self.show(49, 230, 49, 50), 0)
         self.assertEqual(self.show(50, 29, 0), 0)  # Falling at its end is no new recovery.
+
+    def test_missed_grabs_cue_their_end_then_green_in_wait(self):
+        # Standing and running grabs (a boost grab is a running grab) have no interrupt, so
+        # an IASA bit left over from a dash attack doesn't turn them green early.
+        for state in (212, 214):  # Catch, CatchDash.
+            self.m.call("ActionCues_Clear")
+            self.m.call("TestCueIASA", 0, 1)
+            self.assertEqual([self.show(i, state, 37 + i, 40) for i in range(3)], [0, self.YELLOW, self.YELLOW])
+            self.m.call("TestCueIASA", 0, 0)
+            self.assertEqual([self.show(3 + i, 14, i) for i in range(3)], [self.GREEN, self.GREEN, 0])
+        for state in (213, 215, 216):  # CatchPull, CatchDashPull, CatchWait: the grab caught.
+            self.m.call("TestCueState", 0, state, 38, 40, 100)
+            self.assertEqual(self.m.call("ActionCues_Remaining", self.m.call("TestCueObject", 0)), 0xFFFFFFFF)
 
     def test_held_in_a_grab_isnt_cued(self):
         for state in (223, 224, 225):  # CapturePulledHi, CaptureWaitHi, CaptureDamageHi.
