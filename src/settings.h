@@ -343,8 +343,13 @@ enum TMPowershieldPreference {
     TM_PS_LASER_PATTERN, /* T11: word 88 bits 28-30 (version 26, no bump). Short Hop, the default, is stored as 0. */
     TM_PS_POSITION, /* T11: word 80 bits 0-2 (version 26, no bump). Falco's start, Ground or Platforms; Right, the default, is 0. */
     TM_PS_CPU_LINES, /* CPU Hop Peak Lines, T11: the second global word's bits 0-3 (version 29). Off, the default, is 0; 1 to 15 a line color (LineColorText). */
+    TM_PS_CPU_VULN, /* CPU Vulnerability, T11: the second global word's bits 4-5 (version 29, no bump). TMPowershieldVulnerability; Off, the default, is 0. */
     TM_PS_PREF_COUNT
 };
+/* CPU Vulnerability (T11): Off, or On with the frames Falco holds his recovery
+ * shine past its first jump-cancel frame (Samus: waits after her hitstun)
+ * before he starts shooting again. */
+enum TMPowershieldVulnerability { TM_PS_VULN_OFF, TM_PS_VULN_0F, TM_PS_VULN_4F, TM_PS_VULN_8F, TM_PS_VULN_COUNT };
 enum TMPowershieldSamusPattern { TM_PS_SAMUS_SHORT_HOP, TM_PS_SAMUS_PLATFORM, TM_PS_SAMUS_RANDOM, TM_PS_SAMUS_PATTERN_COUNT };
 /* Laser Height's range, Min to Max of Very Low, Low, Mid and High (T11). 0 to 4
  * keep what the single Laser Height row stored: Random, now Very Low to High,

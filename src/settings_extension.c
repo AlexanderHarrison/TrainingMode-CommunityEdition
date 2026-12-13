@@ -66,8 +66,8 @@ static const ExtensionPreference low_laser_preferences[TM_LOW_LASER_PREF_COUNT] 
  * zeros every migration to 26 writes read as the defaults, and only a version
  * 26 or later record owns them. A stored 10 to 15 height or 7 pattern isn't a
  * choice: the repair pass sets it back to the default. Every position is one.
- * CPU Hop Peak Lines (T11) isn't in the record: it's the second global word's
- * (globals2), so the table stops before it. */
+ * CPU Hop Peak Lines and CPU Vulnerability (T11) aren't in the record: they're
+ * the second global word's (globals2), so the table stops before them. */
 #define POWERSHIELD_LASER_PATTERN_SHIFT 28
 #define POWERSHIELD_POSITION_SHIFT 0
 #define POWERSHIELD_RECORD_ROWS TM_PS_CPU_LINES
@@ -86,7 +86,7 @@ typedef char TMExtension_PowershieldPattern[(TM_PS_SAMUS_PATTERN==TM_PS_OVERLAY+
     TM_PS_SAMUS_SHORT_HOP==0 && TM_PS_SAMUS_PATTERN_COUNT<=1u<<2 && POWERSHIELD_PATTERN_SHIFT+2<=31) ? 1 : -1];
 typedef char TMExtension_PowershieldT11Rows[(TM_PS_LASER_PATTERN==TM_PS_SAMUS_PATTERN+1 &&
     TM_PS_POSITION==TM_PS_LASER_PATTERN+1 && TM_PS_CPU_LINES==TM_PS_POSITION+1 &&
-    TM_PS_PREF_COUNT==TM_PS_CPU_LINES+1 &&
+    TM_PS_PREF_COUNT==TM_PS_CPU_VULN+1 &&
     TM_PS_LASER_SHORT_HOP==0 && TM_PS_LASER_PATTERN_COUNT<=1u<<3 && POWERSHIELD_LASER_PATTERN_SHIFT+3==31 &&
     TM_PS_POS_RIGHT==0 && TM_PS_POSITION_COUNT==1u<<3 && POWERSHIELD_POSITION_SHIFT+3<=4 &&
     TM_PS_HEIGHT_ANY==0 && TM_PS_HEIGHT_HIGH==4 && TM_PS_HEIGHT_COUNT<=1u<<4) ? 1 : -1];
@@ -623,16 +623,23 @@ static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
 static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SIZE; }
 /* The second global word is the 4 bytes before the global flags
  * (TM_GLOBALS2_OFFSET), which only a version 29 record owns. Powershield
- * Training's CPU Hop Peak Lines (T11) is its byte 0's bits 0..3, stored as
- * itself: Off, its default, is 0, and each of 1 to 15 a line color, so every
- * value is a choice. The other 28 bits are free. */
+ * Training's CPU Hop Peak Lines (T11) is its byte 0's bits 0..3 and CPU
+ * Vulnerability (T11, no version bump) bits 4..5, each stored as itself: Off,
+ * the default, is 0, and every value fills its bits and is a choice (1 to 15
+ * a line color; 1 to 3 On 0f, 4f and 8f). The other 26 bits are free. */
 static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 #define PS_CPU_LINES_MASK 15u
+#define PS_CPU_VULN_SHIFT 4
+#define PS_CPU_VULN_MASK 3u
 typedef char TMExtension_PowershieldCPULines[(TM_TARGETS_LOW_LINE_COUNT==PS_CPU_LINES_MASK+1 &&
-    TM_PS_CPU_LINES==TM_PS_PREF_COUNT-1) ? 1 : -1];
-static int global_ps_lines(unsigned field,unsigned index) {
-    return field==TM_SETTING_POWERSHIELD && index==TM_PS_CPU_LINES;
+    TM_PS_VULN_COUNT==PS_CPU_VULN_MASK+1 && (PS_CPU_LINES_MASK&(PS_CPU_VULN_MASK<<PS_CPU_VULN_SHIFT))==0 &&
+    TM_PS_CPU_VULN==TM_PS_CPU_LINES+1 && TM_PS_CPU_VULN==TM_PS_PREF_COUNT-1) ? 1 : -1];
+/* Powershield's rows past the record's (POWERSHIELD_RECORD_ROWS), and each one's bits. */
+static int global_ps_row(unsigned field,unsigned index) {
+    return field==TM_SETTING_POWERSHIELD && index>=TM_PS_CPU_LINES && index<TM_PS_PREF_COUNT;
 }
+static unsigned ps_row_shift(unsigned index) { return index==TM_PS_CPU_VULN?PS_CPU_VULN_SHIFT:0; }
+static unsigned ps_row_mask(unsigned index) { return index==TM_PS_CPU_VULN?PS_CPU_VULN_MASK:PS_CPU_LINES_MASK; }
 #define THREAT_LINES_BIT 0x01u
 #define THREAT_LINES_YOU_BIT 0x02u
 #define ESCAPE_IC_DI_BIT 0x04u
@@ -1152,8 +1159,8 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
      * second global word. */
     if(field==TM_SETTING_EVENT_COLOR_SLOT)
         return owns_colors(r) && index<TM_EVENT_COLOR_SLOTS?event_color(r,index):TM_EVENT_COLOR_DEFAULT;
-    if(global_ps_lines(field,index))
-        return supported(r)?globals2((uint8_t *)r)[0]&PS_CPU_LINES_MASK:0;
+    if(global_ps_row(field,index))
+        return supported(r)?(globals2((uint8_t *)r)[0]>>ps_row_shift(index))&ps_row_mask(index):0;
     if(global_bit(field,index))
         return owns_globals(r)?!!(globals((uint8_t *)r)[0]&global_bit(field,index)):0;
     if(global_precision(field,index))
@@ -1334,14 +1341,14 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     unsigned threat=global_bit(field,index);
     int precision=global_precision(field,index);
     int size=global_target_size(field,index);
-    int ps_lines=global_ps_lines(field,index);
+    int ps_row=global_ps_row(field,index);
     int extra=field==TM_SETTING_OSD_COLOR_EXTRA && index<TM_OSD_CATEGORIES;
     int grid=field==TM_SETTING_OSD_GRID_CELL && index<TM_OSD_GRID_SLOTS;
     int costume=field==TM_SETTING_COSTUME && index<2;
     int name=field==TM_SETTING_EVENT_COLOR_SLOT && index<TM_EVENT_COLOR_SLOTS;
     const ExtensionPreference *p=preference(field,index);
-    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !precision && !size && !ps_lines && !line && !extra && !grid && !costume && !name && !p) return 0;
-    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_lines?TM_TARGETS_LOW_LINE_COUNT:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
+    if(!color && !attack && !randall && !timers && !blast && !ending && !console && !randall_timer && !translucent && !threat && !precision && !size && !ps_row && !line && !extra && !grid && !costume && !name && !p) return 0;
+    if(value >= (color||attack?8:randall||timers||blast||ending||console||randall_timer||translucent||threat?2:precision?TM_ESC_IC_PRECISION_COUNT:size?TM_TARGETS_SIZE_COUNT:ps_row?ps_row_mask(index)+1:line?TM_TARGETS_COLOR_COUNT:extra?COLOR_EXTRA_COUNT:grid?TM_OSD_GRID_POSITIONS+1:costume?TM_EXTENSION_COSTUMES:name?TM_EVENT_COLOR_COUNT:p->count)) return 0;
     if(signature(r) && !supported(r) && !legacy(r) && !version2(r) && !version3(r) && !version4(r) && !version5(r) && !version6(r) && !version7(r) && !version8(r) && !version9(r) && !version10(r) && !version11(r) && !version12(r) && !version13(r) && !version14(r) && !version15(r) && !version16(r) && !version17(r) && !version18(r) && !version19(r) && !version20(r) && !version21(r) && !version22(r) && !version23(r) && !version24(r) && !version25(r) && !version26(r) && !version27(r) && !version28(r)) return 0;
     uint8_t before[TM_EXTENSION_SIZE]; memcpy(before,r,sizeof(before));
     uint8_t name_before=name?event_colors(r)[index/2]:0; /* Migrating changes the record's bytes too. */
@@ -1351,7 +1358,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     int camera=IS_EG_CAMERA(field,index);
     uint8_t camera_before=camera?globals(r)[EG_CAMERA_TOP_BYTE]:0;
     uint8_t size_before=size?globals(r)[TARGETS_SIZE_BYTE]:0;
-    uint8_t ps_lines_before=ps_lines?globals2(r)[0]:0;
+    uint8_t ps_row_before=ps_row?globals2(r)[0]:0;
     uint8_t line_before=line?*line_byte(r,index):0;
     if(legacy(r) || version2(r) || version3(r) || version4(r) || version5(r) || version6(r) || version7(r) || version8(r) || version9(r) || version10(r) || version11(r) || version12(r) || version13(r) || version14(r) || version15(r) || version16(r) || version17(r) || version18(r) || version19(r) || version20(r) || version21(r) || version22(r) || version23(r) || version24(r) || version25(r) || version26(r) || version27(r) || version28(r)) TMExtension_Prepare(r);
     else if(!supported(r)) TMExtension_Init(r);
@@ -1374,7 +1381,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
         uint8_t *byte=&globals(r)[TARGETS_SIZE_BYTE];
         *byte=(*byte&~(TARGETS_SIZE_MASK<<shift))|(stored<<shift);
     }
-    else if(ps_lines) globals2(r)[0]=(globals2(r)[0]&~PS_CPU_LINES_MASK)|value;
+    else if(ps_row) globals2(r)[0]=(globals2(r)[0]&~(ps_row_mask(index)<<ps_row_shift(index)))|value<<ps_row_shift(index);
     else if(line) {
         unsigned shift=line_shift(index), stored=(value+TM_TARGETS_COLOR_COUNT-TM_LineDefault(index))%TM_TARGETS_COLOR_COUNT;
         uint8_t *byte=line_byte(r,index);
@@ -1390,7 +1397,7 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
     if(precision && globals(r)[ESCAPE_IC_PRECISION_BYTE]!=precision_before) return 1;
     if(camera && globals(r)[EG_CAMERA_TOP_BYTE]!=camera_before) return 1;
     if(size && globals(r)[TARGETS_SIZE_BYTE]!=size_before) return 1;
-    if(ps_lines && globals2(r)[0]!=ps_lines_before) return 1;
+    if(ps_row && globals2(r)[0]!=ps_row_before) return 1;
     if(line && *line_byte(r,index)!=line_before) return 1;
     for(unsigned i=0;i<TM_EXTENSION_SIZE;++i) if(before[i]!=r[i]) return 1;
     return 0;

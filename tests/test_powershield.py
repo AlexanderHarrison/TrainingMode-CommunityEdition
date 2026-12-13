@@ -408,8 +408,9 @@ class EventTests(unittest.TestCase):
         self.assertEqual(tuple(m.call('TestPSPreference',i) for i in range(13)),defaults)
         # Each saved preference's menu row: Samus Pattern (10, T11) sits under the
         # heights and Laser Pattern (11, T11), Falco Position (12, T11) under Falco
-        # Location. The height's range (3) is the Min row, then Max.
-        self.assertEqual(tuple(m.call('TestPSPrefRow',i) for i in range(13)),(2,3,4,5,9,12,13,14,16,17,8,7,11))
+        # Location. The height's range (3) is the Min row, then Max. CPU Vulnerability
+        # (T11) sits under Movement, so Nana and the rows below it are one lower.
+        self.assertEqual(tuple(m.call('TestPSPrefRow',i) for i in range(13)),(2,3,4,5,9,12,14,15,17,18,8,7,11))
         for index,value in [(0,3),(1,50),(2,12),(3,2),(4,1),(5,3),(6,0),(7,0),(8,1),(9,0),(10,2),(11,4),(12,3)]:
             m.call('TestPSChoice',index,value)
         # Min Mid with Max High is the range Mid-High (9); ground row 3 is Center (3).
@@ -469,11 +470,11 @@ TOLERANCE = .75
 RISING = 34.54
 # Menu rows.
 ROW_CHARACTERS, ROW_STAGE, ROW_HEIGHT, ROW_HEIGHT_MAX, ROW_LASER_PATTERN, ROW_PATTERN = 0, 1, 5, 6, 7, 8
-ROW_DIRECTION, ROW_LOCATION, ROW_POSITION, ROW_MOVEMENT, ROW_STRICT, ROW_OVERLAY = 9, 10, 11, 12, 15, 17
-ROW_CPU_LINES = 18
+ROW_DIRECTION, ROW_LOCATION, ROW_POSITION, ROW_MOVEMENT, ROW_STRICT, ROW_OVERLAY = 9, 10, 11, 12, 16, 18
+ROW_CPU_LINES, ROW_VULN = 19, 13
 # CPU Hop Peak Lines (T11): TM_PS_CPU_LINES, saved as Off (0) or a line color plus one
 # (LineColorText). The CPU's kinds (FTKIND_*), and the lines' GX link and batch shape.
-CPU_LINES = 13
+CPU_LINES, CPU_VULN = 13, 14
 KIND_SAMUS, KIND_FALCO = 13, 22
 MATCHGX_4, GX_LINES = 4, 0xA8
 
@@ -1267,6 +1268,210 @@ class CPULinesTests(StageCase):
         self.start(KIND_SAMUS)
         self.assertEqual(self.text(self.row(ROW_CPU_LINES, 6)), "Off, or a color for lines where Samus's missile flies")
         self.assertEqual(self.text(self.row(ROW_CPU_LINES, 7)), "from her short hop's and full hop's peaks, over each")
+
+
+class VulnerabilityTests(StageCase):
+    """CPU Vulnerability (T11): the CPU's own shots coming back at it hit it with their
+    reaction. Falco shines on his first actionable frame and jumps out of the shine's loop
+    the row's frames after his first chance, into his next hop; Samus waits those frames,
+    then hops as soon as she can. Against the probe's frame models of both (TestPSHit is
+    the reflected shot's hit)."""
+    B, X, Y, DOWN = 0x200, 0x400, 0x800, 0x81 << 16
+    SHINE, SHINE_LOOP, AIR_SHINE, AIR_SHINE_LOOP = 360, 361, 365, 366
+
+    def vuln(self, key): return self.sim_signed(self.m.call('TestPSVuln', key))
+    @staticmethod
+    def sim_signed(value): return value - (1 << 32) if value >= 1 << 31 else value
+    def falco_info(self, key): return self.sim_signed(self.m.call('TestPSFalco', key))
+    def falco_clean(self):
+        # No wrong move (nothing pressed in hitstun, no turn or drop in the shine), no shot
+        # cut off by a landing, no running off a floor.
+        self.assertEqual((self.falco_info(2), self.falco_info(3), self.falco_info(4)), (0, 0, 0))
+
+    def start(self, vuln, samus=False, laser=SH, stage=LEGAL[0]):
+        """A match with CPU Vulnerability saved as `vuln`, one frame in: the CPU on the
+        ground in Wait, its first hop pressed."""
+        self.stage(*stage)
+        for index, value in ((CPU_VULN, vuln), (LASER, laser), (POSITION, POS_RIGHT), (MOVEMENT, IN_PLACE)):
+            self.m.call('TestPSSetPreference', index, value)
+        self.match(samus=samus, height=2)
+        self.m.call('TestPSRun', 1)
+
+    def steps(self, count):
+        """Each think's CPU state and inputs, one frame at a time."""
+        out = []
+        for _ in range(count):
+            self.m.call('TestPSRun', 1)
+            out.append((self.sim(13), self.m.call('TestPSSim', 14)))
+        return out
+
+    def test_the_row_is_off_by_default_and_saved_and_names_each_cpus_recovery(self):
+        self.start(0)
+        self.assertEqual((self.vuln(10), self.m.call('TestPSPrefRow', CPU_VULN)), (ROW_VULN, ROW_VULN))
+        self.assertEqual(self.text(self.row(ROW_VULN, 2)), 'CPU Vulnerability')
+        self.assertEqual((self.row(ROW_VULN, 0), self.row(ROW_VULN, 1), self.row(ROW_VULN, 4)), (0, 0, 4))
+        self.assertEqual([self.text(self.m.call('TestPSRowValue', ROW_VULN, i)) for i in range(4)],
+                         ['Off', 'On 0f', 'On 4f', 'On 8f'])
+        self.assertEqual(self.text(self.row(ROW_VULN, 6)), 'Your reflected lasers stun Falco. He shines on his')
+        for value in (3, 1, 0):
+            self.m.call('TestPSChoice', CPU_VULN, value)
+            self.assertEqual(self.m.call('TestPSPreference', CPU_VULN), value)
+        self.start(2, samus=True)
+        self.assertEqual((self.row(ROW_VULN, 0), self.row(ROW_VULN, 1)), (0, 2))  # Loaded, and Samus has it too.
+        self.assertEqual(self.text(self.row(ROW_VULN, 6)), 'Your reflected missiles hit Samus and knock her')
+        self.assertEqual(self.text(self.row(ROW_VULN, 7)), 'back. Once she can act, she waits this many frames,')
+
+    def test_only_its_own_shots_coming_back_let_a_hit_react(self):
+        self.start(1)
+        run = lambda: self.m.call('TestPSRun', 1)
+        run()
+        self.assertEqual(self.vuln(0), 1)  # No shot: no reaction, as always.
+        self.m.call('TestPSShot', 0, 1, 0, 1)  # Its laser, on the way to you,
+        run()
+        self.assertEqual((self.vuln(0), self.vuln(2)), (1, 1))
+        self.m.call('TestPSShot', 0, 1, 0, 0)  # reflected: now yours.
+        run()
+        self.assertEqual(self.vuln(0), 0)
+        run()
+        self.assertEqual(self.vuln(0), 0)  # Still coming back,
+        self.m.call('TestPSShot', 0, 0, 0, 0)
+        run()
+        self.assertEqual((self.vuln(0), self.vuln(2)), (1, 0))  # until it's gone.
+        # Your own laser (a Falco ditto) never was its own, nor is an item that isn't a shot.
+        self.m.call('TestPSShot', 1, 1, 0, 0)
+        self.m.call('TestPSShot', 2, 1, 2, 1)
+        run()
+        self.m.call('TestPSShot', 2, 1, 2, 0)
+        run()
+        self.assertEqual(self.vuln(0), 1)
+        # Samus's missile counts, a missile at a time.
+        self.m.call('TestPSShot', 3, 1, 1, 1)
+        run()
+        self.assertEqual(self.vuln(0), 1)
+        self.m.call('TestPSShot', 3, 1, 1, 0)
+        run()
+        self.assertEqual(self.vuln(0), 0)
+        # Off: never, as before.
+        self.m.call('TestPSChoice', CPU_VULN, 0)
+        run()
+        self.assertEqual(self.vuln(0), 1)
+        for slot in range(4):
+            self.m.call('TestPSShot', slot, 0, 0, 0)
+
+    def test_the_cpu_stays_at_0_percent_while_its_on(self):
+        self.start(1)
+        self.m.call('TestPSPercent', 125)
+        self.m.call('TestPSRun', 1)
+        self.assertEqual((self.vuln(5), self.vuln(3), self.vuln(4)), (0, 0, 1))  # 0%, on the HUD too,
+        self.m.call('TestPSRun', 2)
+        self.assertEqual(self.vuln(4), 1)  # set only when it isn't 0.
+        self.m.call('TestPSChoice', CPU_VULN, 0)
+        self.m.call('TestPSPercent', 125)
+        self.m.call('TestPSRun', 2)
+        self.assertEqual((self.vuln(5), self.vuln(4)), (125, 1))  # Off leaves it alone.
+
+    def falco_recovery(self, vuln, delay, stun=9):
+        """Falco hit on the ground: nothing pressed through the hitstun, down-B the think
+        it ends, the shine held through its Start, and the jump the delay's frames into its
+        loop, into the next short hop laser."""
+        self.start(vuln)
+        shots = self.falco_info(0)
+        self.m.call('TestPSHit', stun, -1000, 0, 0)
+        steps = self.steps(stun + 3 + delay + 2)
+        damage, kneebend = self.vuln(12), self.vuln(14)
+        press = stun - 1
+        for i in range(press):
+            self.assertEqual(steps[i], (damage, 0), i)
+        self.assertEqual(steps[press][1], self.B | self.DOWN)  # The first actionable frame.
+        jump = press + 3 + delay  # The shine's 4th frame is the loop's first, plus the delay.
+        for i in range(press + 1, jump):
+            self.assertEqual(steps[i], (self.SHINE if i < press + 3 else self.SHINE_LOOP, self.B), i)
+        self.assertEqual(steps[jump], (self.SHINE_LOOP, self.Y))
+        self.assertEqual(steps[jump + 1][0], kneebend)
+        self.assertEqual((self.vuln(6), self.vuln(7), self.vuln(8), self.vuln(1)), (1, 0, 1, 0))
+        self.run_frames(40)
+        self.assertGreater(self.falco_info(0), shots)  # Lasering again.
+        self.falco_clean()
+
+    def test_falco_shines_on_his_first_actionable_frame_and_jumps_out_after_the_delay(self):
+        for vuln, delay in ((1, 0), (2, 4), (3, 8)):
+            with self.subTest(delay=delay):
+                self.falco_recovery(vuln, delay)
+        with self.subTest(stun=14):
+            self.falco_recovery(1, 0, stun=14)
+
+    def test_an_air_shine_lands_into_the_ground_loop_before_the_jump(self):
+        for vuln, delay in ((1, 0), (3, 8)):
+            with self.subTest(delay=delay):
+                self.start(vuln)
+                self.m.call('TestPSHit', 9, 0, 500, 15000)
+                steps = self.steps(90)
+                self.assertEqual(steps[7], (self.vuln(13), 0))
+                self.assertEqual(steps[8][1], self.B | self.DOWN)
+                self.assertEqual(steps[9], (self.AIR_SHINE, self.B))
+                landed = next(i for i, (state, _) in enumerate(steps) if state == self.SHINE_LOOP)
+                self.assertGreater(landed, 20)  # A slow fall in the air shine,
+                for i in range(9, landed + delay):
+                    self.assertIn(steps[i][0], (self.AIR_SHINE, self.AIR_SHINE_LOOP, self.SHINE_LOOP), i)
+                    self.assertEqual(steps[i][1], self.B, i)  # held, with no jump,
+                self.assertEqual(steps[landed + delay][1], self.Y)  # until the ground loop's.
+                self.assertEqual((self.vuln(6), self.vuln(7), self.vuln(8)), (1, 0, 1))
+                self.falco_clean()
+
+    def test_a_hit_in_the_shine_starts_the_recovery_over(self):
+        self.start(3)
+        self.m.call('TestPSHit', 9, 0, 0, 0)
+        self.steps(12)
+        self.assertEqual(self.sim(13), self.SHINE_LOOP)
+        self.m.call('TestPSHit', 12, 0, 0, 0)
+        steps = self.steps(12 + 3 + 8 + 1)
+        self.assertEqual(steps[11][1], self.B | self.DOWN)
+        self.assertEqual(steps[11 + 3 + 8], (self.SHINE_LOOP, self.Y))
+        self.assertEqual((self.vuln(6), self.vuln(8)), (2, 1))
+        self.falco_clean()
+
+    def test_out_of_the_shine_a_combo_takes_its_full_hop(self):
+        self.start(1, laser=HI_HI_LOW)
+        self.m.call('TestPSHit', 9, 0, 0, 0)
+        steps = self.steps(9 + 3 + 2)
+        self.assertEqual(steps[11], (self.SHINE_LOOP, self.Y))
+        self.assertEqual(self.falco_info(8), 1)  # The combo's planned hop,
+        self.assertEqual(steps[12][0], self.vuln(14))
+        self.assertTrue(steps[12][1] & self.Y)  # holding the jump through jumpsquat,
+        hop = self.falco_info(6) + 1
+        self.run_frames(80)
+        shots = [self.falco_info(0) and self.sim_signed(self.m.call('TestPSFalcoShot', i, 4))
+                 for i in range(self.falco_info(0))]
+        self.assertEqual(shots.count(hop), 3)  # and all three of its lasers.
+        self.falco_clean()
+
+    def test_samus_waits_the_delay_after_her_hitstun_then_hops_at_once(self):
+        for vuln, delay in ((1, 0), (2, 4), (3, 8)):
+            with self.subTest(delay=delay):
+                self.start(vuln, samus=True)
+                self.m.call('TestPSHit', 19, 0, 0, 0)
+                steps = self.steps(19 + delay + 1)
+                hop = 19 + delay - 1
+                for i in range(hop):  # Nothing pressed, in DamageN2 or, once its 24 frames end, Wait.
+                    self.assertIn(steps[i], ((self.vuln(12), 0), (self.vuln(16), 0)), i)
+                self.assertEqual(steps[hop][1], self.Y)  # Out of the Damage state, as soon as she may.
+                self.assertEqual(self.vuln(1), 0)
+                self.clean()
+
+    def test_samus_fires_nothing_more_in_the_airtime_she_was_hit_in(self):
+        self.start(2, samus=True)
+        self.run_frames(14)
+        before = len(self.missiles())
+        self.assertEqual(self.vuln(11), 1)  # Rising in her short hop, her missile still to come.
+        self.m.call('TestPSHit', 19, 0, 1500, 1)
+        for _ in range(200):
+            self.m.call('TestPSRun', 1)
+            if self.vuln(11) == 0:
+                break
+        self.assertEqual(len(self.missiles()), before)  # None on the way down.
+        self.run_frames(80)
+        self.assertGreater(len(self.missiles()), before)  # Her pattern again once she's down.
+        self.clean()
 
 
 class NativePowershieldTests(unittest.TestCase):
