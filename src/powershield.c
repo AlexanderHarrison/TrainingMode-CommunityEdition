@@ -89,6 +89,7 @@ enum menu_options {
     OPT_LOCATION,
     OPT_POSITION,
     OPT_MOVEMENT,
+    OPT_CPU_VULN,
     OPT_ALLOW_NANA,
     OPT_OSDS,
     OPT_STRICT,
@@ -131,6 +132,7 @@ static const char *Options_FireSpeed[] = { "Random", "Slow", "Medium", "Fast" };
 static const char *Options_Height[HEIGHT_COUNT] = { "Very Low", "Low", "Mid", "High" };
 static const char *Options_Direction[] = { "Right", "Left" };
 static const char *Options_Movement[] = { "In-Place", "Random", "Approaching", "Retreating" };
+static const char *Options_Vulnerability[TM_PS_VULN_COUNT] = { "Off", "On 0f", "On 4f", "On 8f" };
 static const char *Options_SamusPattern[TM_PS_SAMUS_PATTERN_COUNT] = { "Short Hop", "Platform", "Random" };
 /* Final Destination has no platforms: both patterns with one play short hops. */
 static const char *Options_SamusPatternFD[TM_PS_SAMUS_PATTERN_COUNT] = { "Short Hop", "Platform (N/A)", "Random (N/A)" };
@@ -352,6 +354,18 @@ static EventOption Options_Main[] = {
         .values = Options_Movement,
         .OnChange = ChangePreference,
     },
+    /* LabelRows words it for the CPU. */
+    {
+        .kind = OPTKIND_STRING,
+        .value_num = TM_PS_VULN_COUNT,
+        .name = "CPU Vulnerability",
+        .desc = {"Your reflected lasers stun Falco. He shines on his",
+                 "first actionable frame, then jumps out of it into a",
+                 "laser this many frames after he first can.",
+                 "Defaults Off. This setting is saved."},
+        .values = Options_Vulnerability,
+        .OnChange = ChangePreference,
+    },
     {
         .kind = OPTKIND_TOGGLE,
         .val = 1,  // Default to both climbers
@@ -454,6 +468,41 @@ typedef struct SamusPlan {
     float target;  /* This airtime's missile height above the floor below. */
 } SamusPlan;
 static SamusPlan samus;
+/* CPU Vulnerability (T11). Event_Think keeps the CPU from reacting to hits
+ * (no_reaction_always: it takes the damage, and Training Mode's patch at
+ * 0x8006D494 skips the reaction) except on thinks where one of its own shots
+ * is coming back at it: a laser or missile item that was its own last think
+ * and is someone else's now, which only a reflection does (Item_80269F14
+ * hands the item to the reflector). The hit check comes after the think, so
+ * the flag this think sets decides this frame's hits. A hit's reaction is
+ * the shot's own: Falco's laser has set knockback (PlFc's WDSK 5, 23.4 at any
+ * percent, about 9 frames of hitstun), and Samus's super missile's grows with
+ * her percent, so the CPU stays at 0% while it's on. Once the hitstun is over
+ * (the hitstun flag, which the Damage states' animation proc clears before
+ * the think), Falco presses down-B, which their IASA (after the think) takes
+ * that frame, holds the shine and jumps out of its ground loop the setting's
+ * frames after his first chance (vuln_delays) into the next cycle's hop, with
+ * no wait and no dash. Samus waits those frames, then hops as soon as she can,
+ * firing nothing more in an airtime she was hit in. */
+#define SHOT_SLOTS 16
+/* Fox's and Falco's reflector states (ftFx_MS_SpecialLwStart to
+ * SpecialAirLwTurn): the ground Loop is the one a jump cancels. */
+#define FALCO_SHINE_FIRST 360
+#define FALCO_SHINE_LOOP 361
+#define FALCO_SHINE_LAST 369
+/* Thinks the down-B may take to come out before Falco goes back to his cycle. */
+#define SHINE_TRIES 60
+static const u8 vuln_delays[TM_PS_VULN_COUNT] = { 0, 0, 4, 8 };
+static struct {
+    GOBJ *shots[SHOT_SLOTS];  /* Its own shots, and its reflected ones, last think. */
+    int shot_count;
+    int hit;     /* Hit by a reflected shot, until it's back to its cycle. */
+    int tries;   /* Falco: thinks since his hitstun ended without a shine. */
+    int pressed; /* Falco: the last think pressed down-B. */
+    int shined;  /* Falco: his shine came out. */
+    int wait;    /* Frames of the delay left. */
+    int jump;    /* Falco: this think jumps out of the shine. */
+} vuln;
 static int restarting;
 
 typedef struct PowershieldData {
@@ -467,7 +516,7 @@ static PowershieldData *Data(void) { return event_vars->event_gobj->userdata; }
 static const unsigned preference_rows[TM_PS_PREF_COUNT] = {
     OPT_FIRE_SPEED, OPT_FIRE_DELAY_RANDOM_MIN, OPT_FIRE_DELAY_RANDOM_MAX, OPT_HEIGHT_MIN,
     OPT_DIRECTION, OPT_MOVEMENT, OPT_ALLOW_NANA, OPT_OSDS, OPT_SUPPRESS, OPT_OVERLAY,
-    OPT_SAMUS_PATTERN, OPT_LASER_PATTERN, OPT_POSITION, OPT_CPU_LINES,
+    OPT_SAMUS_PATTERN, OPT_LASER_PATTERN, OPT_POSITION, OPT_CPU_LINES, OPT_CPU_VULN,
 };
 static int IsSamus(FighterData *ft) { return ft && ft->kind == FTKIND_SAMUS; }
 static int CPUIsSamus(void) {
@@ -518,6 +567,12 @@ static void LabelRows(void) {
         "Off, or a color for lines where Falco's laser flies";
     Options_Main[OPT_CPU_LINES].desc[1] = samus ? "from her short hop's and full hop's peaks, over each" :
         "from his short hop's and full hop's peaks, over each";
+    Options_Main[OPT_CPU_VULN].desc[0] = samus ? "Your reflected missiles hit Samus and knock her" :
+        "Your reflected lasers stun Falco. He shines on his";
+    Options_Main[OPT_CPU_VULN].desc[1] = samus ? "back. Once she can act, she waits this many frames," :
+        "first actionable frame, then jumps out of it into a";
+    Options_Main[OPT_CPU_VULN].desc[2] = samus ? "then goes back to her missiles." :
+        "laser this many frames after he first can.";
     Options_Main[OPT_SAMUS_PATTERN].disable = !samus;
     Options_Main[OPT_SAMUS_PATTERN].values = Stage_GetExternalID() == GRKINDEXT_FD ?
         Options_SamusPatternFD : Options_SamusPattern;
@@ -750,9 +805,11 @@ static void ClearFalco(void) {
     falco_in_place = 0;
     hop.active = 0;
 }
+static void ClearRecovery(void) { vuln.hit = vuln.tries = vuln.pressed = vuln.shined = vuln.wait = vuln.jump = 0; }
 static void ClearPlans(void) {
     ClearFalco();
     samus = (SamusPlan){ .wait = -1 };
+    ClearRecovery();
 }
 /* Place both fighters as Direction Right has them and keep it as the event's
  * savestate: you on the left facing left, as before, and the CPU facing you. */
@@ -1241,7 +1298,7 @@ static void RunHop(FighterData *player, FighterData *ft) {
         if (ft->state_id == ASID_KNEEBEND) {
             if (plan->full) ft->cpu.held |= PAD_BUTTON_Y;
             ft->cpu.lstickX = 127 * TakeoffStick(plan, ft->phys.pos.X);
-        } else if (!hop.started && GroundActionable(ft)) {
+        } else if (!hop.started && (GroundActionable(ft) || vuln.jump)) {
             ft->cpu.held |= PAD_BUTTON_Y;
             hop.started = 1;
         } else if (++hop.wait > HOP_START_LIMIT) {
@@ -1295,7 +1352,10 @@ static void FalcoThink(FighterData *player_data, FighterData *falco_data) {
     int state = falco_data->state_id;
     int state_frame = falco_data->TM.state_frame;
 
-    bool ground_actionable = (state == ASID_LANDING && state_frame > 4) || state == ASID_WAIT;
+    /* Out of the recovery shine (CPU Vulnerability), the cycle starts now: its
+     * delay was the wait. */
+    bool ground_actionable = (state == ASID_LANDING && state_frame > 4) || state == ASID_WAIT || vuln.jump;
+    if (vuln.jump) falco_wait_delay = 0;
     bool in_turn = state == ASID_TURN;
     bool in_dash = state == ASID_DASH;
     bool in_jumpsquat = state == ASID_KNEEBEND;
@@ -1334,7 +1394,8 @@ static void FalcoThink(FighterData *player_data, FighterData *falco_data) {
             RunHop(player_data, falco_data);
             return;
         }
-        if (falco_shoot_direction == 0 && falco_in_place) {
+        /* A short hop in place, as on a platform, out of the shine, which can't dash. */
+        if (falco_shoot_direction == 0 && (falco_in_place || vuln.jump)) {
             falco_shoot_direction = falco_data->phys.pos.X < player_data->phys.pos.X ? 1 : -1;
             falco_dash_direction = 0;
             falco_jump_direction = 0;
@@ -1521,6 +1582,10 @@ static void SamusPress(FighterData *ft, int dir) {
     ft->cpu.held |= PAD_BUTTON_B;
     samus.press = 1;
 }
+/* A Damage state whose hitstun is over: its IASA takes what Wait's would. */
+static int OutOfHitstun(FighterData *ft) {
+    return ft->state_id >= ASID_DAMAGEHI1 && ft->state_id <= ASID_DAMAGEFLYROLL && !ft->flags.hitstun;
+}
 static void SamusThink(FighterData *player_data, FighterData *ft) {
     int state = ft->state_id;
     int dir = player_data->phys.pos.X < ft->phys.pos.X ? -1 : 1;
@@ -1538,7 +1603,7 @@ static void SamusThink(FighterData *player_data, FighterData *ft) {
             return;
         }
         samus.full_hop = samus.rising = 0;
-        if (!((state == ASID_LANDING && ft->TM.state_frame > 4) || state == ASID_WAIT)) return;
+        if (!((state == ASID_LANDING && ft->TM.state_frame > 4) || state == ASID_WAIT || OutOfHitstun(ft))) return;
         if (samus.wait < 0) samus.wait = SamusFireDelay();
         if (samus.wait > 0) { --samus.wait; return; }
         samus.wait = -1;
@@ -1579,6 +1644,90 @@ static void SamusThink(FighterData *player_data, FighterData *ft) {
         SamusPress(ft, dir);
 }
 
+/* Whether one of the CPU's own shots is coming back at it (see vuln above).
+ * Called every think, it keeps the list of its shots up to date. */
+static int ShotComingBack(GOBJ *cpu) {
+    GOBJ *now[SHOT_SLOTS];
+    int count = 0, back = 0;
+    for (GOBJ *item = (*stc_gobj_lookup)[MATCHPLINK_ITEM]; item; item = item->next) {
+        ItemData *it = item->userdata;
+        if (!it || (it->kind != ITEM_FALCOLASER && it->kind != ITEM_SAMUSMISSILE)) continue;
+        int was = 0;
+        for (int i = 0; i < vuln.shot_count; ++i) if (vuln.shots[i] == item) was = 1;
+        if (it->fighter_gobj != cpu) {
+            if (!was) continue;  /* Someone else's own. */
+            back = 1;
+        }
+        if (count < SHOT_SLOTS) now[count++] = item;
+    }
+    for (int i = 0; i < count; ++i) vuln.shots[i] = now[i];
+    vuln.shot_count = count;
+    return back;
+}
+/* CPU Vulnerability's recovery: whether it drives the CPU this think, which
+ * its own think then sits out (see vuln above). */
+static int Recover(FighterData *ft) {
+    int setting = Options_Main[OPT_CPU_VULN].val;
+    vuln.jump = 0;
+    if (setting <= TM_PS_VULN_OFF || setting >= TM_PS_VULN_COUNT) {
+        ClearRecovery();
+        return 0;
+    }
+    if (ft->flags.hitstun) {
+        /* Hit (again): whatever it was doing is over. */
+        if (!vuln.hit) {
+            ClearFalco();
+            samus = (SamusPlan){ .wait = -1 };
+        }
+        ClearRecovery();
+        vuln.hit = 1;
+        vuln.wait = vuln_delays[setting];
+        return 1;
+    }
+    if (!vuln.hit) return 0;
+    if (IsSamus(ft)) {
+        if (vuln.wait > 0) {
+            --vuln.wait;
+            return 1;
+        }
+        ClearRecovery();
+        samus.wait = 0;  /* Her next hop as soon as she can, */
+        samus.fired = ft->phys.air_state == 1;  /* and nothing more in this airtime. */
+        return 0;
+    }
+    int state = ft->state_id, shining = state >= FALCO_SHINE_FIRST && state <= FALCO_SHINE_LAST;
+    if (!vuln.shined) {
+        if (shining) vuln.shined = 1;
+        else {
+            /* Down-B, a fresh press every other think until one takes. */
+            if (++vuln.tries > SHINE_TRIES) {
+                ClearRecovery();
+                return 0;
+            }
+            vuln.pressed = !vuln.pressed;
+            if (vuln.pressed) {
+                ft->cpu.held |= PAD_BUTTON_B;
+                ft->cpu.lstickY = -127;
+            }
+            return 1;
+        }
+    }
+    /* The shine ended some other way: back to the cycle. */
+    if (!shining) {
+        ClearRecovery();
+        return 0;
+    }
+    /* Hold it, through an air shine's landing, to the ground loop's jump. */
+    if (state != FALCO_SHINE_LOOP || vuln.wait > 0) {
+        if (state == FALCO_SHINE_LOOP) --vuln.wait;
+        ft->cpu.held |= PAD_BUTTON_B;
+        return 1;
+    }
+    ClearRecovery();
+    vuln.jump = 1;
+    return 0;
+}
+
 void Event_Think(GOBJ *menu) {
     if (restarting) return;
     /* Only the six legal stages. The stage select's others, which Random can
@@ -1603,7 +1752,12 @@ void Event_Think(GOBJ *menu) {
     }
 
     Fighter_ZeroCPUInputs(cpu_data);
-    cpu_data->flags.no_reaction_always = true;
+    int vulnerable = Options_Main[OPT_CPU_VULN].val > TM_PS_VULN_OFF;
+    cpu_data->flags.no_reaction_always = !(ShotComingBack(cpu) && vulnerable);
+    if (vulnerable && cpu_data->dmg.percent != 0) {
+        cpu_data->dmg.percent = 0;
+        Fighter_SetHUDDamage(cpu_data->ply, 0);
+    }
     cpu_data->grab.vuln = 0x1FF;
     player_data->shield.health = 60;
 
@@ -1639,6 +1793,7 @@ void Event_Think(GOBJ *menu) {
     if (ASID_DEADDOWN <= state && state <= ASID_REBIRTHWAIT)
         Reset();
 
+    if (Recover(cpu_data)) return;
     if (IsSamus(cpu_data)) SamusThink(player_data, cpu_data);
     else FalcoThink(player_data, cpu_data);
 }

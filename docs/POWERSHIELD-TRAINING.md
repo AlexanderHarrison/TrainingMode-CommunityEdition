@@ -20,6 +20,7 @@ of the six legal stages, from the stage select or **Change Stage**. See
 | Falco Location | Ground; available only for Falco |
 | Falco Position | Right; available only for Falco |
 | Movement | In-Place; available only for Falco |
+| CPU Vulnerability | Off; or On 0f, 4f or 8f, so the CPU's own reflected shots hit it ([below](#cpu-vulnerability)) |
 | Nana | On; available only for Ice Climbers |
 | Event OSDs | On; controls both event readouts |
 | Strict Powershield OSD | Off; shared with Powershield Powershielded Laser |
@@ -519,6 +520,40 @@ on Battlefield and Final Destination against `scripts/laser_heights.py` and
 colors for both CPUs on each legal stage, that Falco's lasers and Samus's
 missiles from a hop's peak fly along them, and the color saving.
 
+## CPU Vulnerability
+
+**CPU Vulnerability** (T11, saved), under Movement, is Off (the default), On 0f,
+On 4f or On 8f. Off, the CPU takes every hit without reacting, as before. On,
+the CPU's own shots that you reflect back hit it, so if you powershield one back
+into it you can see how much hitstun it gives before the CPU can shoot again.
+Only its own reflected shots do: your attacks still never make it react. The
+CPU stays at 0% while it's on, so every hit is the same.
+
+- **Falco.** His laser has set knockback, about 9 frames of hitstun at any
+  percent. On his first actionable frame he shines, so you can see exactly when
+  he could act. He holds the shine and jumps out of it into his next laser: On
+  0f on the shine's first jump-cancel frame (its 4th), On 4f and On 8f that many
+  frames later. A laser that hits him in the air knocks him up and away; his air
+  shine falls until it lands in the ground shine, which he jumps out of the same
+  way, so that wait is longer. The jump starts whatever comes next, a short hop
+  laser, a combo's full hop or a move to his next spot. The shine reflects a
+  laser back the way it always does; one that gets through and hits him starts
+  it over.
+- **Samus.** Her reflected super missile knocks her back (its knockback grows
+  with percent, which is why it's held at 0%). Once she can act she waits On
+  0f's, 4f's or 8f's frames and goes back to her missiles, firing nothing more
+  in the airtime she was hit in. Nothing marks her first actionable frame.
+
+The row's description names the CPU's shot and says what it does.
+`VulnerabilityTests` run the event against the probe's Falco and Samus models,
+which take hits and shine: that only the CPU's own reflected shots make it
+react, that it stays at 0%, the shine on the first actionable frame and the jump
+after each delay, an air hit's shine landing first, a hit during the shine, a
+combo out of the shine, and Samus's wait. Still to check in game: that reflected
+lasers and missiles hit the CPU and your attacks don't, Falco's hitstun and
+shine timing for each delay, a hit in the air, Samus's knockback and return to
+her pattern, the percent staying at 0, and the setting saving.
+
 ## Persistence and verification
 
 Since T11 Laser Height's range keeps word 16's bits 14-16 for its old values
@@ -528,7 +563,7 @@ whether the position is a platform), each with no version bump: their defaults
 are stored as 0, and only a version 26 or later record owns them. CPU Hop Peak
 Lines had no room in the record, so `TYEX` version 29 claimed score slot 18
 (`0x1AB8`) as a second global word, and it's that word's bits 0-3, Off as 0.
-See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#second-global-word-0x1ab80x1abb).
+CPU Vulnerability is its bits 4-5, Off as 0, with no version bump. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#second-global-word-0x1ab80x1abb).
 
 Append-only settings field 31 owns ten preferences in four new extension bytes.
 `TYEX` **version 8** owns 20 bytes (`0x1AE0..0x1AF3`), up from 16. It stays within
