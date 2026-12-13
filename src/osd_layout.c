@@ -60,18 +60,33 @@ static unsigned drawn(const TMOSDMap *map, unsigned player, unsigned slot) {
 }
 /* Auto order is the default order, with JC Shine right after Fighter-specific Tech (slot 4). */
 static unsigned auto_order(unsigned i) { return i < 5 ? i : i == 5 ? TM_OSD_CATEGORIES : i - 1; }
-/* On a player's first page, Auto OSDs start after the highest top-two-row cell
- * any OSD was given, so blanks left between placed OSDs stay blank. */
-static unsigned auto_first(const TMOSDMap *map) {
-    unsigned first = 0;
+/* On a player's first page, Auto OSDs fill the top-two-row cells no OSD was
+ * given, earliest first. A cell given to an OSD that's off stays its own, so
+ * turning an assigned OSD on or off never moves Auto OSDs. */
+static unsigned auto_taken(const TMOSDMap *map) {
+    unsigned taken = 0;
     for (unsigned slot = 0; slot < TM_OSD_SLOTS; ++slot)
-        if (map->cells[slot] <= TM_OSD_GRID_AUTO_CELLS && map->cells[slot] > first) first = map->cells[slot];
-    return first;
+        if (map->cells[slot] && map->cells[slot] <= TM_OSD_GRID_AUTO_CELLS) taken |= 1u << (map->cells[slot] - 1);
+    return taken;
+}
+static unsigned auto_room(const TMOSDMap *map) {
+    unsigned room = 0, taken = auto_taken(map);
+    for (unsigned cell = 0; cell < TM_OSD_GRID_AUTO_CELLS; ++cell) room += !(taken & (1u << cell));
+    return room;
+}
+/* The free top-two-row cell for the Auto OSD ranked rank (< auto_room). */
+static unsigned auto_cell(const TMOSDMap *map, unsigned rank) {
+    unsigned taken = auto_taken(map), cell = 0;
+    for (; cell < TM_OSD_GRID_AUTO_CELLS - 1; ++cell) {
+        if (taken & (1u << cell)) continue;
+        if (!rank--) break;
+    }
+    return cell;
 }
 /* With cells assigned, each player's block starts on a fresh page: its placed
  * cells on that page, then Auto OSDs overflowing ten per page. */
 static unsigned placed_pages(const TMOSDMap *map, unsigned player) {
-    unsigned autos = 0, room = TM_OSD_GRID_AUTO_CELLS - auto_first(map);
+    unsigned autos = 0, room = auto_room(map);
     for (unsigned slot = 0; slot < TM_OSD_SLOTS; ++slot) autos += !map->cells[slot] && drawn(map, player, slot);
     return autos <= room ? 1 : 1 + (autos - room + TM_OSD_GRID_AUTO_CELLS - 1) / TM_OSD_GRID_AUTO_CELLS;
 }
@@ -107,10 +122,10 @@ TMOSDCell TMOSD_Cell(const TMOSDMap *map, int key, unsigned layout) {
         for (unsigned i = 0; i < owner; ++i) page += placed_pages(map, map->owners[i]);
         if (map->cells[slot]) cell = map->cells[slot] - 1;
         else {
-            unsigned rank = 0, first = auto_first(map), room = TM_OSD_GRID_AUTO_CELLS - first;
+            unsigned rank = 0, room = auto_room(map);
             for (unsigned i = 0; auto_order(i) != slot; ++i)
                 rank += !map->cells[auto_order(i)] && drawn(map, player, auto_order(i));
-            if (rank < room) cell = first + rank;
+            if (rank < room) cell = auto_cell(map, rank);
             else {
                 rank -= room;
                 page += 1 + rank / TM_OSD_GRID_AUTO_CELLS; cell = rank % TM_OSD_GRID_AUTO_CELLS;
