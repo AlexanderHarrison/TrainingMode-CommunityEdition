@@ -1,3 +1,4 @@
+#include "recovery.c"
 #include "events.h"
 #include "stage_points.h"
 #include "passing_common.h"
@@ -59,6 +60,7 @@
 #define HIT_CHOICES 6           // The planner aims with the first hitting frame and this many after it.
 #define JUMP_FRAMES 100         // How far into its jumps your teammate's height is worked out.
 #define JUMP_HEIGHTS 64         // Whole heights a jump is looked up by.
+#define JUMP_DEPTHS 64          // Whole depths under where it began, for a jump off the stage.
 #define AIR_PLAN_FRAMES 40      // In the air, the aerial can be planned this many frames ahead.
 #define FLOOR_MAX 48            // Floor lines kept for landing checks.
 #define EDGE_MARGIN 10.f        // Starting spots stay this far in from the ledges.
@@ -66,6 +68,9 @@
 #define DIRECTION_MARGIN 1.5f   // At the hit, the enemy is this far on your side of your teammate.
 #define BODY_RADIUS 4.f         // About how far a fighter's body reaches around its center, at scale 1.
 #define FALL_LIMIT 40.f         // An enemy this far under the stage can't be returned.
+#define LEDGE_CLEAR 2.f         // A jump that comes back down this far past a ledge misses the stage.
+#define LEDGE_RUN_ROOM 40.f     // This close to a ledge, your teammate walks: a dash could carry it off.
+#define CHASE_FRAMES 12         // A pass behind your teammate is chased if its jump is this far off.
 #define WALK_STICK 70           // Walk, well short of a dash.
 #define TURN_STICK 45           // A standing turn.
 #define LCANCEL_LOOKAHEAD 4     // R this many frames or fewer before landing, of the 7 that count.
@@ -283,11 +288,12 @@ static struct layout {
     int facing;          // Your teammate's facing for its aerial.
     int you_facing;      // Yours: toward your teammate, or away.
     float floor;         // The main stage's lowest ground.
+    float left, right;   // The main stage's ledges.
 } layout;
 
 static void ChooseLayout(void) {
-    float left, right;
-    GroundEdges(&left, &right);
+    GroundEdges(&layout.left, &layout.right);
+    float left = layout.left, right = layout.right;
     int side = Options_Main[OPT_SIDE].val;
     if (side == SIDE_RANDOM) side = HSD_Randi(2) ? SIDE_RIGHT : SIDE_LEFT;
     layout.toward = side == SIDE_RIGHT ? 1 : -1;
@@ -391,12 +397,17 @@ static struct jumps {
     int kind;
     int liftoff;                    // Frames from the jump press to the jump: measured, or the jumpsquat.
     bool liftoff_measured;
-    float height[2][JUMP_FRAMES];   // Short hop, full hop: over the ground, by frames since the press.
+    // Short hop, full hop: over the ground, by frames since the press. Past
+    // its landing, under it, as a jump off the stage falls on.
+    float height[2][JUMP_FRAMES];
     float reach[JUMP_FRAMES];       // The farthest drift either way by then, from a standing jump.
     int apex[2], land[2];           // The highest frame, and the first back on the ground.
     // By whole heights: the first frame at or over it on the way up, and at
     // or under it on the way down. -1 where the jump never gets there.
     s8 rise_at[2][JUMP_HEIGHTS], fall_at[2][JUMP_HEIGHTS];
+    // By whole depths under the ground: the first frame at or under it. -1
+    // where it hasn't fallen that far by JUMP_FRAMES.
+    s8 sink_at[2][JUMP_DEPTHS];
 } jumps = { .kind = -1 };
 
 /* Horizontal air speed after a frame of drift with the stick at s, as in
@@ -453,11 +464,8 @@ static void WorkOutJumps(FighterData *ft) {
                 if (t > jumps.liftoff + 1) vy = FallStep(ft, vy); // Its first frame up skips gravity.
                 y += vy;
             }
-            if (y <= 0 && t > jumps.liftoff) {
-                y = 0;
-                if (!jumps.land[full]) jumps.land[full] = t;
-            }
-            jumps.height[full][t] = jumps.land[full] ? 0 : y;
+            if (y <= 0 && t > jumps.liftoff && !jumps.land[full]) jumps.land[full] = t;
+            jumps.height[full][t] = y;
             if (!jumps.land[full] && y > jumps.height[full][jumps.apex[full]]) jumps.apex[full] = t;
         }
         if (!jumps.land[full]) jumps.land[full] = JUMP_FRAMES;
@@ -473,6 +481,10 @@ static void WorkOutJumps(FighterData *ft) {
             jumps.rise_at[full][h] = rise;
             jumps.fall_at[full][h] = fall;
         }
+        for (int d = 0, t = land; d < JUMP_DEPTHS; d++) {
+            while (t < JUMP_FRAMES && height[t] > -d) t++;
+            jumps.sink_at[full][d] = t < JUMP_FRAMES ? t : -1;
+        }
     }
     float vx = JumpSpeed(ft, 0, 1), x = 0;
     for (int t = 0; t < JUMP_FRAMES; t++) {
@@ -485,13 +497,21 @@ static void WorkOutJumps(FighterData *ft) {
 }
 
 /* The frame since the press when the jump is height h, on its way up or its
- * way down: the closest frame, or -1 if it never gets there. */
+ * way down: the closest frame, or -1 if it never gets there. Under the ground
+ * (h < 0), it's falling past where it would have landed, off the stage. */
 static int JumpFrameAt(int full, int falling, float h) {
     const float *height = jumps.height[full];
-    if (h < 0 || h > height[jumps.apex[full]] + 1) return -1;
-    int whole = (int)h;
-    if (whole >= JUMP_HEIGHTS) return -1;
-    int t = falling ? jumps.fall_at[full][whole] : jumps.rise_at[full][whole];
+    if (h > height[jumps.apex[full]] + 1 || (h < 0 && !falling)) return -1;
+    int t;
+    if (h < 0) {
+        int depth = Ceil(-h);
+        if (depth >= JUMP_DEPTHS) return -1;
+        t = jumps.sink_at[full][depth];
+    } else {
+        int whole = (int)h;
+        if (whole >= JUMP_HEIGHTS) return -1;
+        t = falling ? jumps.fall_at[full][whole] : jumps.rise_at[full][whole];
+    }
     if (t < 0) return -1;
     // The frame just before can be closer: the table rounds toward the apex on
     // the way up, and toward the ground on the way down.
@@ -580,15 +600,22 @@ static struct control {
     bool lcancelled;    // This aerial's R is pressed.
     bool aimed;         // The planner's aerial: its hit index and frame.
     int aim_index;
+    int planned_hit;    // The frame the jump's planned hit lands: -1 for none.
+    bool chasing;       // Turned around on the ground to go after a pass behind it.
+    bool recovering;    // Off the stage with nothing to hit: recovery.c brings it back.
+    bool recovery_began;
 } control;
 
 static void ResetControl(void) {
-    control = (struct control) { .jump_at = -1, .lifted_at = -1, .aerial_at = -1, .aerial_state = -1, .measured_at = -1 };
+    control = (struct control) {
+        .jump_at = -1, .lifted_at = -1, .aerial_at = -1, .aerial_state = -1, .measured_at = -1, .planned_hit = -1,
+    };
 }
 
 /* A plain landing (Landing, not LandingAir) takes a jump, dash, turn or walk
  * once its frame reaches the normal landing lag (ftCo_Landing_IASA), long
- * before its animation ends. allow_interrupt is mv.co.landing's first word. */
+ * before its animation ends. allow_interrupt is mv.co.landing's first word.
+ * Teetering at a ledge takes them all the time. */
 static bool LandingActionable(FighterData *ft) {
     return ft->state_id == ASID_LANDING && ft->state_var.state_var1 && ft->state.frame >= ft->attr.normal_landing_lag;
 }
@@ -600,7 +627,7 @@ static int Category(FighterData *ft) {
     if (control.aerial_at >= 0 && state == control.aerial_state) return CAT_AERIAL;
     if (ft->phys.air_state == 0)
         return (state >= ASID_WAIT && state <= ASID_RUNBRAKE) || (state >= ASID_SQUAT && state <= ASID_SQUATRV) ||
-            LandingActionable(ft) ? CAT_GROUND : CAT_BUSY;
+            state == ASID_OTTOTTO || state == ASID_OTTOTTOWAIT || LandingActionable(ft) ? CAT_GROUND : CAT_BUSY;
     return state >= ASID_JUMPF && state <= ASID_FALLAERIALB ? CAT_AIR : CAT_BUSY;
 }
 
@@ -612,6 +639,7 @@ static void PressJump(FighterData *mate, Input *in, bool full, float stick) {
     control.jump_at = frame;
     control.full_hop = full;
     control.stick = stick;
+    control.planned_hit = -1;
     control.lifted_at = -1;
     control.aerial_at = -1;
     control.aimed = false;
@@ -770,28 +798,45 @@ static float PlanCost(float error, int index, int t, float stick, float x) {
     return cost;
 }
 
+/* The stick that drifts dx, from how far it goes with the stick held back
+ * (lo), let go (mid) and held forward (hi): past 1 if it can't. */
+static float StickFor(float dx, float lo, float mid, float hi) {
+    if (dx >= mid) return hi - mid > .01f ? (dx - mid) / (hi - mid) : dx > mid ? 2 : 0;
+    return mid - lo > .01f ? -(mid - dx) / (mid - lo) : -2;
+}
+static float DriftFor(float stick, float lo, float mid, float hi) {
+    return stick >= 0 ? mid + stick * (hi - mid) : mid + stick * (mid - lo);
+}
+
 /* On the ground: the best jump, now or later, with your teammate standing
- * still until then. A moving teammate only gets plans that jump now. */
+ * still until then. A moving teammate only gets plans that jump now, and none
+ * if standing still would do. A jump can go off the stage and come down under
+ * it, if it falls past the ledge instead of landing. Out of reach, `nearest`
+ * needs the least drift past its farthest. */
 static Plan PlanFromGround(FighterData *mate, const Path *path, Plan *nearest) {
     Plan best = { .valid = false, .cost = 1e9f };
     *nearest = (Plan) { .valid = false, .cost = 1e9f };
-    float facing = mate->facing_direction > 0 ? 1 : -1;
+    float facing = layout.facing; // It turns to it before it jumps.
     float enemy_scale = Data(enemy_ply)->scale.Y;
     float ground_vx = mate->phys.self_vel.X;
     bool moving = fabs(ground_vx) > .05f;
-    // From a run, the jump keeps some of its speed: where that alone carries it.
-    static float carried[JUMP_FRAMES];
+    // From a run, the jump keeps some of its speed, up to its air speed: how
+    // far it goes with the stick held back, let go, and held forward.
+    static float carried[3][JUMP_FRAMES];
     if (moving) {
-        float vx = JumpSpeed(mate, ground_vx, 0), drift = 0;
-        for (int i = 0; i < JUMP_FRAMES; i++) {
-            if (i > jumps.liftoff) {
-                if (i > jumps.liftoff + 1) vx = DriftStep(mate, vx, 0);
-                drift += vx;
+        for (int s = 0; s < 3; s++) {
+            float vx = JumpSpeed(mate, ground_vx, s - 1), drift = 0;
+            for (int i = 0; i < JUMP_FRAMES; i++) {
+                if (i > jumps.liftoff) {
+                    if (i > jumps.liftoff + 1) vx = DriftStep(mate, vx, s - 1);
+                    drift += vx;
+                }
+                carried[s][i] = drift;
             }
-            carried[i] = drift;
         }
     }
     float x0 = mate->phys.pos.X, ground = mate->phys.pos.Y;
+    bool stop = false;
     int last = measured.first + HIT_CHOICES;
     if (last > measured.last) last = measured.last;
     // How far above and below its feet the aerial reaches, to skip frames
@@ -806,7 +851,7 @@ static Plan PlanFromGround(FighterData *mate, const Path *path, Plan *nearest) {
     float highest = jumps.height[1][jumps.apex[1]];
     for (int t = 1; t <= path->frames; t++) {
         float over = path->body[t].Y - ground;
-        if (over > highest + top + BODY_RADIUS * 2 || over < bottom - BODY_RADIUS * 2) continue;
+        if (over > highest + top + BODY_RADIUS * 2 || over < bottom - BODY_RADIUS * 2 - JUMP_DEPTHS) continue;
         for (int full = 0; full < 2; full++) {
             for (int index = measured.first; index <= last; index++) {
                 HitFrame *hit = &measured.hit[index];
@@ -816,17 +861,31 @@ static Plan PlanFromGround(FighterData *mate, const Path *path, Plan *nearest) {
                     int since = JumpFrameAt(full, falling, h);
                     if (since < 0) continue;
                     int wait = t - since;
-                    if (wait < 0 || (moving && wait)) continue;
+                    if (wait < 0) continue;
                     if (since - index < jumps.liftoff + 1) continue; // The aerial waits a frame after liftoff.
                     float error, x;
                     if (!Aim(path, t, index, facing, ground + jumps.height[full][since], enemy_scale, &error, &x)) continue;
-                    float dx = x - x0 - (moving ? carried[since] : 0), reach = jumps.reach[since];
-                    float stick = reach > .01f ? dx / reach : dx ? Sign(dx) * 2 : 0;
+                    bool carry = moving && !wait;
+                    float dx = x - x0, stick;
+                    if (carry) {
+                        stick = StickFor(dx, carried[0][since], carried[1][since], carried[2][since]);
+                    } else {
+                        float reach = jumps.reach[since];
+                        stick = reach > .01f ? dx / reach : dx ? Sign(dx) * 2 : 0;
+                    }
+                    // Under the ground: only if it's past a ledge by the time it falls that far.
+                    int land = jumps.land[full];
+                    if (since >= land) {
+                        float down = x0 + (carry ? DriftFor(stick, carried[0][land], carried[1][land], carried[2][land])
+                                                 : stick * jumps.reach[land]);
+                        if (down > layout.left - LEDGE_CLEAR && down < layout.right + LEDGE_CLEAR) continue;
+                    }
                     float cost = PlanCost(error, index, t, stick, x);
                     Plan plan = { true, wait, full, index, t, Clamp(stick, -1, 1), x, cost };
                     if (fabs(stick) <= 1) {
-                        if (cost < best.cost) best = plan;
-                    } else if (fabs(stick) < fabs(nearest->stick) || !nearest->valid) {
+                        if (moving && wait) stop = true;
+                        else if (cost < best.cost) best = plan;
+                    } else if (!nearest->valid || fabs(stick) < fabs(nearest->stick)) {
                         plan.stick = stick;
                         *nearest = plan;
                     }
@@ -834,6 +893,7 @@ static Plan PlanFromGround(FighterData *mate, const Path *path, Plan *nearest) {
             }
         }
     }
+    if (!best.valid && stop) nearest->valid = false; // Stop, then jump from where it stands.
     return best;
 }
 
@@ -914,11 +974,58 @@ static void WalkHome(FighterData *mate, Input *in) {
     else if (facing != layout.facing) in->lx = layout.facing * TURN_STICK;
 }
 
+/* Past a ledge or under the stage in the air, or on a ledge. */
+static bool OffStage(FighterData *ft) {
+    if (OnLedge(ft)) return true;
+    float x = ft->phys.pos.X;
+    return ft->phys.air_state && (x < layout.left || x > layout.right || ft->phys.pos.Y < layout.floor - 1);
+}
+
+/* Whether a fast fall now, drifting with the stick at s, comes down on the
+ * stage: one past a ledge would leave it less to recover with. */
+static bool FastFallLands(FighterData *mate, float s) {
+    float x = mate->phys.pos.X, y = mate->phys.pos.Y, vx = mate->phys.self_vel.X;
+    float bottom = mate->coll_data.ecbCurr_bot.Y;
+    if (bottom < 0) bottom = 0;
+    for (int t = 0; t < PATH_FRAMES && y > layout.floor - FALL_LIMIT; t++) {
+        vx = DriftStep(mate, vx, s);
+        float ny = y - mate->attr.fastfall_velocity;
+        x += vx;
+        if (Lands(x, y + bottom, ny + bottom)) return true;
+        y = ny;
+    }
+    return false;
+}
+/* Down toward x: fast falling, if that lands on the stage. */
+static void FallToward(FighterData *mate, float x, Input *in) {
+    float s = Clamp((x - mate->phys.pos.X) * .1f, -1, 1);
+    in->lx = StickValue(s);
+    if (mate->phys.self_vel.Y < 0 && FastFallLands(mate, s)) in->ly = -128;
+}
+
+/* Off the stage, the stick that drifts home, or under the ledges' height, to
+ * just outside the nearer one: under the stage, there's no way back up. */
+static s8 DriftBack(FighterData *mate) {
+    float x = mate->phys.pos.X, to = layout.mate.X;
+    if (mate->phys.pos.Y < layout.floor)
+        to = x > (layout.left + layout.right) * .5f ? layout.right + BODY_RADIUS * 2 : layout.left - BODY_RADIUS * 2;
+    return StickValue((to - x) * .1f);
+}
+static bool UnderStage(FighterData *mate) {
+    float x = mate->phys.pos.X;
+    return mate->phys.air_state && mate->phys.pos.Y < layout.floor && x > layout.left && x < layout.right;
+}
+
 /* In the air with nothing to hit: drift home and fast fall, so it's back on
- * the ground, where it has every option, as soon as it can be. */
+ * the ground, where it has every option, as soon as it can be. Off the stage,
+ * it recovers instead (TeammateThink), once its aerial is over. */
 static void FallHome(FighterData *mate, Input *in) {
-    in->lx = StickValue((layout.mate.X - mate->phys.pos.X) * .1f);
-    if (mate->phys.self_vel.Y < 0) in->ly = -128;
+    if (OffStage(mate)) {
+        in->lx = DriftBack(mate);
+        control.recovering = true;
+    } else {
+        FallToward(mate, layout.mate.X, in);
+    }
 }
 static void GoHome(FighterData *mate, int category, Input *in) {
     if (category == CAT_GROUND) WalkHome(mate, in);
@@ -936,6 +1043,17 @@ static bool PassToMate(const Path *path, FighterData *hmn, FighterData *mate) {
     return (end - start) * Sign(at - start) >= PASS_TRAVEL && fabs(end - at) <= MATE_AREA;
 }
 
+/* How far your teammate can go `way` (-1 or 1) before the ledge. */
+static float RoomAhead(FighterData *mate, int way) {
+    return way > 0 ? layout.right - mate->phys.pos.X : mate->phys.pos.X - layout.left;
+}
+/* On the ground toward a spot `way`'s way: a run, or near a ledge a walk,
+ * which stops at it instead of running off. */
+static void Approach(FighterData *mate, int way, Input *in) {
+    if (RoomAhead(mate, way) > LEDGE_RUN_ROOM) in->lx = way * 127;
+    else if (mate->state_id != ASID_DASH && mate->state_id != ASID_RUN) in->lx = way * WALK_STICK;
+}
+
 static Path path;
 static void Intercept(FighterData *hmn, FighterData *mate, FighterData *enemy, int category, Input *in) {
     PredictEnemy(enemy, &path);
@@ -947,24 +1065,44 @@ static void Intercept(FighterData *hmn, FighterData *mate, FighterData *enemy, i
     // Not passed yet: back to its spot, ready for where your next hit sends it.
     // A jump already started goes ahead.
     if (category != CAT_KNEEBEND && !volley.to_mate) {
+        control.chasing = false;
         GoHome(mate, category, in);
         return;
     }
     int facing = mate->facing_direction > 0 ? 1 : -1;
     switch (category) {
         case CAT_GROUND: {
+            Plan nearest, plan = PlanFromGround(mate, &path, &nearest);
             if (facing != layout.facing) {
-                in->lx = layout.facing * TURN_STICK;
+                // Turned around to chase a pass going past it: on toward it
+                // until standing still would do, then stop and turn back. (A
+                // jump now would be the wrong way around.)
+                if (control.chasing && nearest.valid && Sign(nearest.stick) == facing && !(plan.valid && plan.wait))
+                    Approach(mate, facing, in);
+                else if (!control.chasing || fabs(mate->phys.self_vel.X) <= .05f) {
+                    control.chasing = false;
+                    in->lx = layout.facing * TURN_STICK;
+                }
                 break;
             }
-            Plan nearest, plan = PlanFromGround(mate, &path, &nearest);
+            control.chasing = false;
             if (plan.valid) {
-                if (!plan.wait) PressJump(mate, in, plan.full, plan.stick);
-            } else if (nearest.valid && Sign(nearest.stick) == facing) {
-                // Too far ahead: run there. It can't run backward, but it can drift.
-                in->lx = facing * 127;
+                if (!plan.wait) {
+                    PressJump(mate, in, plan.full, plan.stick);
+                    control.planned_hit = frame + plan.at;
+                }
+            } else if (nearest.valid && Sign(nearest.stick) == facing && RoomAhead(mate, facing) > HOME_SLACK) {
+                // Too far ahead: go there.
+                Approach(mate, facing, in);
+            } else if (nearest.valid && Sign(nearest.stick) != facing && nearest.wait >= CHASE_FRAMES &&
+                       RoomAhead(mate, -facing) > HOME_SLACK) {
+                // Behind it, with time to turn around and back: go there.
+                control.chasing = true;
+                Approach(mate, -facing, in);
             } else if (nearest.valid && !nearest.wait) {
+                // Out of reach: it jumps anyway, and drifts its farthest.
                 PressJump(mate, in, nearest.full, Clamp(nearest.stick, -1, 1));
+                control.planned_hit = frame + nearest.at;
             }
             break;
         }
@@ -978,9 +1116,20 @@ static void Intercept(FighterData *hmn, FighterData *mate, FighterData *enemy, i
             // would skip the jump's first frame, so it waits one.
             Plan plan = PlanInAir(mate, &path, control.lifted_at == frame ? 1 : 0);
             if (!plan.valid) {
-                // Nothing to hit from this jump: down to the ground, toward where it lands.
-                in->lx = StickValue((path.body[path.frames].X - mate->phys.pos.X) * .1f);
-                if (mate->phys.self_vel.Y < 0) in->ly = -128;
+                // A long jump's hit can be past what's planned in the air:
+                // until then, the jump's drift.
+                if (control.planned_hit - frame > AIR_PLAN_FRAMES) {
+                    in->lx = StickValue(control.stick);
+                    break;
+                }
+                // Nothing to hit from this jump: down to the ground, toward
+                // where it lands. Off the stage, back to it.
+                if (OffStage(mate)) {
+                    in->lx = DriftBack(mate);
+                    control.recovering = true;
+                    break;
+                }
+                FallToward(mate, path.body[path.frames].X, in);
                 break;
             }
             in->lx = StickValue(plan.stick);
@@ -1037,9 +1186,29 @@ static void TeammateThink(FighterData *hmn, FighterData *mate, FighterData *enem
         }
     }
     if (category == CAT_GROUND) control.jump_at = -1;
-    if (phase == PHASE_SERVE) Serve(mate, category, &in);
+    /* Off the stage with nothing to hit, it recovers with recovery.c, as
+     * Edgeguard's CPU does, until it's back on the ground: even if that's too
+     * late and it falls. Until then its aerial plays out, drifting back, and
+     * from under the stage it drifts out first: recovery.c takes anywhere
+     * between the ledges for over the stage, and drifts in. */
+    if (mate->phys.air_state == 0 && !OnLedge(mate)) control.recovering = control.recovery_began = false;
+    if (category == CAT_BUSY && OffStage(mate)) control.recovering = true;
+    if (control.recovering) in.lx = DriftBack(mate);
+    else if (phase == PHASE_SERVE) Serve(mate, category, &in);
     else if (phase == PHASE_VOLLEY && volley.last == TOUCH_YOU && AerialKnown()) Intercept(hmn, mate, enemy, category, &in);
     else GoHome(mate, category, &in);
+    if (control.recovering && category != CAT_AERIAL && !UnderStage(mate)) {
+        GOBJ *gobj = Fighter_GetGObj(mate_ply);
+        if (!control.recovery_began) {
+            control.recovery_began = true;
+            ResetRecoveryPlans();
+            Fighter_ZeroCPUInputs(mate);
+            mate->cpu.held = 0;
+            mate->cpu.lstickX = mate->cpu.lstickY = mate->cpu.cstickX = mate->cpu.cstickY = 0;
+        }
+        Recovery_Think(gobj, RecoveryMenuOptFlags(gobj));
+        return;
+    }
 
     /* L-cancel: an R within 7 frames of landing halves the aerial's landing lag
      * (ftCo_LandingAir_Enter checks the frames since the last L or R, x67F).
