@@ -1110,7 +1110,7 @@ static void CreateHUD(void) {
         return;
     }
     AddRow(hud_text, &White, 1);
-    AddRow(records_text, &Gold, SMALL_SCALE);
+    AddRow(records_text, &White, SMALL_SCALE);
 }
 
 // Whether a row shows something else now; it's redrawn only then.

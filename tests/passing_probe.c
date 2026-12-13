@@ -29,7 +29,7 @@ static int loads, saves, sfx, hud_percent[PLAYERS], randi;
 static Text hud[ROW_COUNT];
 static int texts, added[ROW_COUNT];
 static char row_text[ROW_COUNT][48];
-static GXColor counter_color;
+static GXColor counter_color, records_color;
 
 /* The teammate's aerial: one hitbox, forward and up from its feet. */
 static struct aerial_script {
@@ -147,7 +147,7 @@ Text *Text_CreateText(int sis, int canvas) { return &hud[texts++ % ROW_COUNT]; }
 int Text_AddSubtext(Text *text, float x, float y, char *string, ...) { return added[text - hud]++ % ROW_SUBTEXTS; }
 void Text_SetScale(Text *text, int subtext, float x, float y) { }
 void Text_SetColor(Text *text, int subtext, GXColor *color) {
-    if (text == &hud[ROW_COUNTER] && subtext == ROW_FOREGROUND) counter_color = *color;
+    if (subtext == ROW_FOREGROUND) *(text == &hud[ROW_COUNTER] ? &counter_color : &records_color) = *color;
 }
 void Text_SetText(Text *text, int subtext, const char *fmt, ...) {
     if (subtext != ROW_FOREGROUND) return;
@@ -576,6 +576,7 @@ int TestPassInfo(int key) {
     case 45: return escape.dir;
     case 46: return mate_jumps;
     case 47: return plain_landings;
+    case 48: return records_color.r << 16 | records_color.g << 8 | records_color.b;
     }
     return -1;
 }

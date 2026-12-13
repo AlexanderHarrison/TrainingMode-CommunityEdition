@@ -386,6 +386,8 @@ class PassingTests(unittest.TestCase):
         self.assertEqual((e.place(0), e.place(1)), ((320, 70, 1), (320, 443, 1)))
         self.assertEqual([e.m.call('TestPassPlace', row, 3) for row in range(2)], [0, 0])
         self.assertEqual(e.hud(), ['Hits: 0', 'Session Best Frozen %: --  Previous: --'])
+        # White, so it isn't mistaken for a controller port's color.
+        self.assertEqual((e.info(31), e.info(48)), (WHITE, WHITE))
 
     def test_a_drop_ends_the_volley_then_restarts_with_previous_and_session_best(self):
         e = Event()
