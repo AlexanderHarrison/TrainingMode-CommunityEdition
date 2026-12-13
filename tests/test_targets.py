@@ -23,8 +23,13 @@ OPT_FREEPRACTICE, OPT_SIZE, OPT_COMBO_SIZE, OPT_SHDL, OPT_FULL_HOP = 3, 4, 5, 6,
 OPT_LINES, OPT_SH_COLOR, OPT_FH_COLOR, OPT_LOW_LINE, OPT_DOUBLE_JUMP = 8, 9, 10, 11, 12
 OPT_POINTERS, OPT_COUNTER, OPT_DEFAULTS = 13, 14, 15
 FIFO, GX_LINES, GX_TRIANGLEFAN, GX_LINESTRIP = 0xCC008000, 0xA8, 0xA0, 0xB0
-# A target: its four ticks (Target Pointers) in one batch, then the bullseye's four discs.
-TARGET_BATCHES = [(GX_LINES, 16, 18, 1)] + [(GX_TRIANGLEFAN, 22, 0, 1)] * 4
+# A target: its four ticks (Target Pointers) in one batch, then the bullseye's discs, each over the
+# last: its black rim, then its red and white bands, three when Tiny and five at the other sizes
+# (Break the Targets' three red rings). TARGET_BATCHES is a Tiny target's.
+TICKS, DISC = (GX_LINES, 16, 18, 1), (GX_TRIANGLEFAN, 22, 0, 1)
+BANDS = (3, 5, 5)  # Tiny, Small, Actual Size.
+TARGET_BATCHES = [TICKS] + [DISC] * (1 + BANDS[0])
+BLACK, RED, WHITE = (0, 0, 0, 255), (230, 32, 32, 255), (255, 255, 255, 255)
 # Hop Peak Lines' colors: the OSD palette's White to Lavender (osd_style.c and .h), each line
 # its row's color, Sky Blue and Gray by default, darker over the main floor, as picked over the
 # side platforms and lighter over the top platform, at alpha 230 premultiplied.
@@ -1704,13 +1709,22 @@ class TargetEventTests(unittest.TestCase):
                 # The bullseye's rim and ticks go with it, the ticks as long as ever.
                 m.place(30, 40)
                 batches, vertices = m.draw()
-                self.assertEqual(batches[-5:], TARGET_BATCHES)
-                ticks = vertices[-16 - 4 * 22:-4 * 22]
+                discs = 1 + BANDS[size]
+                self.assertEqual(batches[-1 - discs:], [TICKS] + [DISC] * discs)
+                ticks = vertices[-16 - discs * 22:-discs * 22]
                 self.assertEqual({(round(x - 30, 3), round(y - 40, 3)) for x, y, _, _ in ticks[:8]},
                                  {(d * sx, d * sy) for d in (round(radius + 1, 3), round(radius + 3.5, 3))
                                   for sx, sy in ((1, 0), (-1, 0), (0, 1), (0, -1))})
-                rim = vertices[-4 * 22 + 1]
-                self.assertAlmostEqual(rim[0] - 30, radius + .25, delta=.001)  # cos(0) is 1 in the probe.
+                # Each disc's center, then its edge at angle 0 (cos(0) is 1 in the probe): the rim,
+                # then bands of equal width, red outermost and in the middle, so a Tiny target has
+                # two red rings and the bigger ones Break the Targets' three.
+                drawn = [(vertices[at][3], round(vertices[at + 1][0] - 30, 3))
+                         for at in range(len(vertices) - discs * 22, len(vertices), 22)]
+                bands = BANDS[size]
+                self.assertEqual(drawn, [(BLACK, round(radius + .25, 3))] +
+                                 [((WHITE if i % 2 else RED), round(radius * (bands - i) / bands, 3))
+                                  for i in range(bands)])
+                self.assertEqual([color for color, _ in drawn].count(RED), 2 if size == TINY else 3)
 
     def test_a_laser_touching_two_targets_breaks_the_one_it_reached_first(self):
         m = self.start(free_practice=1, full_hop=FH_HI_HI_LOW, combo_size=ACTUAL)

@@ -886,12 +886,15 @@ static void DrawTicks(Vec2 c, float radius) {
             GFX_AddVtx(c.X + ticks[i][0] * r, c.Y + ticks[i][1] * r, 0, TargetWhite);
         }
 }
+/* Red and white bands of equal width, red outermost and in the middle: three
+ * red rings like Break the Targets' targets, but two at Tiny, where five bands
+ * would be too thin to see. */
 static void DrawTarget(Vec2 c, float radius) {
     if (Options_Main[OPT_POINTERS].val) DrawTicks(c, radius);
     Disc(c, radius + EDGE, TargetEdge);
-    Disc(c, radius, TargetRed);
-    Disc(c, radius * 2 / 3, TargetWhite);
-    Disc(c, radius / 3, TargetRed);
+    int bands = radius > TargetRadii[0] ? 5 : 3;
+    for (int i = 0; i < bands; ++i)
+        Disc(c, radius * (bands - i) / bands, i % 2 ? TargetWhite : TargetRed);
 }
 // A white ring that grows and fades where a target broke.
 static void DrawPop(struct pop *pop) {
