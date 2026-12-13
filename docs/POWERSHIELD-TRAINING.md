@@ -25,6 +25,7 @@ of the six legal stages, from the stage select or **Change Stage**. See
 | Strict Powershield OSD | Off; shared with Powershield Powershielded Laser |
 | Suppress Global OSDs | Off |
 | Laser Recovery Cue | On |
+| CPU Hop Peak Lines | Off; or a line color for the CPU's hop lines ([below](#cpu-hop-peak-lines)) |
 
 Direction shortcuts also save the selected direction. Changing one random-delay
 bound, or one height bound, adjusts the other when necessary and saves both.
@@ -496,14 +497,38 @@ Still to check in game:
   the laser can come a frame off; the lasers come before it.
 - Fountain's moving platforms under Falco, and the start spots on each stage.
 
+## CPU Hop Peak Lines
+
+**CPU Hop Peak Lines** (T11, saved), under Laser Recovery Cue, is Off (the
+default) or one of the 15 line colors, White to Lavender. Picking a color draws
+the CPU's short hop and full hop lines over the main floor and each platform:
+for Falco the highest laser each hop can shoot, and for Samus where a super
+missile fired at the hop's peak flies (32.67 and 44.38 over the floor). They're
+[Hop Peak Lines'](JUMP-LINES.md) hop lines, measured the same way from the CPU's
+live attributes and drawn the same way, the full hop's dashes longer and
+sparser than the short hop's and both darker over the main floor and lighter
+over the top platform, but both in the one color you pick, so they stand apart
+from your own Hop Peak Lines (You). There's no double jump line. They draw
+behind the fighters, and while paused, and a change shows on the next frame.
+The row's description names the CPU's shot.
+
+`CPULinesTests` check the row's values and saving, that the lines draw behind
+the fighters (GX link 4, pass 0), and every vertex of Falco's and Samus's lines
+on Battlefield and Final Destination against `scripts/laser_heights.py` and
+`scripts/samus_missile.py`. Still to check in game: the lines' heights and
+colors for both CPUs on each legal stage, that Falco's lasers and Samus's
+missiles from a hop's peak fly along them, and the color saving.
+
 ## Persistence and verification
 
 Since T11 Laser Height's range keeps word 16's bits 14-16 for its old values
 and takes word 88's bit 31 for the rest (`TMPowershieldHeight`), Laser Pattern
 is word 88's bits 28-30 and Falco Position word 80's bits 0-2 (Falco Location is
 whether the position is a platform), each with no version bump: their defaults
-are stored as 0, and only a version 26 or later record owns them. See the
-[save map](../notes/SAVE-DATA-MEMORY-MAP.md).
+are stored as 0, and only a version 26 or later record owns them. CPU Hop Peak
+Lines had no room in the record, so `TYEX` version 29 claimed score slot 18
+(`0x1AB8`) as a second global word, and it's that word's bits 0-3, Off as 0.
+See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#second-global-word-0x1ab80x1abb).
 
 Append-only settings field 31 owns ten preferences in four new extension bytes.
 `TYEX` **version 8** owns 20 bytes (`0x1AE0..0x1AF3`), up from 16. It stays within

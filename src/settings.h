@@ -342,6 +342,7 @@ enum TMPowershieldPreference {
     TM_PS_SAMUS_PATTERN, /* T11: word 84 bits 29-30 (version 25, no bump). Short Hop, the default, is stored as 0. */
     TM_PS_LASER_PATTERN, /* T11: word 88 bits 28-30 (version 26, no bump). Short Hop, the default, is stored as 0. */
     TM_PS_POSITION, /* T11: word 80 bits 0-2 (version 26, no bump). Falco's start, Ground or Platforms; Right, the default, is 0. */
+    TM_PS_CPU_LINES, /* CPU Hop Peak Lines, T11: the second global word's bits 0-3 (version 29). Off, the default, is 0; 1 to 15 a line color (LineColorText). */
     TM_PS_PREF_COUNT
 };
 enum TMPowershieldSamusPattern { TM_PS_SAMUS_SHORT_HOP, TM_PS_SAMUS_PLATFORM, TM_PS_SAMUS_RANDOM, TM_PS_SAMUS_PATTERN_COUNT };

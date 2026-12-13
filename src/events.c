@@ -1200,8 +1200,9 @@ unsigned Events_ScoreIndex(unsigned page, unsigned event) {
     /* Combo Training (5, slot 10), SDI Training (8, slot 13) and Ledgetech
      * Training (10, slot 15) save theirs in the legacy event code; no other
      * General Tech event ever saved one. Ledgechase (16) had slot 50, which is
-     * the TYEX extension's since T11, and slot 19 (event 14's) holds its
-     * global flags since T11 (TM_GLOBALS_OFFSET). */
+     * the TYEX extension's since T11, slot 19 (event 14's) holds its
+     * global flags since T11 (TM_GLOBALS_OFFSET), and slot 18 (event 13's)
+     * its second global word (TM_GLOBALS2_OFFSET). */
     if (page == 1)
         return event == 5 || event == 8 || event == 10 ? 5 + event : UINT32_MAX;
     /* No Character-specific or Doubles event saves a score: slots 21..27 were

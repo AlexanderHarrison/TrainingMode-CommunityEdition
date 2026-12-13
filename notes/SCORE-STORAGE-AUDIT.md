@@ -1,6 +1,6 @@
 # Spare event-score storage audit
 
-**Current capacity (T11, December 4, 2026):** `TYEX` version 28 owns all 92 bytes of slots 28..50 (`0x1AE0..0x1B3B`), with no spare bits inside, the event name colors in the 32 bytes below them, slots 20..27 (`0x1AC0..0x1ADF`), and a word of global flags below those, slot 19 (`0x1ABC..0x1ABF`). Of the 28 original score slots, only 7 are written, 8 hold the colors and 1 the global flags, so 12 (48 bytes) are free but not yet claimed. See [T11: which score slots are written](#t11-which-score-slots-are-written) and the [save data memory map](SAVE-DATA-MEMORY-MAP.md#free-score-slots). Everything after that section is the October 2026 audit, and its version-specific totals are historical.
+**Current capacity (T11, December 13, 2026):** `TYEX` version 29 owns all 92 bytes of slots 28..50 (`0x1AE0..0x1B3B`), with no spare bits inside, the event name colors in the 32 bytes below them, slots 20..27 (`0x1AC0..0x1ADF`), a word of global flags below those, slot 19 (`0x1ABC..0x1ABF`), and a second global word below that, slot 18 (`0x1AB8..0x1ABB`). Of the 28 original score slots, only 7 are written, 8 hold the colors and 2 the global words, so 11 (44 bytes) are free but not yet claimed. See [T11: which score slots are written](#t11-which-score-slots-are-written) and the [save data memory map](SAVE-DATA-MEMORY-MAP.md#free-score-slots). Everything after that section is the October 2026 audit, and its version-specific totals are historical.
 
 ## T11: which score slots are written
 

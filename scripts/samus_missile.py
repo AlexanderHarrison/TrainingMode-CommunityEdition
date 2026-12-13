@@ -77,7 +77,8 @@ def apex(v, gravity):
 def missile(iso):
     """Samus's super missile: the cannon's height over TopN on the frame it spawns, that
     frame, and her lines above the floor (short hop, full hop, highest double jump) and the
-    double jump's above where she jumps from, each a missile from the jump's apex."""
+    double jump's above where she jumps from, each a missile from the jump's apex, and her
+    jump attributes (jump_tops.Fighter's attr)."""
     co = f.archive(f.read_file(iso, 'PlCo.dat'))
     ft = jump_tops.Fighter(iso, jump_tops.CAST[SAMUS], SAMUS, co)
     assert ft.anim(SUPER_MISSILE_AIR)[0] == 50, 'not the aerial super missile'
@@ -88,7 +89,7 @@ def missile(iso):
     dj_rise = laser_heights.rise(a['jump_v'] * a['air_jump_mult'], a['gravity'])
     return {'cannon': cannon, 'frame': frame, 'short_apex': short, 'full_apex': full, 'dj_rise': dj_rise,
             'short': short + cannon, 'full': full + cannon, 'double': dj_rise + cannon,
-            'highest': full + dj_rise + cannon}
+            'highest': full + dj_rise + cannon, 'attr': a}
 
 
 def main():

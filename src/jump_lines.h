@@ -2,7 +2,8 @@
 #define TM_JUMP_LINES_H
 /* Hop Peak Lines and Double Jump Height, for any character. Shared by Target
  * Practice and Grabs-ercise, whose Jump Lines submenu saves to Target
- * Practice's rows, and the global Hop Peak Lines (You). Fox's and Falco's
+ * Practice's rows, the global Hop Peak Lines (You), and Powershield
+ * Training's CPU Hop Peak Lines (its CPU's hops alone). Fox's and Falco's
  * lines are their lasers (laser_jumps.h): where a laser shot at the jump's
  * peak flies. Samus's (T11) are her super missile's the same way
  * (SAMUS_MISSILE_RISE). Everyone else's are the top of

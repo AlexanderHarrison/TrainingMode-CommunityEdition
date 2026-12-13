@@ -1,6 +1,6 @@
 # Jump Lines
 
-Target Practice's **Hop Peak Lines** and **Double Jump Height**, for any character. [Target Practice](TARGET-PRACTICE.md#hop-peak-lines) draws them for Fox and Falco, at the height a laser shot at a jump's peak flies. **Grabs-ercise**'s **Jump Lines** submenu draws them for whoever you play: Fox and Falco get the same laser lines, Samus lines where her super missile flies, and everyone else gets lines at the top of the character at each jump's peak. The code is `src/jump_lines.h`, which both events include, and the global [Hop Peak Lines (You)](#hop-peak-lines-you-in-any-match) draws them in any match.
+Target Practice's **Hop Peak Lines** and **Double Jump Height**, for any character. [Target Practice](TARGET-PRACTICE.md#hop-peak-lines) draws them for Fox and Falco, at the height a laser shot at a jump's peak flies. **Grabs-ercise**'s **Jump Lines** submenu draws them for whoever you play: Fox and Falco get the same laser lines, Samus lines where her super missile flies, and everyone else gets lines at the top of the character at each jump's peak. The code is `src/jump_lines.h`, which both events include, the global [Hop Peak Lines (You)](#hop-peak-lines-you-in-any-match) draws them in any match, and Powershield Training's [CPU Hop Peak Lines](POWERSHIELD-TRAINING.md#cpu-hop-peak-lines) draws its CPU's two hop lines.
 
 ## Grabs-ercise's Jump Lines submenu
 
@@ -15,6 +15,10 @@ They're Target Practice's saved rows, so changing one in either event changes it
 ## Hop Peak Lines (You), in any match
 
 **Hop Peak Lines (You)** (Off / On, saved), on the Global Overlays & Gameplay page under the Threat Lines rows and in Training Lab's Global Settings, draws the Hop Peak Lines and their dotted top line for every human player's character in any match on the six legal stages, VS mode and the Lab included, in the line colors legend's Short Hop, Full Hop and Double Jump Lines colors (the same settings as the events' color rows). With two humans each gets theirs, the way each gets their own OSDs, and two on the same character share one set. Zelda's and Sheik's swap as they transform. They're drawn the events' way, behind the fighters and items ([Drawing](#drawing)), by `src/player_overlays_game.c`. It leaves Target Practice and Grabs-ercise alone, which draw their own while their row or this one is On. It doesn't draw Double Jump Height. See DEVELOPMENT.md's "Hop Peak Lines (You) and Up-B Overlay (You)" for the code.
+
+## Powershield Training's CPU hop lines
+
+Powershield Training's **CPU Hop Peak Lines** (Off or a color, saved) draws the CPU's short hop and full hop lines, Falco's lasers or Samus's super missiles, measured and drawn as here but both in the color you pick, so they stand apart from your own, and with no double jump line. See [Powershield Training](POWERSHIELD-TRAINING.md#cpu-hop-peak-lines).
 
 ## The heights
 

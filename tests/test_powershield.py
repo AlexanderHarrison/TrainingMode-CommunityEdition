@@ -470,6 +470,12 @@ RISING = 34.54
 # Menu rows.
 ROW_CHARACTERS, ROW_STAGE, ROW_HEIGHT, ROW_HEIGHT_MAX, ROW_LASER_PATTERN, ROW_PATTERN = 0, 1, 5, 6, 7, 8
 ROW_DIRECTION, ROW_LOCATION, ROW_POSITION, ROW_MOVEMENT, ROW_STRICT, ROW_OVERLAY = 9, 10, 11, 12, 15, 17
+ROW_CPU_LINES = 18
+# CPU Hop Peak Lines (T11): TM_PS_CPU_LINES, saved as Off (0) or a line color plus one
+# (LineColorText). The CPU's kinds (FTKIND_*), and the lines' GX link and batch shape.
+CPU_LINES = 13
+KIND_SAMUS, KIND_FALCO = 13, 22
+MATCHGX_4, GX_LINES = 4, 0xA8
 
 
 class StageCase(unittest.TestCase):
@@ -1119,6 +1125,150 @@ class FalcoTests(StageCase):
         self.assertEqual(self.m.call('TestPSPreference', POSITION), POS_LEFT_PLAT)
 
 
+class CPULinesTests(StageCase):
+    """CPU Hop Peak Lines (T11): the CPU's Hop Peak Lines, its short hop's and full hop's
+    alone (Falco's lasers, Samus's super missiles), over each floor in the row's one color."""
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        import sys
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import laser_heights
+        import samus_missile
+        import test_targets
+        from peak_dashes import HOPS, dashes
+        cls.tt, cls.hops, cls.dashes = test_targets, HOPS, staticmethod(dashes)
+        with open(ROOT / 'melee.iso', 'rb') as iso:
+            falco = laser_heights.Fighter(iso, 'Falco')
+            samus = samus_missile.missile(iso)
+        a, c = falco.attr, falco.constants()
+        # Each CPU's jump attributes from the ISO, and its lines above the floor.
+        cls.cpus = {KIND_FALCO: (a, [laser_heights.peak_laser(a, c, a[v])[0] for v in ('hop_v', 'jump_v')]),
+                    KIND_SAMUS: (samus['attr'], [samus['short'], samus['full']])}
+
+    def setUp(self):
+        super().setUp()
+        from unicorn import UC_HOOK_MEM_WRITE
+        self.m.cpu.mem_map(0xCC008000, 0x1000)
+        self.fifo = []
+        self.m.cpu.hook_add(UC_HOOK_MEM_WRITE, lambda cpu, access, address, size, value, user:
+                            self.fifo.append((size, value & 0xFFFFFFFF)), begin=0xCC008000, end=0xCC008003)
+
+    def lines(self, key): return self.row_signed(self.m.call('TestPSLines', key))
+    @staticmethod
+    def row_signed(value): return value - (1 << 32) if value >= 1 << 31 else value
+
+    def start(self, kind=KIND_FALCO, color=0, stage=LEGAL[1]):
+        """A match on Battlefield (or `stage`) with this CPU, its attributes from the ISO, and
+        the row's saved value."""
+        lines = self.stage(*stage)
+        self.m.call('TestPSSetPreference', CPU_LINES, color)
+        self.match(samus=kind == KIND_SAMUS)
+        a = self.cpus[kind][0]
+        self.m.call('TestPSCPUJumps', kind, *[round(a[k] * 10000) for k in
+                                              ('hop_v', 'jump_v', 'air_jump_mult', 'gravity', 'terminal')])
+        return lines
+
+    def draw(self, pass_=0):
+        """The batches the lines' GX link starts on a pass, (shape, count, width, no depth), and
+        its vertices, each (x, y, z, color)."""
+        self.fifo.clear()
+        count = self.m.call('TestPSDrawLines', pass_)
+        batches = [tuple(self.row_signed(self.m.call('TestPSDrawInfo', i, k)) for k in range(4)) for i in range(count)]
+        vertices = []
+        for at in range(0, len(self.fifo), 7):
+            sizes, values = zip(*self.fifo[at:at + 7])
+            self.assertEqual(sizes, (4, 4, 4, 1, 1, 1, 1))
+            vertices.append((*struct.unpack('>3f', struct.pack('>3I', *values[:3])), tuple(values[3:])))
+        return batches, vertices
+
+    def peak_floors(self, lines):
+        """PeakFloors' floors on these native lines: the main floor from blast zone to blast
+        zone (dark), and each platform FindPlatform finds over it, a side one from the blast
+        zone to the middle (base), the top one across (light)."""
+        left, right = -224, 224
+        ground = max(ay + (by - ay) * (0 - ax) / (bx - ax) for ax, ay, bx, by, plat in lines
+                     if not plat and ax <= 0 <= bx)
+        out = [(left, right, ground, self.tt.DARK)]
+        for side in (-1, 0, 1):
+            found = [(ax, ay, bx, by) for ax, ay, bx, by, plat in lines if plat and bx - ax >= 10 and
+                     ((ax + bx) / 2 < -10 if side < 0 else (ax + bx) / 2 > 10 if side > 0 else ax <= 0 <= bx)]
+            if not found:
+                continue
+            ax, ay, bx, by = (min(found, key=lambda l: abs(l[0] + l[2])) if side else
+                              max(found, key=lambda l: (l[1] + l[3]) / 2))
+            y = (ay + by) / 2
+            if y >= ground + 1:
+                out.append((0 if side > 0 else left, 0 if side < 0 else right, y,
+                            self.tt.BASE if side else self.tt.LIGHT))
+        return out
+
+    def test_the_row_is_off_by_default_and_lists_off_then_the_line_colors(self):
+        self.start()
+        self.assertEqual((self.lines(7), self.m.call('TestPSPrefRow', CPU_LINES)), (ROW_CPU_LINES, ROW_CPU_LINES))
+        self.assertEqual(self.text(self.row(ROW_CPU_LINES, 2)), 'CPU Hop Peak Lines')
+        self.assertEqual((self.row(ROW_CPU_LINES, 1), self.row(ROW_CPU_LINES, 4)), (0, 16))
+        values = [self.text(self.m.call('TestPSRowValue', ROW_CPU_LINES, i)) for i in range(16)]
+        self.assertEqual(values, ['Off'] + self.tt.LINE_NAMES[:15])
+        self.assertEqual(self.draw(), ([], []))  # Off draws nothing.
+        # A saved color loads with the match, and a change saves it and draws at once.
+        self.start(color=5)
+        self.assertEqual(self.row(ROW_CPU_LINES, 1), 5)
+        self.m.call('TestPSChoice', CPU_LINES, 9)
+        self.assertEqual(self.m.call('TestPSPreference', CPU_LINES), 9)
+        self.assertEqual(len(self.draw()[0]), 1)
+        self.m.call('TestPSChoice', CPU_LINES, 0)
+        self.assertEqual((self.m.call('TestPSPreference', CPU_LINES), self.draw()), (0, ([], [])))
+
+    def test_the_lines_draw_behind_the_fighters_on_pass_0(self):
+        before = self.lines(2)
+        self.start(color=3)
+        self.assertEqual(self.lines(2), before + 1)  # One gobj a match,
+        self.assertEqual((self.lines(0), self.lines(1), self.lines(3)), (MATCHGX_4, 255, 1))  # on link 4.
+        for pass_ in (1, 2):
+            self.assertEqual(self.draw(pass_), ([], []))
+        self.m.call('TestPSPause', 1)  # Paused too.
+        self.assertEqual(len(self.draw()[0]), 1)
+
+    def test_falcos_and_samuss_lines_are_their_shots_over_each_floor_in_the_rows_color(self):
+        for kind, color in ((KIND_FALCO, 3), (KIND_SAMUS, 8)):
+            with self.subTest(kind=kind):
+                lines = self.start(kind, color + 1)
+                batches, vertices = self.draw()
+                self.assertEqual(self.lines(4), kind)
+                hops = [self.lines(5) / 10000, self.lines(6) / 10000]
+                for got, want in zip(hops, self.cpus[kind][1]):
+                    self.assertAlmostEqual(got, want, delta=.001)
+                want = []
+                floors = self.peak_floors(lines)
+                self.assertEqual(len(floors), 4)  # Battlefield: the floor and three platforms.
+                for left, right, y, shade in floors:
+                    rgba = self.tt.line_color(color, shade)
+                    for hop, pattern in zip(hops, self.hops):
+                        for s, e in self.dashes(left, right, pattern):
+                            want += [(s, y + hop, rgba), (e, y + hop, rgba)]
+                self.assertEqual(batches, [(GX_LINES, len(want), 12, 1)])  # One batch, 2 pixels, no depth test.
+                self.assertEqual(len(vertices), len(want))
+                for (x, y, z, rgba), (wx, wy, wrgba) in zip(vertices, want):
+                    self.assertAlmostEqual(x, wx, delta=.002)
+                    self.assertAlmostEqual(y, wy, delta=.002)
+                    self.assertEqual((z, rgba), (0, wrgba))
+
+    def test_final_destination_has_only_the_main_floors_lines(self):
+        self.start(KIND_SAMUS, 2, stage=LEGAL[0])
+        batches, vertices = self.draw()
+        want = sum(2 * len(self.dashes(-224, 224, pattern)) for pattern in self.hops)
+        self.assertEqual(batches, [(GX_LINES, want, 12, 1)])
+        self.assertEqual({v[3] for v in vertices}, {self.tt.line_color(1, self.tt.DARK)})
+
+    def test_the_row_names_the_cpus_shot(self):
+        self.start(KIND_FALCO)
+        self.assertEqual(self.text(self.row(ROW_CPU_LINES, 6)), "Off, or a color for lines where Falco's laser flies")
+        self.start(KIND_SAMUS)
+        self.assertEqual(self.text(self.row(ROW_CPU_LINES, 6)), "Off, or a color for lines where Samus's missile flies")
+        self.assertEqual(self.text(self.row(ROW_CPU_LINES, 7)), "from her short hop's and full hop's peaks, over each")
+
+
 class NativePowershieldTests(unittest.TestCase):
     def setUp(self):
         self.m=NativeMachine();self.functions=self.m.load_services()
@@ -1254,13 +1404,15 @@ class NativePowershieldTests(unittest.TestCase):
         event,menu,menu_data,event_data=0x805D0800,0x805D1000,0x805D2000,0x805D3000
         m.cpu.mem_write(event+0x2C,struct.pack('>I',event_data))
         m.cpu.mem_write(menu+0x2C,struct.pack('>I',menu_data))
-        texts=[];updates=[];subtexts={}
+        texts=[];updates=[];subtexts={};links=[]
         def string(address):return bytes(m.cpu.mem_read(address,96)).split(b'\0',1)[0].decode()
         def engine(cpu,address,size,_):
             r=lambda n:cpu.reg_read(fixtures.gpr(n))
             if address==0x80380358:cpu.reg_write(fixtures.gpr(3),0x805F8000)
             elif address==0x80034110:cpu.reg_write(fixtures.gpr(3),self.obj)
             elif address==0x803A611C:cpu.reg_write(fixtures.gpr(3),7)
+            elif address==0x803901F0:cpu.reg_write(fixtures.gpr(3),0x805F9000)  # GObj_Create: CPU Hop Peak Lines'.
+            elif address==0x8039069C:links.append((r(3),r(5),r(6)))  # GObj_AddGXLink.
             elif address==0x803A6754:
                 text=0x80600000+len(texts)*0x1000;texts.append(text);subtexts[text]=0
                 cpu.reg_write(fixtures.gpr(3),text)
@@ -1279,6 +1431,7 @@ class NativePowershieldTests(unittest.TestCase):
             m.cpu.mem_write(variables+8,struct.pack('>II',event,menu))
             m.call(event_functions[0],event)
             self.assertEqual(len(texts),2)
+            self.assertEqual(links,[(0x805F9000,4,255)])  # The lines' gobj, on GX link 4.
             m.cpu.mem_write(self.item+0x10,struct.pack('>I',55))  # Falco laser.
             m.call(0x80077464,self.item,self.hit,self.ft)
             m.call(event_functions[1])
