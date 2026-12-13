@@ -23,7 +23,8 @@ TEXT = 'double-jump-height.txt'
 TITLE = 'Double Jump Height (Slippi NTSC 1.02)'
 DESCRIPTION = ["Dotted red line where your next air jump peaks. Once you jump, it holds there in dark red until you land.",
                "Kirby and Jigglypuff: the last jump used held dark, the next one's live, sparser each jump.",
-               'Whole cast; Fox and Falco: a laser at the peak. Humans only, online just you. Visual only.']
+               'Whole cast; Fox and Falco: a laser at the peak, Samus a super missile. Humans only, online just you. '
+               'Visual only.']
 
 
 def main():

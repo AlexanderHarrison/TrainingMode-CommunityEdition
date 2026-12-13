@@ -1,6 +1,6 @@
-$Whole Cast Hop Peak Lines v7 (Slippi NTSC 1.02)
+$Whole Cast Hop Peak Lines v8 (Slippi NTSC 1.02)
 *Sky blue, short dashes: the top of your character at a short hop's peak. Gray, long dashes: a full hop's.
-*Fox and Falco: the highest laser each hop shoots. Over the floor and each platform.
+*Fox and Falco: the highest laser each hop shoots, Samus the highest super missile. Over the floor and each platform.
 *Darker over the main floor, lighter over the top platform. Fighters draw over them.
 *Light red dots on top: your highest double jump, from a full hop off the highest floor.
 *Kirby and Jigglypuff: one for each jump in the air, each from the last one's peak, sparser each time.
@@ -602,8 +602,8 @@ DBE10180 4BFFF2E0
 41BC05E4 42368D06
 429C743A 41D550E4
 423044E8 4292CFB0
-4213B0A6 42421617
-428E881C 4209E424
+4202ACA7 423187C8
+428D0361 4209E424
 4247EE24 42D83A6C
 41A420BD 41FEEC3E
 426021C8 41E2B086

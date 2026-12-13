@@ -9,8 +9,9 @@
     # double-jump-height.inc.
 
     # The line over the feet, by internal kind: the top of the character at its
-    # double jump's peak, or for Fox and Falco a laser shot there; then Kirby's
-    # and Jigglypuff's for each of their five jumps in the air.
+    # double jump's peak, or for Fox and Falco a laser shot there and for Samus a
+    # super missile; then Kirby's and Jigglypuff's for each of their five jumps in
+    # the air.
     .macro height_data
     .float 38.920337                # Mario
     .float 49.751145                # Fox: rise 40.2040, laser 9.5471 over TopN
@@ -25,7 +26,7 @@
     .float 43.127005                # Popo
     .float 43.127005                # Nana: Popo's
     .float 41.365643                # Pikachu
-    .float 36.801843                # Samus
+    .float 36.042599                # Samus: rise 26.1240, missile 9.9186 over TopN
     .float 73.257109                # Yoshi
     .float 35.232992                # Jigglypuff: its first jump in the air
     .float 75.078069                # Mewtwo

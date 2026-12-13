@@ -4,7 +4,7 @@
   "blast-zone-overlay/blast-zone-overlay.txt": {"version": 1, "sha256": "f7bf05ac4f18ad96"},
   "dj-height-indicator/falco-dj-height-indicator.txt": {"version": 1, "sha256": "7c7a5ada56c2d209"},
   "dj-height-indicator/fox-dj-height-indicator.txt": {"version": 1, "sha256": "5cbf6c62072ce9f0"},
-  "double-jump-height/double-jump-height.txt": {"version": 4, "sha256": "12cb87c4b4818ee2"},
+  "double-jump-height/double-jump-height.txt": {"version": 5, "sha256": "51e4feddebffe887"},
   "hitbox-trails/hitbox-trails-instant-translucent.txt": {"version": 1, "sha256": "834fa59f167a0d6d"},
   "hitbox-trails/hitbox-trails-instant.txt": {"version": 1, "sha256": "67fa763ddad67697"},
   "hitbox-trails/hitbox-trails-very-fast-behind.txt": {"version": 1, "sha256": "d4cd8ce700992aaa"},
@@ -31,7 +31,7 @@
   "hop-peak-lines/pichu-hop-peak-lines.txt": {"version": 2, "sha256": "321bc4fd8c05ca80"},
   "hop-peak-lines/pikachu-hop-peak-lines.txt": {"version": 2, "sha256": "98aec70bc8bcb2f5"},
   "hop-peak-lines/roy-hop-peak-lines.txt": {"version": 2, "sha256": "584022ecc568b913"},
-  "hop-peak-lines/samus-hop-peak-lines.txt": {"version": 2, "sha256": "bead91359ea65161"},
+  "hop-peak-lines/samus-hop-peak-lines.txt": {"version": 3, "sha256": "fea430db4a0d23d7"},
   "hop-peak-lines/sheik-hop-peak-lines.txt": {"version": 2, "sha256": "e37c51bff750b0f7"},
   "hop-peak-lines/yoshi-hop-peak-lines.txt": {"version": 2, "sha256": "36612119f29bfffc"},
   "hop-peak-lines/young-link-hop-peak-lines.txt": {"version": 2, "sha256": "e080eede49b04656"},
@@ -71,5 +71,5 @@
   "up-b-overlay/sheik-up-b-overlay.txt": {"version": 1, "sha256": "a4de132f3a4b65e0"},
   "up-b-overlay/zelda-b0xx-up-b-overlay.txt": {"version": 1, "sha256": "719adf113ed346c9"},
   "up-b-overlay/zelda-up-b-overlay.txt": {"version": 1, "sha256": "e7ce8da92dbcadad"},
-  "whole-cast-hop-peak-lines/whole-cast-hop-peak-lines.txt": {"version": 7, "sha256": "80f672db3d11b89c"}
+  "whole-cast-hop-peak-lines/whole-cast-hop-peak-lines.txt": {"version": 8, "sha256": "b4d2973553c9aa37"}
 }

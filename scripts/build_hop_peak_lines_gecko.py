@@ -23,6 +23,10 @@ LASER = "Sky blue, short dashes: a short hop's highest laser. Gray, long dashes:
 TOP = "Sky blue, short dashes: the top of the character at a short hop's peak. Gray, long dashes: a full hop's."
 SHADES = 'Darker over the main floor, lighter over the top platform. Fighters draw over them.'
 LASER_HIGHEST = 'Light red dots on top: the highest double jump laser, from a full hop off the highest floor.'
+MISSILE = ("Sky blue, short dashes: a short hop's highest super missile. Gray, long dashes: a full hop's. Over each "
+           "floor.")
+MISSILE_HIGHEST = ('Light red dots on top: the highest double jump super missile, from a full hop off the highest '
+                   'floor.')
 HIGHEST = 'Light red dots on top: the highest double jump, from a full hop off the highest floor.'
 MULTI = ('Light red dots on top: each jump in the air from a full hop off the highest floor, each from the '
          "last one's peak, sparser each time.")
@@ -33,6 +37,8 @@ def description(kind):
     """The code's `*` lines."""
     if kind in hop_peak_lines.LASERS:
         return [LASER, SHADES, LASER_HIGHEST, NOTE]
+    if kind in hop_peak_lines.MISSILES:
+        return [MISSILE, SHADES, MISSILE_HIGHEST, NOTE]
     return [TOP, SHADES, MULTI if kind in hop_peak_lines.MULTI else HIGHEST, NOTE]
 
 

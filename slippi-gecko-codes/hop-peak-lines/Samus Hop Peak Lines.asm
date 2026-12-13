@@ -1,20 +1,21 @@
     # To be inserted at 801a1164
     # Samus Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While
     # Samus is in the match on a legal stage, draws a sky blue line in
-    # short dashes at the top of Samus at a short hop's peak, and a gray
-    # one in long dashes at a full hop's, over the main floor and each
-    # platform, then a light red dotted one at the top of Samus at the
-    # highest double jump's peak, from a full hop's apex off the highest
-    # floor. Written by scripts/hop_peak_lines.py from the ISO; the
-    # drawing is shared in hop-peak-lines.inc.
+    # short dashes where the highest super missile of Samus's short hop
+    # flies, from its apex, and a gray one in long dashes for a full
+    # hop, over the main floor and each platform, then a light red
+    # dotted one where the highest double jump's super missile flies,
+    # from a full hop's apex off the highest floor. Written by
+    # scripts/hop_peak_lines.py from the ISO; the drawing is shared in
+    # hop-peak-lines.inc.
 
     .set FIGHTER_KIND, 13
     .set HIGHESTS, 1
 
     .macro character_data
-    .float 36.922508                # short hop: the top of the character at its peak
-    .float 48.521572                # full hop
-    .float 71.265840                # highest double jump: from the full hop's apex
+    .float 32.668604                # short hop: a super missile from its 22.7500 apex, 9.9186 over TopN
+    .float 44.382600                # full hop: from its 34.4640 apex
+    .float 70.506596                # highest double jump: from the full hop's apex, rises 26.1240
     .endm
 
     # External stage ID, platform lines (NO_LINE: none), main floor y at x = 0.

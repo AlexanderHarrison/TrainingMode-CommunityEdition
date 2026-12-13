@@ -4,8 +4,9 @@
  * Each kind's short hop and full hop line above the floor it hops from, Mario to
  * Roy: the top of the character at the hop's peak (scripts/jump_tops.py, the events'
  * JumpTops), or for Fox and Falco the highest laser the hop can shoot (as their own
- * Hop Peak Lines codes). Then the highest double jump's: from the full hop's apex,
- * the top of the character in its double jump, or Fox's and Falco's laser. Then
+ * Hop Peak Lines codes), and for Samus a super missile from the hop's apex. Then the
+ * highest double jump's: from the full hop's apex, the top of the character in its
+ * double jump, or Fox's and Falco's laser, or Samus's missile. Then
  * Kirby's and Jigglypuff's for each of their five jumps in the air, each from the
  * last one's apex, the first the same as their highest double jump. Then each legal
  * stage: its external ID, its platform lines (NO_LINE: none) and the main floor's
@@ -29,7 +30,7 @@ static const float hop_heights[HOP_KINDS][3] = {
     {23.502877f, 45.637720f, 78.227002f},     /* Popo */
     {23.502877f, 45.637720f, 78.227002f},     /* Nana: Popo's */
     {26.664497f, 44.067290f, 73.405641f},     /* Pikachu */
-    {36.922508f, 48.521572f, 71.265840f},     /* Samus */
+    {32.668604f, 44.382600f, 70.506596f},     /* Samus: super missiles, 9.9186 over TopN */
     {34.472794f, 49.982558f, 108.114108f},    /* Yoshi */
     {20.515985f, 31.865353f, 56.032991f},     /* Jigglypuff */
     {28.336194f, 49.038376f, 108.486067f},    /* Mewtwo */
