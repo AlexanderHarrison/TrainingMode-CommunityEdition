@@ -26,7 +26,9 @@ FOX, MARTH, PEACH, PUFF, BOWSER, PIKACHU = range(6)
 STARTUP = {FOX: 3, MARTH: 4, PEACH: 5, PUFF: 5, BOWSER: 8, PIKACHU: 3}
 DPAD_LEFT, DPAD_RIGHT, DPAD_DOWN = 1, 2, 4
 WAIT, RUNBRAKE = 14, 23  # Grounded and able to act.
-KNEEBEND = 24
+DASH, KNEEBEND, OTTOTTOWAIT = 20, 24, 0xF6
+EDGE = 85.5657  # The probe's Final Destination ledges.
+MARTH_FAIR, PEACH_NAIR = (4, 7, 12, 8, 6), (3, 20, 3, 6, 7)
 SERVE_DELAY, RESULT_FRAMES = 30, 45
 WHITE, CYAN, RED = 0xFFFFFF, 0x00FFFF, 0xFF2828
 NEW_BEST_SFX = 303
@@ -379,6 +381,101 @@ class PassingTests(unittest.TestCase):
         self.assertTrue(e.until_reachable())
         self.assertGreaterEqual(e.info(40), 1)
 
+    def test_your_teammate_keeps_running_toward_a_pass_far_ahead(self):
+        # Once it's running, a jump it could make standing still later used to
+        # stop it after every dash.
+        e = Event(FOX, MARTH)
+        e.choose(DISTANCE_ROW, 1)
+        self.assertTrue(e.serve())
+        self.assertTrue(e.until_reachable())
+        e.you_hit(4.0, 45)
+        start, dashes, jumps, prev = e.mate()[0], 0, e.info(46), None
+        while e.info(46) == jumps and e.phase() == VOLLEY:
+            e.step()
+            dashes += e.info(14) == DASH and prev != DASH
+            prev = e.info(14)
+        self.assertEqual(dashes, 1)
+        self.assertGreater(e.mate()[0] - start, 25)
+        self.assertTrue(e.wait_for_return())
+
+    # Off the stage.
+    def off_stage_pass(self, mate, enemy, aerial, script, speed, angle):
+        """Very Far apart, your pass to your teammate goes on past it toward the ledge."""
+        e = Event(mate, enemy, aerial, script)
+        e.choose(DISTANCE_ROW, 4)
+        self.assertTrue(e.serve())
+        self.assertTrue(e.until_reachable())
+        e.you_hit(speed, angle)
+        return e
+
+    def test_your_teammate_jumps_off_the_stage_for_a_pass_that_falls_past_the_ledge(self):
+        # From the ground, a jump that falls past the ledge to hit under it.
+        e = self.off_stage_pass(FOX, MARTH, BAIR, None, 4.5, 55)
+        debug = lambda key: signed(e.m.call('TestPassDebug', key))
+        jumps, plan = e.info(46), None
+        while e.info(46) == jumps and e.phase() == VOLLEY:
+            e.m.call('TestPassPlanNow')
+            if debug(10) == 1 and debug(2) and not debug(3):  # On the ground, jumping now.
+                plan = debug(7) / 10, debug(18) / 10  # Its feet at the hit.
+            e.step()
+        x, feet = plan
+        self.assertGreater(x, EDGE)
+        self.assertLess(feet, -30)
+        self.assertTrue(e.wait_for_return(200))
+        self.assertAlmostEqual(e.mate()[0], x, delta=1)
+        self.assertAlmostEqual(e.mate()[1], feet, delta=1)
+        self.assertEqual(e.info(51), 15)  # The event's own inputs up to its hit.
+
+    def test_off_the_stage_after_its_aerial_your_teammate_recovers(self):
+        # recovery.c takes over, as Edgeguard's CPU recovers. The probe's kinds
+        # have no recovery of their own there, so it's the game's AI (cpu.ai 0).
+        e = self.off_stage_pass(FOX, MARTH, BAIR, None, 5.0, 65)
+        self.assertTrue(e.wait_for_return(200))
+        for _ in range(120):
+            e.step()
+            self.assertFalse(e.info(52))  # No fast fall: it needs the height.
+            if e.info(51) != 15:
+                break
+        self.assertEqual(e.info(51), 0)
+        self.assertGreater(e.mate()[0], EDGE)
+        e.step()
+        self.assertGreater(e.info(50), 0)
+
+    def test_from_under_the_stage_your_teammate_drifts_out_before_it_recovers(self):
+        # Its hit just past the ledge leaves it falling beside the stage:
+        # drifting home would take it under, and recovery.c would drift it on in.
+        e = self.off_stage_pass(FOX, MARTH, BAIR, None, 4.0, 55)
+        self.assertTrue(e.wait_for_return(200))
+        while e.info(51) == 15 and e.mate()[1] > -100:
+            e.step()
+            if e.mate()[1] < 0:
+                self.assertGreater(e.mate()[0], EDGE)
+        self.assertEqual(e.info(51), 0)
+
+    def test_your_teammate_turns_around_to_chase_a_pass_going_past_it(self):
+        # Forward Air faces you, so it turns to go after the pass, and back to hit it.
+        e = self.off_stage_pass(MARTH, MARTH, FAIR, MARTH_FAIR, 4.0, 55)
+        facings, jumps = [e.info(33)], e.info(46)
+        while e.info(46) == jumps and e.phase() == VOLLEY:
+            e.step()
+            if e.info(33) != facings[-1]:
+                facings.append(e.info(33))
+        self.assertEqual(facings, [-1, 1, -1])  # On the right, facing left toward you.
+        self.assertTrue(e.wait_for_return(200))
+        self.assertGreater(e.mate()[0], EDGE)
+
+    def test_your_teammate_stops_at_the_ledge_instead_of_running_off(self):
+        # Too far past the ledge to reach: it goes to the ledge, teeters, and stays on.
+        e = self.off_stage_pass(MARTH, MARTH, FAIR, MARTH_FAIR, 5.0, 45)
+        teetered, jumps = False, e.info(46)
+        while e.phase() == VOLLEY:
+            e.step()
+            teetered |= e.info(14) == OTTOTTOWAIT
+            if e.info(46) == jumps:
+                self.assertEqual(e.mate()[1], 0)  # Never off the ground without a jump.
+        self.assertTrue(teetered)
+        self.assertEqual(e.info(49), 0)
+
     # Drops and records.
     def test_hits_are_under_the_timer_and_the_records_on_one_row_at_the_bottom(self):
         e = Event()
@@ -597,21 +694,24 @@ class PassingTests(unittest.TestCase):
 
     # Cost: the planner runs every frame your teammate goes for a pass.
     def test_the_busiest_think_stays_cheap(self):
-        e = Event(PEACH, PEACH, NAIR, (3, 20, 3, 6, 7))
-        self.assertTrue(e.serve())
-        self.assertTrue(e.until_reachable())
-        e.you_hit(2.6, 45)
+        # A pass near your teammate, and one it chases toward the ledge.
         count, worst = [0], 0
         def hook(uc, address, size, data): count[0] += 1
-        for _ in range(60):
-            handle = e.m.cpu.hook_add(UC_HOOK_CODE, hook)
-            count[0] = 0
-            e.m.call('TestPassPlanNow')
-            e.m.cpu.hook_del(handle)
-            worst = max(worst, count[0])
-            e.step()
-            if e.phase() != VOLLEY:
-                break
+        for distance, speed, angle in ((2, 2.6, 45), (4, 4.0, 55)):
+            e = Event(PEACH, PEACH, NAIR, PEACH_NAIR)
+            e.choose(DISTANCE_ROW, distance)
+            self.assertTrue(e.serve())
+            self.assertTrue(e.until_reachable())
+            e.you_hit(speed, angle)
+            for _ in range(120):
+                handle = e.m.cpu.hook_add(UC_HOOK_CODE, hook)
+                count[0] = 0
+                e.m.call('TestPassPlanNow')
+                e.m.cpu.hook_del(handle)
+                worst = max(worst, count[0])
+                e.step()
+                if e.phase() != VOLLEY:
+                    break
         print(f'\nbusiest planning frame: {worst} instructions')
         self.assertLess(worst, 200000)
 

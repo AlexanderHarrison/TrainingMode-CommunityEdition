@@ -1,11 +1,16 @@
 /* Production Passing Practice CPU Partner event, with a small engine at the native
  * boundaries: the teammate's jumpsquat, jump, drift and aerial, a scripted
  * hitbox, knockback that decays like the game's, landing on Final
- * Destination's floor, hitlag, the enemy's hitstun (floor(0.4 * knockback)
- * frames, run down outside hitlag) and its double jump once it can act. The
- * procs run in the game's order around the event's think: hitlag (0) and
- * animation (1) before it, then input (3) and physics (4), then hitbox spots
- * and collision. */
+ * Destination's floor (only between its edges: past them, fighters fall to a
+ * blast zone, and a teammate on the ground teeters at them unless it dashes
+ * off), hitlag, the enemy's hitstun (floor(0.4 * knockback) frames, run
+ * down outside hitlag) and its double jump once it can act. The procs run in
+ * the game's order around the event's think: hitlag (0) and animation (1)
+ * before it, then input (3) and physics (4), then hitbox spots and collision.
+ *
+ * Off the stage the event hands your teammate to recovery.c. The probe's
+ * fighters are kinds recovery.c gives to the game's own AI (cpu.ai 0), which
+ * the probe doesn't have: a teammate there gets no inputs. */
 #include "../src/passing.c"
 #include <stdarg.h>
 
@@ -42,6 +47,9 @@ static float mate_prev_cx, mate_prev_cy, mate_prev_lx, mate_prev_ly;
 static int hit_victim; // The enemy has been hit by this aerial.
 static int landing_lag, lcancels;
 static int mate_hits, player_hits, mate_jumps;
+#define EDGE 85.5657f       // Final Destination's ledges.
+#define BLAST_BOTTOM -140.f // Under the stage, a fall is a KO.
+static int mate_kos, recover_frames;
 static float decay = .051f;
 /* The enemy: hitstun frames left, held still (as on the ledge), its double
  * jumps and the stick of the last one, and last frame's buttons. */
@@ -90,6 +98,7 @@ static int Load(void *state, int flags) {
         ft[i].phys.self_vel = ft[i].phys.kb_vel = (Vec3){0};
         ft[i].flags.freeze = 0;
         ft[i].flags.hitstun = 0;
+        ft[i].flags.dead = 0;
         ft[i].dmg.hitlag_frames = 0;
         ft[i].state_id = ASID_WAIT;
         ft[i].phys.air_state = 0;
@@ -122,6 +131,8 @@ int GrColl_CheckIfLineEnabled(int line) { return 1; }
 int GrColl_RaycastGround(Vec3 *pos, int *line, int *kind, Vec3 *slope, int a, int b, int c, void *d,
     float x1, float y1, float x2, float y2, float e) { return 0; }
 int Stage_GetExternalID(void) { return GRKINDEXT_FD; }
+void Stage_GetLeftOfLineCoordinates(int line, Vec3 *pos) { *pos = (Vec3){-EDGE, 0, 0}; }
+void Stage_GetRightOfLineCoordinates(int line, Vec3 *pos) { *pos = (Vec3){EDGE, 0, 0}; }
 void Fighter_SetAllHurtboxState(GOBJ *f, int kind) { }
 void Fighter_UpdateCameraBox(GOBJ *f) { }
 void EnvironmentCollision_WaitLanding(GOBJ *f) { }
@@ -204,7 +215,7 @@ static void Land(FighterData *f, int lag) {
 static bool CanActOnGround(FighterData *f) {
     int s = f->state_id;
     if (s == ASID_LANDING) return f->state.frame >= f->attr.normal_landing_lag;
-    return s >= ASID_WAIT && s <= ASID_RUNBRAKE && s != ASID_TURN;
+    return (s >= ASID_WAIT && s <= ASID_RUNBRAKE && s != ASID_TURN) || s == ASID_OTTOTTOWAIT;
 }
 
 /* Procs 0 and 1: hitlag runs down, then animations and scripts. */
@@ -251,6 +262,10 @@ static void BeforeThink(void) {
 /* Proc 3, after the event: the teammate's CPU inputs. */
 static void EngineInput(void) {
     FighterData *m = &ft[MATE];
+    if (m->cpu.ai != 15) {
+        Fighter_ZeroCPUInputs(m);
+        recover_frames++;
+    }
     int held = m->cpu.held, pressed = held & ~mate_prev_held;
     if (pressed & (PAD_TRIGGER_L | PAD_TRIGGER_R)) lcancel_timer = 0;
     else if (lcancel_timer < 255 && !m->flags.freeze) lcancel_timer++;
@@ -330,7 +345,11 @@ static void Physics(void) {
             float y = m->phys.pos.Y;
             m->phys.pos.X += m->phys.self_vel.X;
             m->phys.pos.Y += m->phys.self_vel.Y;
-            if (m->phys.pos.Y <= 0 && y > 0) {
+            if (m->phys.pos.Y < BLAST_BOTTOM && !m->flags.dead) {
+                m->flags.dead = 1;
+                mate_kos++;
+            }
+            if (m->phys.pos.Y <= 0 && y > 0 && fabs(m->phys.pos.X) <= EDGE) {
                 int s = m->state_id;
                 Land(m, s >= ASID_ATTACKAIRN && s <= ASID_ATTACKAIRLW);
                 landing_lag = lcancel_timer < 7 ? script.lag / 2 : script.lag;
@@ -340,6 +359,16 @@ static void Physics(void) {
             if (m->state_id == ASID_KNEEBEND || m->state_id == ASID_WAIT || m->state_id == ASID_LANDING)
                 m->phys.self_vel.X *= .9f;
             m->phys.pos.X += m->phys.self_vel.X;
+            // A dash runs off the edge into Fall. Anything else teeters at it.
+            if (fabs(m->phys.pos.X) > EDGE && m->state_id == ASID_DASH) {
+                m->phys.air_state = 1;
+                m->jump.jumps_used = 1;
+                EnterFall(m);
+            } else if (fabs(m->phys.pos.X) > EDGE && m->state_id != ASID_KNEEBEND) {
+                m->phys.pos.X = Sign(m->phys.pos.X) * EDGE;
+                m->phys.self_vel.X = 0;
+                m->state_id = ASID_OTTOTTOWAIT;
+            }
         }
     }
     FighterData *e = &ft[ENEMY];
@@ -356,7 +385,8 @@ static void Physics(void) {
         float y = e->phys.pos.Y;
         e->phys.pos.X += e->phys.self_vel.X + e->phys.kb_vel.X;
         e->phys.pos.Y += e->phys.self_vel.Y + e->phys.kb_vel.Y;
-        if (e->phys.pos.Y <= 0 && y > 0) {
+        if (e->phys.pos.Y < BLAST_BOTTOM) e->flags.dead = 1;
+        if (e->phys.pos.Y <= 0 && y > 0 && fabs(e->phys.pos.X) <= EDGE) {
             e->phys.pos.Y = 0;
             e->phys.air_state = 0;
             e->state_id = ASID_DOWNBOUNDU;
@@ -429,7 +459,8 @@ static void SetAttributes(FighterData *f, int who) {
     f->attr.walk_maximum_velocity = a[16];
     f->attr.fastfall_velocity = fastfall[who];
     f->attr.normal_landing_lag = 4;
-    f->kind = who;
+    static const int kinds[] = {FTKIND_MARIO, FTKIND_DK, FTKIND_KIRBY, FTKIND_BOWSER, FTKIND_LINK, FTKIND_NESS};
+    f->kind = kinds[who];
 }
 
 int TestPassInit(int mate_kind, int enemy_kind) {
@@ -577,6 +608,10 @@ int TestPassInfo(int key) {
     case 46: return mate_jumps;
     case 47: return plain_landings;
     case 48: return records_color.r << 16 | records_color.g << 8 | records_color.b;
+    case 49: return mate_kos;
+    case 50: return recover_frames;
+    case 51: return m->cpu.ai;
+    case 52: return m->flags.is_fastfall;
     }
     return -1;
 }
@@ -619,6 +654,9 @@ int TestPassDebug(int key) {
     case 15: return control.aerial_at >= 0 ? control.aerial_index : -1;
     // Whether the plan is used: decided at your hit.
     case 16: return volley.judge ? PassToMate(&path, &ft[HMN], &ft[MATE]) : volley.to_mate;
+    case 17: return control.chasing;
+    // The ground plan's feet at its hit, over the ground.
+    case 18: return debug_plan.valid ? jumps.height[debug_plan.full][debug_plan.at - debug_plan.wait] * 10 : 0;
     }
     return -1;
 }
