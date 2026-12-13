@@ -59,6 +59,7 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T12
+- replace actual size targets in target practice event with game assets? can you do that with the smaller one too?
 - make samus be able to do target practice with fully charged shots
 - v-cancel practice event and overlay
 - expand powershield event to include peach turnips, fox laser, link bombs+boomerangs+arrows, young link bombs boomerangs arrows, SAMUS CHARGE SHOT, sheik single needle, yoshi eggs?, ICs ice cube, luigi fireball, pikachu thundershock (aerial and grounded), pk fire, game and watch food, mewtwo charge shot, would it be crazy to do like puff side b?
