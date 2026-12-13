@@ -1949,17 +1949,33 @@ class OSDLayoutTests(unittest.TestCase):
         key = self.m.call("TMOSD_Key", player, id)
         return tuple(signed(self.m.call("TestLayoutCell", ptr, key, mode, i)) for i in (0, 1))
 
-    def test_assigned_cells_leave_gaps_and_auto_fills_after_the_last_top_row_cell(self):
+    def test_auto_osds_fill_the_earliest_free_top_row_cells(self):
         m=self.m;ptr=0x80406000
         m.call("TMOSD_MapReset",ptr,(1<<0)|(1<<1)|(1<<8)|(1<<16)|(1<<20));m.call("TMOSD_MapOwners",ptr,1)
         self.cells(ptr,{SLOT[0]:1,SLOT[20]:3,SLOT[16]:12})  # r1 c1, r1 c3, r3 c2.
-        self.assertEqual([self.where(ptr,0,id) for id in (0,20,16,1,8)],[(0,0),(0,2),(0,11),(0,3),(0,4)])
-        self.assertNotIn((0,1),[self.where(ptr,0,id) for id in (0,1,8,16,20)])  # r1 c2 stays blank.
+        self.assertEqual([self.where(ptr,0,id) for id in (0,20,16,1,8)],[(0,0),(0,2),(0,11),(0,1),(0,3)])
         self.assertEqual(m.call("TMOSD_PageCount",ptr,1),1)
-        # Placed OSDs keep their cells when anything turns off; Auto OSDs pack.
+        # Placed OSDs keep their cells when anything turns off, and a cell placed
+        # for an OSD that's off stays blank, so Auto OSDs never move into it.
         m.call("TMOSD_MapReset",ptr,(1<<0)|(1<<8)|(1<<16));m.call("TMOSD_MapOwners",ptr,1)
         self.assertEqual(self.where(ptr,0,20),(-1,-1))
-        self.assertEqual([self.where(ptr,0,id) for id in (0,16,8)],[(0,0),(0,11),(0,3)])
+        self.assertEqual([self.where(ptr,0,id) for id in (0,16,8)],[(0,0),(0,11),(0,1)])
+        m.call("TMOSD_MapReset",ptr,(1<<0)|(1<<1)|(1<<3)|(1<<8)|(1<<16));m.call("TMOSD_MapOwners",ptr,1)
+        self.assertEqual([self.where(ptr,0,id) for id in (1,3,8)],[(0,1),(0,3),(0,4)])  # r1 c3 skipped.
+
+    def test_auto_fills_the_free_cells_among_placed_ones_before_a_new_page(self):
+        # A Fox player's top two rows with only r2 c1 and r2 c3 left free.
+        m=self.m;ptr=0x80406000;on=[0,8,14,16,18,20,27,30]
+        reset=lambda ids:(m.call("TMOSD_MapReset",ptr,sum(1<<id for id in ids)),
+                          m.call("TMOSD_MapOwners",ptr,1),m.call("TMOSD_MapSplitOwners",ptr,1))
+        reset(on)
+        self.cells(ptr,{SLOT[27]:1,SLOT[30]:2,SLOT[0]:3,JC_SLOT:4,SLOT[18]:5,SLOT[16]:7,SLOT[8]:9,SLOT[20]:10})
+        self.assertEqual(self.where(ptr,0,14),(0,5))  # Boost Grab on Auto takes r2 c1, not page 2.
+        self.assertEqual(m.call("TMOSD_PageCount",ptr,1),1)
+        # Further Auto OSDs fill r2 c3, then the next page, in default order.
+        reset(on+[1,5])
+        self.assertEqual([self.where(ptr,0,id) for id in (1,5,14)],[(0,5),(0,7),(1,0)])
+        self.assertEqual(m.call("TMOSD_PageCount",ptr,1),2)
 
     def test_auto_overflow_and_each_player_block_starting_on_its_own_page(self):
         m=self.m;ptr=0x80406000
@@ -1980,17 +1996,17 @@ class OSDLayoutTests(unittest.TestCase):
         self.cells(ptr,{SLOT[8]:6,JC_SLOT:11})  # Fighter-specific Tech r2 c1, JC Shine r3 c1.
         self.assertEqual((self.where(ptr,0,8),self.where(ptr,0,64)),((0,5),(0,10)))
         self.assertEqual((self.where(ptr,1,8),self.where(ptr,1,64)),((1,5),(-1,-1)))
-        self.assertEqual(self.where(ptr,0,20),(0,6))  # Auto starts after r2 c1.
-        # On Auto, JC Shine follows Fighter-specific Tech.
+        self.assertEqual(self.where(ptr,0,20),(0,0))  # Auto fills the first free cell.
+        # On Auto, JC Shine follows Fighter-specific Tech, around placed cells.
         self.cells(ptr,{SLOT[0]:2})
         m.call("TMOSD_MapReset",ptr,(1<<0)|(1<<8)|(1<<20));m.call("TMOSD_MapOwners",ptr,1);m.call("TMOSD_MapSplitOwners",ptr,1)
-        self.assertEqual([self.where(ptr,0,id)[1] for id in (0,8,64,20)],[1,2,3,4])
+        self.assertEqual([self.where(ptr,0,id)[1] for id in (0,8,64,20)],[1,0,2,3])
 
     def test_repeated_or_invalid_saved_cells_fall_back_to_auto(self):
         m=self.m;ptr=0x80406000
         m.call("TMOSD_MapReset",ptr,(1<<0)|(1<<1)|(1<<3));m.call("TMOSD_MapOwners",ptr,1)
         self.cells(ptr,{0:4,1:4,2:31})
-        self.assertEqual([self.where(ptr,0,id)[1] for id in (0,1,3)],[3,4,5])
+        self.assertEqual([self.where(ptr,0,id)[1] for id in (0,1,3)],[3,0,1])
         self.cells(ptr,{})  # All Auto is the original order.
         self.assertEqual([self.where(ptr,0,id)[1] for id in (0,1,3)],[0,1,2])
 

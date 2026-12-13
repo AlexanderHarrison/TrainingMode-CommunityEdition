@@ -30,11 +30,11 @@ All Auto is the original order, so old saves don't change.
 ### Placement in a match (Fixed Grid only)
 
 1. **An OSD with an assigned cell** is always drawn in that cell. If it's turned off, the cell is left blank and nothing moves into it.
-2. **Auto OSDs** only use the **top two rows**, so a user who never assigns a cell sees the original grid: ten per page, then the next page. On a player's first page they start after the *highest assigned cell in the top two rows*, in default order. That cell counts every OSD with an assigned cell, whether it's on or off, so turning an assigned OSD on or off never moves Auto OSDs. Unassigned cells before that point stay blank, which is how gaps are made. Auto OSDs still pack among themselves.
+2. **Auto OSDs** only use the **top two rows**, so a user who never assigns a cell sees the original grid: ten per page, then the next page. On a player's first page they fill the *free cells in the top two rows* (cells no OSD was assigned), earliest first, in default order. A cell assigned to an OSD that's off still isn't free, so turning an assigned OSD on or off never moves Auto OSDs. Auto OSDs still pack among themselves. Until T11 they started after the highest assigned top-two-row cell, leaving the free cells before it blank as gaps, but that sent an Auto OSD to page 2 with cells still free on page 1. To keep a gap now, assign every OSD that's on.
 3. **JC Shine** has its own cell. It's drawn only while the player is Fox or Falco; otherwise its cell is blank. On Auto it follows Fighter-specific Tech. It is **not** tied to "the cell after Fighter-specific Tech", because that cell may be assigned to another OSD or Fighter-specific Tech may be in column 5.
 4. **Extra owner blocks** (CPU OSDs when the CPU override is off) start on a fresh page and use the same layout. With every OSD on Auto, blocks run on as before.
 5. **CPU labels:** with cells assigned, a CPU's page is labeled `CPU OSDs 2/2 - paused L/R: page` instead of tagging every cell.
-6. **Page count** is the sum of each owner's pages: one for its assigned cells and first Auto cells, plus one per ten overflowing Auto OSDs.
+6. **Page count** is the sum of each owner's pages: one for its assigned cells and the Auto OSDs that fit the free top-two-row cells, plus one per ten overflowing Auto OSDs.
 7. **Bad saves:** a repeated or out-of-range cell falls back to Auto (the earlier slot keeps the cell).
 
 ### Editor: page 3, "Fixed Grid OSD Positions (3/3)"
