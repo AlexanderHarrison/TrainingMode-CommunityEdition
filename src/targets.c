@@ -7,13 +7,13 @@
 /* Target Practice (Minigames): Fox and Falco shoot targets with their blaster,
  * on the six legal stages. A target is a small bullseye somewhere over the
  * main stage, centered on its spot, with four ticks pointing to it unless
- * Target Pointers is off. Shoot it and the next one appears. Target Size makes
- * single targets Tiny (the default), Small or Actual Size, Break the Targets'
- * size, and Combo Target Size the same for pairs and combos (Small by
- * default). A timed minute counts targets, with the best saved; Free Practice
- * has no clock, and
- * its SH Double Lasers makes about half the spawns a pair that one short hop
- * double laser can hit, off the main floor, a side platform or the top one.
+ * Target Pointers is off. Shoot it and the next one appears. Target Size
+ * (Single) makes single targets Tiny (the default), Small or Actual Size, Break
+ * the Targets' size, and Target Size (Combo) the same for pairs and combos
+ * (Small by default). A timed minute counts targets, with the best saved; Free
+ * Practice has no clock, and its SH Double Lasers makes about half the spawns a
+ * pair that one short hop double laser can hit, off the main floor, a side
+ * platform or the top one.
  * FH Multi Lasers does the same with two or three targets for one full hop.
  *
  * Heights. Lasers fly flat, so a target's height is the height of the laser
@@ -118,11 +118,11 @@
  * Jump Lines rows are these rows, saved once for both. */
 
 #define TIMED_FRAMES 3600     // The timed run's minute.
-/* Target Size and Combo Target Size: a target's radius. Tiny is under
- * 2.53 - 1.17 (see above). Small is three times as wide, so a laser a frame
- * early or late still breaks it, even falling a fastfall's 3.5 a frame (its
- * reach is 5.07). Actual Size is Break the Targets': the hurtbox of item 209
- * (itMato) in every target test stage's DAT, 6.6 at scale 1. */
+/* Target Size (Single) and Target Size (Combo): a target's radius. Tiny is
+ * under 2.53 - 1.17 (see above). Small is three times as wide, so a laser a
+ * frame early or late still breaks it, even falling a fastfall's 3.5 a frame
+ * (its reach is 5.07). Actual Size is Break the Targets': the hurtbox of item
+ * 209 (itMato) in every target test stage's DAT, 6.6 at scale 1. */
 static const float TargetRadii[TM_TARGETS_SIZE_COUNT] = {1.3f, 3.9f, 6.6f};
 #define SPAWN_INSET 8.f       // From the main floor's ends, and a platform's.
 #define SPAWN_FROM_YOU 30.f
@@ -241,7 +241,7 @@ static EventOption Options_Main[OPT_COUNT] = {
     {
         .kind = OPTKIND_STRING,
         .value_num = TM_TARGETS_SIZE_COUNT,
-        .name = "Target Size",
+        .name = "Target Size (Single)",
         .desc = {"How big single targets are. Tiny takes a laser",
                  "right on it, Small is three times as wide, and",
                  "Actual Size is Break the Targets' size. Saved."},
@@ -251,7 +251,7 @@ static EventOption Options_Main[OPT_COUNT] = {
     {
         .kind = OPTKIND_STRING,
         .value_num = TM_TARGETS_SIZE_COUNT,
-        .name = "Combo Target Size",
+        .name = "Target Size (Combo)",
         .desc = {"How big SH Double Lasers' and FH Multi Lasers'",
                  "targets are: Small by default, three times Tiny's",
                  "width, so a laser a frame off still hits. Free",
@@ -449,7 +449,7 @@ static bool FullHopFits(void) {
 static bool FreePractice(void) { return stc_match->match.timer == MATCH_TIMER_COUNTUP; }
 static bool PairsOn(void) { return FreePractice() && Options_Main[OPT_SHDL].val && pair_presses > 0; }
 /* A target's radius at a size row's value, and the targets out's: Target
- * Size's for a single, Combo Target Size's for a pair or combo. */
+ * Size (Single)'s for a single, Target Size (Combo)'s for a pair or combo. */
 static float RadiusOf(int size) { return TargetRadii[size > 0 && size < TM_TARGETS_SIZE_COUNT ? size : 0]; }
 static float Radius(void) { return RadiusOf(Options_Main[group > 1 ? OPT_COMBO_SIZE : OPT_SIZE].val); }
 /* The combo a full hop spawn uses: the row's, or for All Combos any that fits

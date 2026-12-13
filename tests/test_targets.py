@@ -117,8 +117,8 @@ FH_COMBOS = range(FH_HI_HI_LOW, FH_HIGH_LOW + 1)
 FH_TEXT = ('Off', 'All Combos', 'Hi-Hi-Low', 'High-MedHigh', 'High-Medium', 'High-Low')
 FH_SAVED = {FH_OFF: 0, FH_ALL: 1, FH_HI_HI_LOW: 2, FH_HIGH_MEDHIGH: 3, FH_HIGH_MEDIUM: 5, FH_HIGH_LOW: 4}
 FH_OLD_HIGH_LOWEST = 6
-# Target Size and Combo Target Size: each size's radius. Tiny is the event's own, Small three
-# times as wide, and Actual Size Break the Targets' (the target item's hurtbox in the target
+# Target Size (Single) and Target Size (Combo): each size's radius. Tiny is the event's own, Small
+# three times as wide, and Actual Size Break the Targets' (the target item's hurtbox in the target
 # test stages' DATs, TargetTestTests). Singles are Tiny by default, pairs and combos Small.
 TINY, SMALL, ACTUAL = range(3)
 RADII = (1.3, 3.9, 6.6)
@@ -1755,7 +1755,7 @@ class TargetEventTests(unittest.TestCase):
                 self.assertEqual([t[1] for t in got], heights)
                 for (tx, _), offset in zip(got, offsets):
                     self.assertAlmostEqual(tx - ux, offset, delta=.002)
-        # A single doesn't move for it, and takes Target Size's radius.
+        # A single doesn't move for it, and takes Target Size (Single)'s radius.
         m.place(5, 30)
         m.choose(OPT_COMBO_SIZE, ACTUAL)
         self.assertEqual((m.targets(), m.info(78)), ([(5, 30)], round(RADII[TINY] * 10000)))

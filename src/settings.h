@@ -585,18 +585,18 @@ enum TMGrabsASDI {
  * owns them. Target Pointers, appended after, is word 84 bit 8, On by
  * default, stored as its distance from On the way the colors are, so 0 is On.
  * Lowest Laser Lines, appended after, is word 84 bits 9..12: Off (0, the
- * default) or a line color plus one, stored as itself. Target Size and Combo
- * Target Size (T11), appended after that, found no room in the record: they're
- * the global flags word's byte 3 bits 3..4 and 5..6 (no bump), each stored as
- * its distance from its default (Tiny and Small), so the word's zeros read as
- * those. A stored 3 isn't a size and reads as the default. */
+ * default) or a line color plus one, stored as itself. Target Size (Single) and
+ * Target Size (Combo) (T11), appended after that, found no room in the record:
+ * they're the global flags word's byte 3 bits 3..4 and 5..6 (no bump), each
+ * stored as its distance from its default (Tiny and Small), so the word's zeros
+ * read as those. A stored 3 isn't a size and reads as the default. */
 enum TMTargetsPreference { TM_TARGETS_BEST, TM_TARGETS_FREE_PRACTICE, TM_TARGETS_SHDL, TM_TARGETS_LINES,
                            TM_TARGETS_FULL_HOP, TM_TARGETS_DOUBLE_JUMP, TM_TARGETS_SH_COLOR, TM_TARGETS_FH_COLOR,
                            TM_TARGETS_POINTERS, TM_TARGETS_LOW_LINE, TM_TARGETS_SIZE, TM_TARGETS_COMBO_SIZE,
                            TM_TARGETS_PREF_COUNT };
-/* How big a target is (TargetRadii in targets.c): Target Size's for single
- * targets, Tiny by default, and Combo Target Size's for SH pairs and FH combos,
- * Small by default. */
+/* How big a target is (TargetRadii in targets.c): Target Size (Single)'s for
+ * single targets, Tiny by default, and Target Size (Combo)'s for SH pairs and
+ * FH combos, Small by default. */
 enum TMTargetsSize { TM_TARGETS_SIZE_TINY, TM_TARGETS_SIZE_SMALL, TM_TARGETS_SIZE_ACTUAL, TM_TARGETS_SIZE_COUNT };
 #define TM_TARGETS_SIZE_DEFAULT TM_TARGETS_SIZE_TINY
 #define TM_TARGETS_COMBO_SIZE_DEFAULT TM_TARGETS_SIZE_SMALL

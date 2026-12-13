@@ -226,9 +226,10 @@ TARGETS_FH_COUNT, TARGETS_COLORS, TARGETS_LOW_LINES = 7, 15, 16
 SKY_BLUE, GRAY = 13, 12  # In the OSD palette, less Off: the colors' defaults.
 TARGETS_DEFAULTS = (0, 0, 0, 0, 0, 0, SKY_BLUE, GRAY, 1, 0)
 TARGETS_COUNT = len(TARGETS_DEFAULTS)  # The record's rows.
-# Target Size and Combo Target Size (T11, no version bump), appended after them, are the global
-# flags word's byte 3 bits 3-4 and 5-6: Tiny (0), Small (1) or Actual Size (2), each stored as its
-# distance from its default (Tiny, Small), so the word's zeros read as those and a 3 as the default.
+# Target Size (Single) and Target Size (Combo) (T11, no version bump), appended after them, are the
+# global flags word's byte 3 bits 3-4 and 5-6: Tiny (0), Small (1) or Actual Size (2), each stored
+# as its distance from its default (Tiny, Small), so the word's zeros read as those and a 3 as the
+# default.
 TARGETS_SIZE, TARGETS_COMBO_SIZE, TARGETS_PREF_COUNT = 10, 11, 12
 TARGETS_SIZES, TARGETS_SIZE_DEFAULTS = 3, (0, 1)
 GLOBAL_TARGET_SIZES = ((TARGETS, TARGETS_SIZE), (TARGETS, TARGETS_COMBO_SIZE))  # In the global flags word.
