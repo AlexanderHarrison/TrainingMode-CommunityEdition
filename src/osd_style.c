@@ -56,6 +56,12 @@ uint32_t OSD_TimingColorFor(int frame, unsigned best) {
     if (frame == (int)best + 2) return 0xFFF000FF;
     return 0xFFA2BAFF;
 }
+/* Boost grab's window is dash attack's first three frames, and the last of them
+ * gives the best boost grab, so it ranks backward: 3f cyan, 2f green, 1f yellow.
+ * A grab from 4f on comes after the window closes and doesn't boost grab: red. */
+uint32_t OSD_BoostGrabColor(int frame) {
+    return frame == 3 ? 0x00FFFFFF : frame == 2 ? 0x8DFF6EFF : frame == 1 ? 0xFFF000FF : 0xFFA2BAFF;
+}
 uint32_t OSD_WavedashHopColor(int short_hop, int frame) {
     return short_hop == 1 ? (frame == 1 ? 0x00FFFFFF : 0x8DFF6EFF) : 0xFFA2BAFF;
 }

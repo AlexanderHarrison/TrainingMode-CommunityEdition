@@ -3169,6 +3169,55 @@ class OSDStyleTests(unittest.TestCase):
                 self.assertEqual(m.call('TestStyleColor',2),expected)
                 self.assertEqual(m.cpu.reg_read(gpr(25)),0x12345678)
 
+    def test_boost_grab_ranks_its_window_backward_and_a_late_grab_red(self):
+        # Testing found 3f gives the best boost grab and 1f the worst; from 4f the window has closed.
+        for frame,expected in [(1,0xFFF000FF),(2,0x8DFF6EFF),(3,0x00FFFFFF),(4,0xFFA2BAFF),(9,0xFFA2BAFF)]:
+            self.assertEqual(self.m.call("OSD_BoostGrabColor",frame),expected)
+            m=Machine();m.init();m.write(14,14,1)
+            m.call("TestStyleInit",14,frame,1,1);m.call("TestStyleDraw")
+            self.assertEqual(m.call("TestStyleColor",1),expected,frame)
+            self.assertEqual(m.call("TestStyleResultColor"),expected,frame)
+        m=Machine();m.init();m.write(14,9,1)  # Other categories keep the best-frame rank.
+        m.call("TestStyleInit",9,3,1,1);m.call("TestStyleDraw")
+        self.assertEqual(m.call("TestStyleColor",1),0xFFF000FF)
+
+    def test_real_boost_grab_assembly_reports_window_grabs_and_presses_after_it(self):
+        # 800D8B58 is Interrupt_Grab_FromDashAttack's boost grab. 800D8B6C is its path when it
+        # doesn't, which reports a fresh LR press (shield, or Z, which sets it) once the
+        # 0x2340 window timer has run out.
+        LR,A=0x80000000,0x100
+        for hook,pressed,timer,frame,enabled,reported in [
+                (0x800D8B58,LR,1,3,1,True),
+                (0x800D8B6C,LR,0,4,1,True),(0x800D8B6C,LR|A,0,7,1,True),
+                (0x800D8B6C,A,0,5,1,False),   # A alone isn't a grab.
+                (0x800D8B6C,0,0,5,1,False),   # No press this frame, as when shield's still held.
+                (0x800D8B6C,LR,0,5,0,False)]: # Boost Grab's OSD is Off.
+            m=Machine();m.init();m.call('TestCueInit');m.write(14,14,enabled)
+            m.call('TestCueState',0,50,0,40,100)
+            data=m.call('TestCueData',0);obj=m.call('TestCueObject',0)
+            m.call('TestStyleInit',14,-1,1,1);m.call('TestWaitClear')
+            m.cpu.mem_write(data+0x668,struct.pack('>I',pressed))
+            m.cpu.mem_write(data+0x2340,struct.pack('>I',timer))
+            m.cpu.mem_write(data+0x23F8,struct.pack('>H',frame))  # TM_FramesinCurrentAS
+            m.cpu.reg_write(gpr(13),0x804D6D5C)
+            m.cpu.mem_write(0x80005510,bytes.fromhex('386000004e800020'))  # Main fighter.
+            m.cpu.mem_write(hook+4,bytes.fromhex('4e800020'))  # Return after the displaced instruction.
+            m.cpu.mem_write(0x80300000-200+21*4,struct.pack('>I',m.symbols['Message_Display']))
+            m.cpu.reg_write(gpr(30),obj);m.cpu.reg_write(gpr(31),data)
+            m.symbols['NativeBoostGrab']=m.install_hook(hook,0x80481000)
+            # The displaced instruction: addi r3,r30,0 or lwz r3,0x2340(r31).
+            self.assertEqual(m.call('NativeBoostGrab'),obj if hook == 0x800D8B58 else timer)
+            self.assertEqual(m.cpu.reg_read(gpr(31)),data)
+            if not reported:
+                self.assertEqual(m.call('TestWaitTag'),0,(hook,pressed,enabled))
+                continue
+            tag=m.call('TestWaitTag')
+            self.assertEqual(m.call('OSD_MessageKind',tag),14)
+            self.assertEqual(m.call('OSD_MessageSettings',tag),14)
+            self.assertEqual(m.call('TestWaitFrame'),frame)
+            m.call('TestStyleDraw')
+            self.assertEqual(m.call('TestStyleColor',1),m.call('OSD_BoostGrabColor',frame))
+
     def test_cpu_override_hides_owned_messages_live_and_preserves_humans_and_general_feedback(self):
         m=self.m; m.init(); m.call("TestCueInit")
         m.write(14,20,6)

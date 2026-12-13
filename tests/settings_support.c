@@ -260,6 +260,7 @@ void TestStyleCallerColor(int subtext, uint32_t color) { style_colors[subtext] =
 void TestStyleQueue(int queue) { style_message.queue_num = queue; }
 void TestStyleDraw(void) { OSD_MessageGX(&style_object, 2); }
 uint32_t TestStyleColor(int subtext) { return style_colors[subtext]; }
+uint32_t TestStyleResultColor(void) { return OSD_ResultColor(&style_message); }
 int TestStyleHidden(void) { return style_text.hidden; }
 unsigned TestStyleBackgrounds(void) { return backgrounds; }
 void TestEditorInit(void) {

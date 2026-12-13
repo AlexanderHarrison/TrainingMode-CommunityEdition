@@ -26,6 +26,7 @@ int OSD_SameReplacement(int kind_a, int settings_a, int kind_b, int settings_b);
 uint32_t OSD_PaletteColor(unsigned choice);
 uint32_t OSD_TimingColor(int displayed_frame);
 uint32_t OSD_TimingColorFor(int displayed_frame, unsigned best_frame);
+uint32_t OSD_BoostGrabColor(int displayed_frame);
 uint32_t OSD_WavedashHopColor(int short_hop, int displayed_frame);
 /* Intersect a direction ray with a unit octagonal controller gate. */
 void OSD_StickTip(float x, float y, float *tip_x, float *tip_y);
