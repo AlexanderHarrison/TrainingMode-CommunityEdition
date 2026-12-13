@@ -68,16 +68,22 @@ REBIRTHWAIT, JUMPAERIALF, JUMPAERIALB, FALL, FALLAERIAL = 13, 27, 28, 29, 32
 FALLSPECIAL, FALLSPECIALB, ESCAPEAIR, CLIFFCATCH, CLIFFESCAPEQUICK = 35, 37, 236, 252, 259
 ATTACKAIRN, MULTI_JUMP_FIRST = 65, 341
 ATK_NONE, ATK_SPECIALN, ATK_SPECIALS, ATK_SPECIALHI, ATK_SPECIALLW = 1, 18, 19, 20, 21
-MARIO, FOX, FALCON, KIRBY, POPO, NANA, PIKACHU, YOSHI, PUFF = 0, 1, 2, 4, 10, 11, 12, 14, 15
+MARIO, FOX, FALCON, KIRBY, POPO, NANA, PIKACHU, SAMUS, YOSHI, PUFF = 0, 1, 2, 4, 10, 11, 12, 13, 14, 15
 SHEIK, MARTH, ZELDA, FALCO, GANONDORF, ROY = 7, 18, 19, 22, 25, 26
 CAST = range(ROY + 1)
 SIDE_B_HELPLESS = {FOX, FALCON, POPO, NANA, YOSHI, ZELDA, FALCO, GANONDORF}
 # Kirby and Jigglypuff jump five times in the air; everyone else once.
 MAX = {KIRBY: 6, PUFF: 6}
-# Fox's and Falco's jump attributes, which the events measure their line from
-# (IsoTests checks them against the ISO): hop, jump, air jump multiplier,
+# Fox's, Falco's and Samus's jump attributes, which the events measure their line
+# from (IsoTests checks them against the ISO): hop, jump, air jump multiplier,
 # gravity, terminal speed.
-ATTRIBUTES = {FOX: (2.1, 3.68, 1.2, 0.23, 2.8), FALCO: (1.9, 4.1, 0.94, 0.17, 3.1)}
+ATTRIBUTES = {FOX: (2.1, 3.68, 1.2, 0.23, 2.8), FALCO: (1.9, 4.1, 0.94, 0.17, 3.1),
+              SAMUS: (1.7, 2.1, 0.9, 0.066, 1.4)}
+# A laser at the double jump's peak for Fox and Falco, as Target Practice works it
+# out by hand (40.204 + 9.5471 and 41.778 + 9.3201), and a super missile for Samus
+# (T11): her double jump starts at 2.1 * 0.9 = 1.89 and loses 0.066 a frame, rising
+# 28 * 1.89 - 0.066 * 406 = 26.124, and her cannon is 9.9186 over her feet.
+BY_HAND = {FOX: 49.751, FALCO: 51.098, SAMUS: 26.124 + 9.9186}
 # Kirby's and Jigglypuff's speeds for each jump in the air, which the events read
 # through multi_jump_desc (0x2D0) to measure their highest jumps (IsoTests checks
 # them against the ISO). The code doesn't use them.
@@ -468,19 +474,20 @@ class LineTests(unittest.TestCase):
         self.assertEqual(self.m.patterns, jumps or [0] * len(ys))
 
     def test_the_table_is_the_events(self):
-        # Everyone but Fox and Falco: src/jump_lines.h's JumpTops double jumps and MultiJumpTops, which
-        # it prints to 4 places. Fox and Falco: a laser at the double jump's peak, as Target Practice
-        # works it out by hand (40.204 + 9.5471 and 41.778 + 9.3201).
+        # Everyone but Fox, Falco and Samus: src/jump_lines.h's JumpTops double jumps and
+        # MultiJumpTops, which it prints to 4 places. Fox and Falco: a laser at the double jump's
+        # peak, and Samus a super missile (BY_HAND).
         source = (ROOT / 'src/jump_lines.h').read_text()
         tops = [float(row.split(',')[2]) for row in
                 re.findall(r'\{([\d.]+f, [\d.]+f, [\d.]+)f\}, //', re.search(r'JumpTops\[.*?\{(.*?)\n\};', source, re.S)[1])]
         self.assertEqual(len(tops), len(CAST))
         for kind in CAST:
             with self.subTest(kind=kind):
-                if kind in (FOX, FALCO):
-                    self.assertAlmostEqual(LINES[kind], {FOX: 49.751, FALCO: 51.098}[kind], delta=.0005)
+                if kind in BY_HAND:
+                    self.assertAlmostEqual(LINES[kind], BY_HAND[kind], delta=.0005)
                 else:
                     self.assertAlmostEqual(LINES[kind], tops[kind], delta=.00006)
+        self.assertIn('if (JumpLines_Missiles(ft)) return lines->dj_rise + SAMUS_MISSILE_RISE;', source)
         multi = re.search(r'MultiJumpTops\[2\]\[JUMP_LINES_MULTI\] = \{(.*?)\n\};', source, re.S)[1]
         for kind, row in zip((KIRBY, PUFF), re.findall(r'\{(.*?)\}', multi)):
             for got, want in zip(MULTI[kind], (float(v.strip().rstrip('f')) for v in row.split(','))):
@@ -553,8 +560,8 @@ class LineTests(unittest.TestCase):
         self.m.set(0, y=-40.25)
         self.assertLines(self.m.frame(), [self.line(ROY, -40.25)])
 
-    def test_fox_and_falco_by_hand(self):
-        for kind, by_hand in ((FOX, 49.751), (FALCO, 51.098)):
+    def test_fox_falco_and_samus_by_hand(self):
+        for kind, by_hand in BY_HAND.items():
             self.m.fighter(0, kind, y=0.0)
             (_, _, y, _), = self.m.frame()
             self.assertAlmostEqual(y, by_hand, delta=.0005)
@@ -877,7 +884,7 @@ class IsoTests(unittest.TestCase):
     def test_the_asm_matches_the_iso(self):
         self.assertEqual(numbers.ASM.read_text(), numbers.asm(*numbers.heights(self.iso)))
 
-    def test_fox_and_falcos_attributes_are_the_isos(self):
+    def test_fox_falco_and_samuss_attributes_are_the_isos(self):
         sys.path.insert(0, str(ROOT / 'scripts'))
         import laser_heights
         for kind, name in ((FOX, 'Fox'), (FALCO, 'Falco')):
@@ -887,6 +894,14 @@ class IsoTests(unittest.TestCase):
         import jump_tops
         attrs = {}
         jump_tops.measure(self.iso, attrs)
+        a = attrs[SAMUS]
+        want = (a['hop_v'], a['jump_v'], a['air_jump_mult'], a['gravity'], a['terminal'])
+        self.assertEqual(tuple(map(f32, ATTRIBUTES[SAMUS])), tuple(map(f32, want)))
+        # Her cannon, which src/jump_lines.h's SAMUS_MISSILE_RISE holds to 4 places.
+        import samus_missile
+        cannon = samus_missile.missile(self.iso)['cannon']
+        self.assertAlmostEqual(cannon, 9.9186, delta=.00006)
+        self.assertIn('#define SAMUS_MISSILE_RISE 9.9186f', (ROOT / 'src/jump_lines.h').read_text())
         for kind in (KIRBY, PUFF):
             self.assertEqual(tuple(map(f32, MULTI_SPEEDS[kind])), tuple(map(f32, attrs[kind]['multi'])))
 

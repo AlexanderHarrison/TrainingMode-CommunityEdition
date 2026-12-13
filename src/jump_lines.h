@@ -2,8 +2,10 @@
 #define TM_JUMP_LINES_H
 /* Hop Peak Lines and Double Jump Height, for any character. Shared by Target
  * Practice and Grabs-ercise, whose Jump Lines submenu saves to Target
- * Practice's rows. Fox's and Falco's lines are their lasers (laser_jumps.h):
- * where a laser shot at the jump's peak flies. Everyone else's are the top of
+ * Practice's rows, and the global Hop Peak Lines (You). Fox's and Falco's
+ * lines are their lasers (laser_jumps.h): where a laser shot at the jump's
+ * peak flies. Samus's (T11) are her super missile's the same way
+ * (SAMUS_MISSILE_RISE). Everyone else's are the top of
  * the character: the highest its hurtboxes reach in a short hop, a full hop or
  * a double jump, measured from the ISO by scripts/jump_tops.py. See
  * docs/JUMP-LINES.md. */
@@ -12,9 +14,9 @@
 /* The top of each character's highest hurtbox, at its highest: a short hop's
  * and a full hop's above the floor they're from, and a double jump's above
  * where the fighter was the frame before it. By internal kind, Mario to Roy
- * (Nana's is Popo's). Fox's and Falco's are measured too, but their lines are
- * their lasers. scripts/jump_tops.py prints this, and tests/test_grabercise.py
- * checks it against the ISO. */
+ * (Nana's is Popo's). Fox's, Falco's and Samus's are measured too, but their
+ * lines are their lasers and Samus's missile. scripts/jump_tops.py prints this,
+ * and tests/test_grabercise.py checks it against the ISO. */
 static const float JumpTops[FTKIND_ROY + 1][3] = {
     {25.4237f, 43.3278f, 38.9203f}, // Mario
     {25.0705f, 46.1507f, 54.0952f}, // Fox
@@ -56,6 +58,13 @@ static const float MultiJumpTops[2][JUMP_LINES_MULTI] = {
 static inline bool JumpLines_Lasers(const FighterData *ft) {
     return ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO;
 }
+/* Samus's super missile (T11): her cannon's height over TopN on the frame the
+ * aerial one spawns, which it flies at the whole way (scripts/samus_missile.py:
+ * part 56 on SpecialAirSSmash's frame 15). Its physics is a fall's, so it comes
+ * out wherever the jump has her, highest from the apex. Powershield Training
+ * aims her missiles with it too. */
+#define SAMUS_MISSILE_RISE 9.9186f
+static inline bool JumpLines_Missiles(const FighterData *ft) { return ft->kind == FTKIND_SAMUS; }
 static inline bool JumpLines_Cast(const FighterData *ft) { return ft->kind >= 0 && ft->kind <= FTKIND_ROY; }
 static inline bool JumpLines_Multi(const FighterData *ft) {
     return ft->kind == FTKIND_KIRBY || ft->kind == FTKIND_JIGGLYPUFF;
@@ -77,21 +86,20 @@ static inline float Rise(float velocity, float gravity) {
 static inline float DoubleJumpRise(FighterData *ft) {
     return Rise(ft->attr.jump_v_initial_velocity * ft->attr.air_jump_v_multiplier, ft->attr.gravity);
 }
-/* A full hop's apex above the floor, with no B on its first frame: that frame
+/* A hop's apex above the floor, with no B on its first frame: that frame
  * rises the whole speed (ftCo_Jump_Phys skips its gravity, see Jump), then it
- * rises as a double jump does. A double jump sets its own speed, so it goes
- * highest from there. */
-static inline float FullHopApex(FighterData *ft) {
-    float velocity = ft->attr.jump_v_initial_velocity;
-    return velocity + Rise(velocity, ft->attr.gravity);
-}
+ * rises as a double jump does. */
+static inline float HopApex(FighterData *ft, float velocity) { return velocity + Rise(velocity, ft->attr.gravity); }
+/* A full hop's. A double jump sets its own speed, so it goes highest from
+ * there. */
+static inline float FullHopApex(FighterData *ft) { return HopApex(ft, ft->attr.jump_v_initial_velocity); }
 
 /* One fighter's lines: the heights, for the kind they were measured for, and
  * Double Jump Height's line from frame to frame. */
 typedef struct JumpLines {
     int kind;           // -1 until measured.
     float hops[2];      // A short hop's and a full hop's line, above the floor.
-    float dj_rise;      // Fox and Falco: a double jump's rise.
+    float dj_rise;      // Fox, Falco and Samus: a double jump's rise.
     /* The highest each jump in the air can go, its line above the floor: a
      * double jump from a full hop's apex, then Kirby's and Jigglypuff's next
      * four, each from the last one's apex. `highests` of them: 1, Kirby's
@@ -115,10 +123,11 @@ static inline void JumpLines_Reset(JumpLines *lines) {
 /* Measure the fighter's lines, again only when its kind changes (Zelda and
  * Sheik swap in the match). Fox's and Falco's are walked from the live
  * attributes: the highest laser each hop can shoot (PeakPress), and the
- * double jump's rise. The highest double jump is one from a full hop's apex
- * (FullHopApex, from the live attributes too): its laser line for Fox and
- * Falco, and everyone else's top at its highest (JumpTops' double jump, which
- * is Kirby's and Jigglypuff's first jump in the air). Kirby and Jigglypuff
+ * double jump's rise. Samus's are a super missile from each hop's apex
+ * (HopApex), from the live attributes too. The highest double jump is one from
+ * a full hop's apex (FullHopApex): its laser line for Fox and Falco, its
+ * missile line for Samus, and everyone else's top at its highest (JumpTops'
+ * double jump, which is Kirby's and Jigglypuff's first jump in the air). Kirby and Jigglypuff
  * then jump again from each one's apex, which is its speed's Rise above where
  * it started (the game's own speeds, multi_jump_desc, which their OnLoad
  * points at their special attributes), to the top of the character in the
@@ -134,6 +143,12 @@ static inline void JumpLines_Measure(JumpLines *lines, FighterData *ft) {
         PeakPress(ft, blaster, ft->attr.jump_v_initial_velocity, &lines->hops[1]);
         lines->dj_rise = DoubleJumpRise(ft);
         lines->highest[0] = FullHopApex(ft) + lines->dj_rise + blaster->air;
+        lines->highests = 1;
+    } else if (JumpLines_Missiles(ft)) {
+        lines->hops[0] = HopApex(ft, ft->attr.hop_v_initial_velocity) + SAMUS_MISSILE_RISE;
+        lines->hops[1] = FullHopApex(ft) + SAMUS_MISSILE_RISE;
+        lines->dj_rise = DoubleJumpRise(ft);
+        lines->highest[0] = FullHopApex(ft) + lines->dj_rise + SAMUS_MISSILE_RISE;
         lines->highests = 1;
     } else if (JumpLines_Multi(ft)) {
         const float *tops = MultiJumpTops[ft->kind == FTKIND_JIGGLYPUFF];
@@ -161,10 +176,11 @@ static inline int JumpLines_NextJump(const FighterData *ft) {
     return jump < JUMP_LINES_MULTI ? jump : JUMP_LINES_MULTI - 1;
 }
 /* The next jump in the air's line above TopN now: a laser at a double jump's
- * peak for Fox and Falco, the top of the character for everyone else, Kirby's
- * and Jigglypuff's for the jump they're on. */
+ * peak for Fox and Falco, a super missile for Samus, the top of the character
+ * for everyone else, Kirby's and Jigglypuff's for the jump they're on. */
 static inline float JumpLines_DoubleJump(const JumpLines *lines, const FighterData *ft) {
     if (JumpLines_Lasers(ft)) return lines->dj_rise + BlasterOf((FighterData *)ft)->air;
+    if (JumpLines_Missiles(ft)) return lines->dj_rise + SAMUS_MISSILE_RISE;
     if (JumpLines_Multi(ft)) return MultiJumpTops[ft->kind == FTKIND_JIGGLYPUFF][JumpLines_NextJump(ft)];
     return JumpLines_Cast(ft) ? JumpTops[ft->kind][2] : 0;
 }

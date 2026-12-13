@@ -1,7 +1,7 @@
-$Samus Hop Peak Lines v2 (Slippi NTSC 1.02)
-*Sky blue, short dashes: the top of the character at a short hop's peak. Gray, long dashes: a full hop's.
+$Samus Hop Peak Lines v3 (Slippi NTSC 1.02)
+*Sky blue, short dashes: a short hop's highest super missile. Gray, long dashes: a full hop's. Over each floor.
 *Darker over the main floor, lighter over the top platform. Fighters draw over them.
-*Light red dots on top: the highest double jump, from a full hop off the highest floor.
+*Light red dots on top: the highest double jump super missile, from a full hop off the highest floor.
 *Legal stages, while this character is in the match. Side platform lines stop at the middle. Visual only.
 C21A1164 000000D0
 9421FF70 90010008
@@ -196,8 +196,8 @@ BABABAE6 E69292E6
 00000001 00000000
 3F000000 3FC00000
 00000001 00000000
-4213B0A6 42421617
-428E881C 02000102
+4202ACA7 423187C8
+428D0361 02000102
 3B35DCC6 032324FF
 00000000 08010405
 00000000 1C000102

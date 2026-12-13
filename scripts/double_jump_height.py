@@ -10,6 +10,8 @@ Practice's Double Jump Height use (src/jump_lines.h):
 - Fox and Falco: a laser shot at the double jump's peak, the jump's rise
   (laser_heights.rise of the full hop's speed times air_jump_v_multiplier) plus
   the aerial laser's height over TopN (laser_heights.Fighter.constants()).
+- Samus (T11): a super missile shot there, the same rise plus her cannon's
+  height over TopN (scripts/samus_missile.py).
 
 Usage: python -I scripts/double_jump_height.py [path/to/melee.iso] [--write]
        --write rewrites slippi-gecko-codes/double-jump-height/Double Jump Height.asm.
@@ -20,6 +22,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import jump_tops  # noqa: E402
 import laser_heights  # noqa: E402
+import samus_missile  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / 'slippi-gecko-codes/double-jump-height'
@@ -34,7 +37,8 @@ LASERS = {1: 'Fox', 22: 'Falco'}
 
 def heights(iso):
     """([the line over the feet for each kind, Mario to Roy], {kind: [each jump in the air]},
-    {kind: (rise, laser)} for Fox and Falco)."""
+    {kind: (rise, shot)} for Fox and Falco, the shot their laser's height over TopN, and Samus,
+    her super missile's)."""
     tops, multi = jump_tops.measure(iso)
     lines = [tops[kind][2] for kind in range(len(jump_tops.CAST))]
     lasers = {}
@@ -44,7 +48,15 @@ def heights(iso):
         rise = laser_heights.rise(a['jump_v'] * a['air_jump_mult'], a['gravity'])
         lasers[kind] = (rise, fighter.constants()['air'])
         lines[kind] = rise + lasers[kind][1]
+    missile = samus_missile.missile(iso)
+    lasers[samus_missile.SAMUS] = (missile['dj_rise'], missile['cannon'])
+    lines[samus_missile.SAMUS] = missile['double']
     return lines, multi, lasers
+
+
+def shot(kind):
+    """What a (rise, shot) kind shoots at the double jump's peak."""
+    return 'missile' if kind == samus_missile.SAMUS else 'laser'
 
 
 def asm(lines, multi, lasers):
@@ -60,15 +72,16 @@ def asm(lines, multi, lasers):
         '    # double-jump-height.inc.',
         '',
         '    # The line over the feet, by internal kind: the top of the character at its',
-        "    # double jump's peak, or for Fox and Falco a laser shot there; then Kirby's",
-        "    # and Jigglypuff's for each of their five jumps in the air.",
+        "    # double jump's peak, or for Fox and Falco a laser shot there and for Samus a",
+        "    # super missile; then Kirby's and Jigglypuff's for each of their five jumps in",
+        "    # the air.",
         '    .macro height_data',
     ]
     for kind, value in enumerate(lines):
         note = jump_tops.NAMES[kind]
         if kind in lasers:
-            rise, laser = lasers[kind]
-            note += f': rise {rise:.4f}, laser {laser:.4f} over TopN'
+            rise, height = lasers[kind]
+            note += f': rise {rise:.4f}, {shot(kind)} {height:.4f} over TopN'
         elif kind in multi:
             note += ': its first jump in the air'
         elif kind == jump_tops.NANA:
@@ -96,7 +109,7 @@ def main():
     for kind, value in enumerate(lines):
         extra = ''
         if kind in lasers:
-            extra = f' (rise {lasers[kind][0]:.4f} + laser {lasers[kind][1]:.4f})'
+            extra = f' (rise {lasers[kind][0]:.4f} + {shot(kind)} {lasers[kind][1]:.4f})'
         elif kind in multi:
             extra = ' (' + ', '.join(f'{v:.4f}' for v in multi[kind]) + ')'
         print(f'{jump_tops.NAMES[kind]}: {value:.4f}{extra}')

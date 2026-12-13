@@ -2,7 +2,7 @@
 #include "events.h"
 #include "powershield_osd.h"
 #include "powershield_readouts.h"
-#include "laser_jumps.h"
+#include "jump_lines.h"
 #include "stage_swap.h"
 #include "fighter_swap.h"
 
@@ -16,10 +16,10 @@
 #define SLIGHT_FALCO_SHORTHOP_DISTANCE 13.f
 
 /* Samus's super missile, from PlSs.dat (docs/POWERSHIELD-TRAINING.md). It
- * flies flat from her cannon (joint 56), 9.92 above her feet on the frame it
- * spawns: the air move's 16th frame. The event presses one frame before the
- * move starts, so the spawn is SAMUS_MISSILE_DELAY frames after the press. */
-#define SAMUS_MISSILE_RISE 9.92f
+ * flies flat from her cannon (joint 56), SAMUS_MISSILE_RISE (jump_lines.h,
+ * 9.92) above her feet on the frame it spawns: the air move's 16th frame. The
+ * event presses one frame before the move starts, so the spawn is
+ * SAMUS_MISSILE_DELAY frames after the press. */
 #define SAMUS_MISSILE_DELAY 16
 /* Missile heights above the floor below: Very Low, Low, Mid, High. Each comes
  * out within half a frame's fall (0.7) of it. Very Low spawns with her feet

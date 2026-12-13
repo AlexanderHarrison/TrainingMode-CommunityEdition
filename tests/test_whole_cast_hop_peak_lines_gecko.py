@@ -48,7 +48,7 @@ LINES_AT, DESCS_AT, VERTS_AT = fox_falco.LINES_AT, fox_falco.DESCS_AT, fox_falco
 LINES_GOBJ, CAMERA = 0x80E00000, 0x80D00000
 FIGHTER_GOBJ, FIGHTER = 0x80C00000, 0x80A00000
 GX_LINES, WIDTH = 0xA8, 12
-MARIO, FOX, FALCON, DK, KIRBY, POPO, NANA, PIKACHU, PUFF = 0, 1, 2, 3, 4, 10, 11, 12, 15
+MARIO, FOX, FALCON, DK, KIRBY, POPO, NANA, PIKACHU, SAMUS, PUFF = 0, 1, 2, 3, 4, 10, 11, 12, 13, 15
 SHEIK, MARTH, ZELDA, FALCO, GANONDORF, ROY = 7, 18, 19, 22, 25, 26
 CAST = range(ROY + 1)
 DARK, BASE, LIGHT = 0, 1, 2
@@ -422,24 +422,32 @@ class HookTests(unittest.TestCase):
 
 class TableTests(unittest.TestCase):
     def test_the_heights_are_the_events(self):
-        # Everyone but Fox and Falco: src/jump_lines.h's JumpTops short and full hops, which it
-        # prints to 4 places. Fox and Falco: their lasers, the Fox and Falco codes' own heights.
+        # Everyone but Fox, Falco and Samus: src/jump_lines.h's JumpTops short and full hops, which
+        # it prints to 4 places. Fox and Falco: their lasers, and Samus her super missile (T11),
+        # each one's own Hop Peak Lines code's heights.
         source = (ROOT / 'src/jump_lines.h').read_text()
         rows = re.findall(r'\{([\d.]+)f, ([\d.]+)f, [\d.]+f\}, //', re.search(r'JumpTops\[.*?\{(.*?)\n\};', source, re.S)[1])
         self.assertEqual(len(rows), len(CAST))
         for kind in CAST:
             with self.subTest(kind=kind):
-                if kind in (FOX, FALCO):
-                    self.assertEqual(HEIGHTS[kind], fox_falco.heights({FOX: 'Fox', FALCO: 'Falco'}[kind]))
+                if kind in (FOX, FALCO, SAMUS):
+                    self.assertEqual(HEIGHTS[kind],
+                                     fox_falco.heights({FOX: 'Fox', FALCO: 'Falco', SAMUS: 'Samus'}[kind]))
                 else:
                     for got, want in zip(HEIGHTS[kind], rows[kind]):
                         self.assertAlmostEqual(got, float(want), delta=.00006)
         # By hand: Fox's B on airborne frames 2 and 8, Falco's 2 and 14, as in Target Practice.
         self.assertEqual(tuple(round(h, 3) for h in HEIGHTS[FOX]), (20.197, 40.827))
         self.assertEqual(tuple(round(h, 3) for h in HEIGHTS[FALCO]), (20.76, 60.82))
+        # Samus's short hop rises 1.7 and then 25 * 1.7 - 0.066 * 325 = 21.05, her full hop 2.1 and
+        # then 31 * 2.1 - 0.066 * 496 = 32.364, and her cannon is 9.9186 over her feet.
+        self.assertAlmostEqual(HEIGHTS[SAMUS][0], 1.7 + 21.05 + 9.9186, delta=.0002)
+        self.assertAlmostEqual(HEIGHTS[SAMUS][1], 2.1 + 32.364 + 9.9186, delta=.0002)
         self.assertEqual(HEIGHTS[NANA], HEIGHTS[POPO])
-        # The events' line is the laser for Fox and Falco only.
+        # The events' line is the laser for Fox and Falco only, and the missile for Samus.
         self.assertIn('return ft->kind == FTKIND_FOX || ft->kind == FTKIND_FALCO;', source)
+        self.assertIn('static inline bool JumpLines_Missiles(const FighterData *ft) { return ft->kind == FTKIND_SAMUS; }',
+                      source)
 
     def test_the_stages_are_the_fox_and_falco_codes(self):
         self.assertEqual(STAGE_TABLE, fox_falco.stage_table('Fox'))
@@ -480,13 +488,17 @@ class TableTests(unittest.TestCase):
     def test_the_highest_double_jump_is_from_a_full_hops_apex(self):
         # The events' JumpLines.highest: a full hop's apex, then the top of the character in its
         # double jump (JumpTops' third column, Kirby's and Jigglypuff's first jump in the air), or
-        # Fox's and Falco's laser, their own codes' heights.
+        # Fox's and Falco's laser or Samus's missile, their own codes' heights.
         source = (ROOT / 'src/jump_lines.h').read_text()
         self.assertIn('lines->highest[0] = FullHopApex(ft) + JumpTops[ft->kind][2];', source)
         self.assertIn('lines->highest[0] = FullHopApex(ft) + lines->dj_rise + blaster->air;', source)
+        self.assertIn('lines->highest[0] = FullHopApex(ft) + lines->dj_rise + SAMUS_MISSILE_RISE;', source)
         self.assertEqual(HIGHEST[FOX], fox_falco.highest('Fox'))
         self.assertEqual(HIGHEST[FALCO], fox_falco.highest('Falco'))
+        self.assertEqual(HIGHEST[SAMUS], fox_falco.highest('Samus'))
         self.assertEqual((round(HIGHEST[FOX], 3), round(HIGHEST[FALCO], 3)), (81.031, 102.598))
+        # Samus: her full hop's 34.464 apex, her double jump's 26.124 rise and her cannon's 9.9186.
+        self.assertAlmostEqual(HIGHEST[SAMUS], 34.464 + 26.124 + 9.9186, delta=.0002)
         # By hand: Marth's full hop rises 2.4, then 0.085 less each frame down to 0.02, so its apex is
         # 2.4 + 32.69 = 35.09, and his top reaches 41.67 above where his double jump starts.
         tops = [float(row[2]) for row in re.findall(r'\{([\d.]+)f, ([\d.]+)f, ([\d.]+)f\}, //',
@@ -495,7 +507,7 @@ class TableTests(unittest.TestCase):
         for kind in CAST:
             with self.subTest(kind=kind):
                 self.assertGreater(HIGHEST[kind], HEIGHTS[kind][1])  # Over the full hop's line.
-                if kind not in (FOX, FALCO):
+                if kind not in (FOX, FALCO, SAMUS):
                     self.assertGreater(HIGHEST[kind] - tops[kind], 20)  # A full hop's apex.
                     self.assertLess(HIGHEST[kind] - tops[kind], 60)
         self.assertEqual((COLORS[DARK], COLORS[BASE], COLORS[LIGHT]), (fox_falco.DARK, fox_falco.BASE, fox_falco.LIGHT))

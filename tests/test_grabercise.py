@@ -2558,6 +2558,15 @@ def laser_fighters():
         return {kind: laser_heights.Fighter(iso, name) for kind, name in LASER_NAMES.items()}
 
 
+def samus_missile_lines():
+    """scripts/samus_missile.py's numbers: Samus's lines are her super missile's (T11)."""
+    import sys
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import samus_missile
+    with open(ROOT / 'melee.iso', 'rb') as iso:
+        return samus_missile.missile(iso)
+
+
 class LinesProbe(Probe):
     """A Grabs-ercise probe with Target Practice's saved line rows and the GX FIFO recorded."""
     def __init__(self, lines=0, double_jump=0, colors=(13, 12), kind=KIND_MARTH, attr=None, **kw):
@@ -2617,6 +2626,7 @@ class GrabJumpLineTests(unittest.TestCase):
         build()
         cls.tops, cls.multi, cls.attrs = jump_tops_measured()
         cls.lasers = laser_fighters()
+        cls.missile = samus_missile_lines()
         import test_targets
         cls.tt = test_targets
 
@@ -2641,9 +2651,9 @@ class GrabJumpLineTests(unittest.TestCase):
 
     def highest(self, kind):
         """The highest double jump's line above the floor: from a full hop's apex, the double
-        jump's top above where it started, or for Fox and Falco its rise and the aerial laser.
-        Kirby's and Jigglypuff's five: each jump in the air from the last one's apex, its rise
-        from the ISO's speed for it."""
+        jump's top above where it started, or for Fox and Falco its rise and the aerial laser, and
+        for Samus its rise and her super missile. Kirby's and Jigglypuff's five: each jump in the
+        air from the last one's apex, its rise from the ISO's speed for it."""
         import laser_heights
         if kind in (KIND_KIRBY, KIND_PUFF):
             a, apex, lines = self.attr(kind), self.apex(kind), []
@@ -2651,6 +2661,8 @@ class GrabJumpLineTests(unittest.TestCase):
                 lines.append(apex + top)
                 apex += laser_heights.rise(speed, a['gravity'])
             return lines
+        if kind == KIND_SAMUS:
+            return [self.missile['highest']]
         return [self.apex(kind) + (self.laser_lines(kind)[1] if kind in self.lasers else self.tops[kind][2])]
 
     def start(self, kind=KIND_MARTH, **kw):
@@ -2729,7 +2741,7 @@ class GrabJumpLineTests(unittest.TestCase):
 
     def test_each_characters_lines_are_the_top_of_the_character(self):
         for kind in range(27):
-            if kind in self.lasers:
+            if kind in self.lasers or kind == KIND_SAMUS:
                 continue
             with self.subTest(fighter=self.jump_names()[kind]):
                 p = self.start(kind)
@@ -2750,6 +2762,21 @@ class GrabJumpLineTests(unittest.TestCase):
         # By hand, as Target Practice's: Fox's double jump laser 40.204 + 9.5471, Falco's 41.778 + 9.3201.
         self.assertAlmostEqual(self.start(KIND_FOX).height(9), 49.751, delta=.001)
         self.assertAlmostEqual(self.start(KIND_FALCO).height(9), 51.098, delta=.001)
+
+    def test_samus_gets_her_super_missile_lines(self):
+        # T11: where a super missile from each jump's apex flies, her cannon over her feet
+        # (scripts/samus_missile.py), as Fox's and Falco's are their lasers.
+        p, n = self.start(KIND_SAMUS), self.missile
+        self.assertAlmostEqual(p.height(5), n['short'], delta=.001)
+        self.assertAlmostEqual(p.height(6), n['full'], delta=.001)
+        self.assertAlmostEqual(p.height(9), n['double'], delta=.001)
+        self.assertAlmostEqual(p.height(15), n['highest'], delta=.001)
+        # By hand: her short hop's apex is 22.75 up, her full hop's 34.464, her double jump rises
+        # 26.124, and her cannon is 9.9186 over her feet. Under the top of her character (JumpTops).
+        for key, by_hand in ((5, 22.75), (6, 34.464), (9, 26.124), (15, 34.464 + 26.124)):
+            self.assertAlmostEqual(p.height(key), by_hand + 9.9186, delta=.001)
+        self.assertLess(p.height(5), self.tops[KIND_SAMUS][0])
+        self.assertLess(p.height(6), self.tops[KIND_SAMUS][1])
 
     def test_the_highest_double_jump_is_from_a_full_hops_apex(self):
         for kind in range(27):

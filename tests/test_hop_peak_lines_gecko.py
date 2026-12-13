@@ -875,6 +875,25 @@ class IsoTests(unittest.TestCase):
                                    places=4)
             self.assertEqual(round(highest(name), 3), by_hand)
 
+    def test_samuss_heights_are_her_super_missiles(self):
+        # T11: a super missile from each hop's apex, and from the highest double jump's, as
+        # src/jump_lines.h works them out. The aerial super missile spawns on its animation's frame 15,
+        # at her cannon, 9.9186 over her feet (SAMUS_MISSILE_RISE).
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import samus_missile
+        n = samus_missile.missile(self.iso)
+        self.assertEqual(n['frame'], 15)
+        self.assertAlmostEqual(n['cannon'], 9.9186, delta=.00006)
+        self.assertIn('#define SAMUS_MISSILE_RISE 9.9186f', (ROOT / 'src/jump_lines.h').read_text())
+        short, full = heights('Samus')
+        self.assertAlmostEqual(short, n['short'], places=5)
+        self.assertAlmostEqual(full, n['full'], places=5)
+        self.assertAlmostEqual(highest('Samus'), n['highest'], places=5)
+        # By hand: her short hop rises 1.7 and then 25 * 1.7 - 0.066 * 325, to 22.75; her full hop
+        # 2.1 and then 31 * 2.1 - 0.066 * 496, to 34.464; her double jump 28 * 1.89 - 0.066 * 406 =
+        # 26.124 from there.
+        self.assertEqual((round(short, 3), round(full, 3), round(highest('Samus'), 3)), (32.669, 44.383, 70.507))
+
     def test_the_platform_lines_are_the_legal_stages(self):
         # The same lines Target Practice's FindPlatform picks from, by DAT ID.
         for stage_id, _, platforms, main in numbers.stage_numbers(self.iso):

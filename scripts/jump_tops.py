@@ -102,7 +102,7 @@ class Fighter:
         hurt = f.u32(self.body, ft + 0x30)
         self.hurtboxes = [struct.unpack_from('>3i7f', self.body, f.u32(self.body, hurt + 4) + i * 0x28)
                           for i in range(f.u32(self.body, hurt))]
-        self.actions = {}
+        self.actions, self.scripts = {}, {}
         table = f.u32(self.body, ft + 0x0C)
         for i in range(700):
             at = table + i * 0x18
@@ -114,6 +114,7 @@ class Fighter:
                 short = short.split('ACTION_')[-1].replace('_figatree', '')
                 self.actions.setdefault(short, (f.u32(self.body, at + 4), f.u32(self.body, at + 8),
                                                 f.u32(self.body, at + 0x10)))
+                self.scripts.setdefault(short, f.u32(self.body, at + 0xC))
         mb, mr = f.archive(model)
         root = next(off for n, off in mr.items()
                     if n.endswith('_joint') and 'matanim' not in n and 'shapeanim' not in n)
@@ -166,8 +167,8 @@ class Fighter:
         c = curves.get((self.transn, 6))
         return c[min(frame, len(c) - 1)] if c else self.joints[self.transn][3][1]
 
-    def top(self, move, frame):
-        """The top of the highest hurtbox above TopN, posed at a frame of an action."""
+    def world(self, move, frame):
+        """Each joint's world matrix, TopN's at the origin, posed at a frame of an action."""
         frames, curves, root_motion = self.anim(move)
         frame = min(frame, frames)
         world, scl = [None] * len(self.joints), [None] * len(self.joints)
@@ -193,6 +194,15 @@ class Fighter:
                     for k in range(3):
                         m[i][k] *= ps[k] / ps[i]
             world[j] = m if parent < 0 else pose.mul(world[parent], m)
+        return world
+
+    def part(self, part, move, frame):
+        """A part's (fp->parts) world matrix, posed at a frame of an action."""
+        return self.world(move, frame)[self.part_joint[part]]
+
+    def top(self, move, frame):
+        """The top of the highest hurtbox above TopN, posed at a frame of an action."""
+        world = self.world(move, frame)
         best = None
         for bone, _, _, ax, ay, az, bx, by, bz, radius in self.hurtboxes:
             m = world[self.part_joint[bone]]

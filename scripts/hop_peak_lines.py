@@ -5,11 +5,13 @@ line above the floor jumped from, and the highest double jump's, the same
 heights as the Whole Cast Hop Peak Lines code and the events
 (scripts/whole_cast_hop_peak_lines.py's numbers):
 
-- Everyone but Fox and Falco: the top of the character at the hop's peak
+- Everyone but Fox, Falco and Samus: the top of the character at the hop's peak
   (scripts/jump_tops.py), and at the peak of a double jump from a full hop's
   apex. Kirby and Jigglypuff get one for each of their five jumps in the air,
   each from the last one's apex.
 - Fox and Falco: the highest laser each hop can shoot (peaks, below).
+- Samus (T11): a super missile from each hop's apex, and from the highest
+  double jump's (scripts/samus_missile.py).
 
 For Fox and Falco: the highest laser a short hop and a full hop can shoot,
 above the floor jumped from (laser_heights.peak_laser): the height the fighter
@@ -46,6 +48,7 @@ FOLDER = ROOT / 'slippi-gecko-codes/hop-peak-lines'
 NO_LINE = 0xFF
 PLATFORMS = 3
 LASERS = {1: 'Fox', 22: 'Falco'}
+MISSILES = {13: 'Samus'}
 MULTI = (4, 15)  # Kirby and Jigglypuff: five jumps in the air.
 INITIALIZE_PAUSE = 0x801A1134
 # name, FIGHTER_KIND, the text file's name before -hop-peak-lines.txt, hook, the
@@ -120,13 +123,14 @@ def numbers(iso):
     """{name: its code's numbers}, and stage_numbers. Each code's are its 'short' hop's and
     'full' hop's line and its jumps in the air's ('highests'), above the floor: the Whole
     Cast Hop Peak Lines code's, which are peaks' for Fox and Falco (whose keep peaks' other
-    numbers, for the .asm's notes)."""
+    numbers, for the .asm's notes) and samus_missile.missile's for Samus (whose keeps its
+    others the same way)."""
     import whole_cast_hop_peak_lines as whole  # It reads peaks and stage_numbers from here.
-    heights, lasers, stage_table, multis = whole.numbers(iso)
+    heights, lasers, stage_table, multis, missiles = whole.numbers(iso)
     result = {}
     for name, kind, *_ in CODES:
         short, full, highest = heights[kind]
-        n = dict(lasers.get(kind, {}), short=short, full=full, highests=[highest])
+        n = dict(lasers.get(kind, missiles.get(kind, {})), short=short, full=full, highests=[highest])
         if kind in MULTI:
             n['highests'] = multis[whole.MULTI.index(kind)]
         result[name] = n
@@ -155,6 +159,12 @@ def notes(name, kind):
                 f"flies, and a gray one in long dashes for a full hop, over the main floor and each platform, then "
                 f"a light red dotted one where the highest double jump's laser flies, from a full hop's apex off "
                 f"the highest floor.")
+    elif kind in MISSILES:
+        text = (f"{name} Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While {w} is in the match on a "
+                f"legal stage, draws a sky blue line in short dashes where the highest super missile of {w}'s "
+                f"short hop flies, from its apex, and a gray one in long dashes for a full hop, over the main floor "
+                f"and each platform, then a light red dotted one where the highest double jump's super missile "
+                f"flies, from a full hop's apex off the highest floor.")
     else:
         top = 'Popo' if kind == 10 else w
         text = (f"{name} Hop Peak Lines for vanilla NTSC 1.02 Melee / Slippi. While {w} "
@@ -190,6 +200,14 @@ def asm(code, n, stage_table):
             f'{n["jump"]:.4f} up',
             f'    .float {highests[0]:.6f}'.ljust(36) + f'# highest double jump: from the full hop\'s {n["apex"]:.4f} '
             f'apex, rises {n["dj_rise"]:.4f}',
+        ]
+    elif kind in MISSILES:
+        lines += [
+            f'    .float {n["short"]:.6f}'.ljust(36) + f'# short hop: a super missile from its {n["short_apex"]:.4f} '
+            f'apex, {n["cannon"]:.4f} over TopN',
+            f'    .float {n["full"]:.6f}'.ljust(36) + f'# full hop: from its {n["full_apex"]:.4f} apex',
+            f'    .float {highests[0]:.6f}'.ljust(36) + f'# highest double jump: from the full hop\'s apex, rises '
+            f'{n["dj_rise"]:.4f}',
         ]
     else:
         lines += [
@@ -236,6 +254,11 @@ def main():
                   f'{n["jump"]:.4f} (B on frame {n["jump_press"]}), aerial laser {n["air"]:.4f} over TopN: '
                   f'lines {n["short"]:.4f} (sky blue) and {n["full"]:.4f} (gray) up; the highest double jump, from the '
                   f'full hop\'s {n["apex"]:.4f} apex, rises {n["dj_rise"]:.4f}: {n["highests"][0]:.4f} (light red)')
+        elif kind in MISSILES:
+            print(f'{name}: super missiles {n["cannon"]:.4f} over TopN, from the short hop\'s {n["short_apex"]:.4f} '
+                  f'apex and the full hop\'s {n["full_apex"]:.4f}: lines {n["short"]:.4f} (sky blue) and '
+                  f'{n["full"]:.4f} (gray) up; the highest double jump, rising {n["dj_rise"]:.4f} from the full '
+                  f'hop\'s apex: {n["highests"][0]:.4f} (light red)')
         else:
             print(f'{name}: short hop {n["short"]:.4f} (sky blue), full hop {n["full"]:.4f} (gray), jumps in the air '
                   + ', '.join(f'{h:.4f}' for h in n['highests']) + ' (light red)')
