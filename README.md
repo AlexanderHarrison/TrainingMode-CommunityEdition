@@ -59,6 +59,7 @@ So hopefully that gives you a better idea of how I practice!
 Right now my favorite events are infinite mode Eggsercise and the Ledgedash training events. But I've done a ton of ledgedashing without much refresh practice, so I put a ton of effort into making the Under Fire event more fun so I could practice ledge refreshes instead of my fake double jump ones and help my edge play.
 
 ## BUGS/FEATURES TO INVESTIGATE WORKING IN T12
+- I want to try a hop lines overlay that only shows the height for the drift distance from the platform level. so for example the top platform should only display the highest full hop lines to the left and right above the top platform where it is possible to drift with your jump. Additionally we can make the base of the stage more specific when there are lips and ramps so we can do more custom fitting lines for FoD, Pokemon, and the transformations.
 - replace actual size targets in target practice event with game assets? can you do that with the smaller one too?
 - make samus be able to do target practice with fully charged shots
 - v-cancel practice event and overlay
