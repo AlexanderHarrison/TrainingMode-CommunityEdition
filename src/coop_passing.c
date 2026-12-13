@@ -452,8 +452,8 @@ static void CreateHUD(void) {
         return;
     }
     AddRow(hud_text, 0, &White, 1);
-    AddRow(team_text, 0, &Gold, SMALL_SCALE);
-    for (int i = 0; i < 2; i++) AddRow(corner_text[i], 0, &Gold, SMALL_SCALE);
+    AddRow(team_text, 0, &White, SMALL_SCALE);
+    for (int i = 0; i < 2; i++) AddRow(corner_text[i], 0, &White, SMALL_SCALE);
 }
 
 // Whether a row shows something else now; it's redrawn only then.

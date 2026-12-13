@@ -198,7 +198,8 @@ class CoopPassingTests(unittest.TestCase):
         self.assertEqual((e.passes(), e.tally()), (3, ((1, 0), (2, 0))))
         self.assertEqual(e.hud()[0], 'Passes: 3')
         self.assertEqual(e.hud()[2:], ['P1 Passes: 1  Kills: 0', 'P2 Passes: 2  Kills: 0'])
-        self.assertEqual((e.color(0), e.color(2), e.color(3)), (WHITE, 0xFF5050, 0x5A8CFF))
+        # The team's row is white, so it isn't mistaken for a controller port's color.
+        self.assertEqual([e.color(row) for row in range(4)], [WHITE, WHITE, 0xFF5050, 0x5A8CFF])
         # It lands: the volley's over, a new best.
         self.assertTrue(e.until(RESULT))
         self.assertEqual((e.info(3), e.info(23), e.color(0)), (3, NEW_BEST_SFX, CYAN))
