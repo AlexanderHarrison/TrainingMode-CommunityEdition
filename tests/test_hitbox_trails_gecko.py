@@ -1,5 +1,5 @@
-"""Execute the distributed Hitbox Trails Gecko payloads (Very Fast, Instant,
-their translucent versions and Very Fast Behind) in a PowerPC emulator.
+"""Execute the distributed Hitbox Trails Gecko payloads (Very Fast and Instant,
+each also translucent, behind the fighters, or both) in a PowerPC emulator.
 
 python scripts/build_hitbox_trails_gecko.py
 python tests/test_hitbox_trails_gecko.py -v
@@ -24,6 +24,12 @@ INSTANT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-instant.gct
 TRANSLUCENT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-very-fast-translucent.gct"
 TRANSLUCENT_INSTANT_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-instant-translucent.gct"
 BEHIND_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-very-fast-behind.gct"
+INSTANT_BEHIND_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-instant-behind.gct"
+TRANSLUCENT_BEHIND_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-very-fast-behind-translucent.gct"
+TRANSLUCENT_INSTANT_BEHIND_GCT = ROOT / "slippi-gecko-codes/hitbox-trails/hitbox-trails-instant-behind-translucent.gct"
+# Each code drawn over the fighters, with its Behind version.
+BEHIND_PAIRS = ((GCT, BEHIND_GCT), (INSTANT_GCT, INSTANT_BEHIND_GCT), (TRANSLUCENT_GCT, TRANSLUCENT_BEHIND_GCT),
+                (TRANSLUCENT_INSTANT_GCT, TRANSLUCENT_INSTANT_BEHIND_GCT))
 STOP, HOOK, R13 = 0x80004000, 0x8016E730, 0x804DB6A0
 MARKER = HOOK + 12  # Inside the stubbed native StartMelee.
 TRAILS_GOBJ, HEAP, LOOKUP = 0x80E00000, 0x80E10000, 0x80E20000
@@ -236,8 +242,8 @@ def drawn(draws):
 
 class CommonTests:
     """Checks every code passes: Very Fast and Instant differ only in the fade,
-    their translucent versions only in the alphas, and Behind only in its GX
-    link and render pass."""
+    their translucent versions only in the alphas, and the Behind ones only in
+    their GX link and render pass."""
     gct = GCT
     current, history = OPAQUE
     link, draw_pass = 5, 2  # Over the fighters: GX link 5, render pass 2.
@@ -555,6 +561,25 @@ class BehindTests(HitboxTrailsGeckoTests):
     link, draw_pass = 4, 0
 
 
+class InstantBehindTests(InstantTests):
+    """Instant Behind: Instant drawn behind the fighters and items."""
+    gct = INSTANT_BEHIND_GCT
+    link, draw_pass = 4, 0
+
+
+class TranslucentBehindTests(TranslucentTests):
+    """Translucent Very Fast Behind: Translucent Very Fast drawn behind the
+    fighters and items, as Hitbox Trails See-Thru with Behind does."""
+    gct = TRANSLUCENT_BEHIND_GCT
+    link, draw_pass = 4, 0
+
+
+class TranslucentInstantBehindTests(TranslucentInstantTests):
+    """Translucent Instant Behind: Translucent Instant drawn behind the fighters and items."""
+    gct = TRANSLUCENT_INSTANT_BEHIND_GCT
+    link, draw_pass = 4, 0
+
+
 class TranslucentMatchesOpaqueTests(unittest.TestCase):
     """Each translucent code draws exactly what its opaque code does, in the same
     order, with only the alpha lowered: the same age always maps to the same one."""
@@ -581,9 +606,11 @@ class TranslucentMatchesOpaqueTests(unittest.TestCase):
 
     def test_translucent_codes_lower_only_the_alpha(self):
         opaque_age = {alpha(age): alpha(age, *TRANSLUCENT) for age in range(22)}
-        for opaque, translucent in ((GCT, TRANSLUCENT_GCT), (INSTANT_GCT, TRANSLUCENT_INSTANT_GCT)):
+        for opaque, translucent, draw_pass in ((GCT, TRANSLUCENT_GCT, 2), (INSTANT_GCT, TRANSLUCENT_INSTANT_GCT, 2),
+                                               (BEHIND_GCT, TRANSLUCENT_BEHIND_GCT, 0),
+                                               (INSTANT_BEHIND_GCT, TRANSLUCENT_INSTANT_BEHIND_GCT, 0)):
             with self.subTest(code=translucent.name):
-                frames, faint = self.scenario(opaque), self.scenario(translucent)
+                frames, faint = self.scenario(opaque, draw_pass), self.scenario(translucent, draw_pass)
                 self.assertTrue(any(len(draws) > 4 for draws in frames))
                 for draws, faint_draws in zip(frames, faint):
                     self.assertEqual(len(faint_draws), len(draws))
@@ -592,11 +619,14 @@ class TranslucentMatchesOpaqueTests(unittest.TestCase):
                         self.assertEqual(f[3] & 255, opaque_age[d[3] & 255])
                         self.assertLess(f[3] & 255, d[3] & 255)
 
-    def test_behind_draws_exactly_what_very_fast_draws(self):
-        """Behind draws the same capsules, in the same order, on pass 0 instead of 2."""
-        frames = self.scenario(GCT)
-        self.assertTrue(any(len(draws) > 4 for draws in frames))
-        self.assertEqual(self.scenario(BEHIND_GCT, draw_pass=0), frames)
+    def test_behind_codes_draw_exactly_what_their_codes_on_top_draw(self):
+        """Each Behind code draws the same capsules as its code over the fighters,
+        alphas included, in the same order, on pass 0 instead of 2."""
+        for on_top, behind in BEHIND_PAIRS:
+            with self.subTest(code=behind.name):
+                frames = self.scenario(on_top)
+                self.assertTrue(any(len(draws) > 4 for draws in frames))
+                self.assertEqual(self.scenario(behind, draw_pass=0), frames)
 
 
 if __name__ == "__main__":

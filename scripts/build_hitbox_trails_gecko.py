@@ -1,8 +1,9 @@
 """Build the standalone Slippi Hitbox Trails Gecko codes with devkitPPC: Very
-Fast, Instant (the current frame only), a translucent version of each, and
-Very Fast drawn behind the fighters, all from the same source. Each file name
-starts with the trail's speed, then -translucent for the translucent version
-or -behind for the one behind the fighters.
+Fast, Instant (the current frame only), and each of them translucent, drawn
+behind the fighters, or both, all from the same source: one for each
+combination of Training Mode's Hitbox Trails Very Fast or Instant with See-Thru
+and Behind. Each file name starts with the trail's speed, then -behind for the
+ones behind the fighters, then -translucent for the translucent ones.
 
 Run: python scripts/build_hitbox_trails_gecko.py
 No ISO, external Python packages or Training Mode DAT build is required.
@@ -31,6 +32,16 @@ CODES = [
     ("hitbox-trails-very-fast-behind", "Very Fast Behind",
      "*Very Fast, drawn behind fighters and items, so you can see the move itself.",
      ["BEHIND=1"]),
+    # Added after the first five, so their order and names stay as published.
+    ("hitbox-trails-instant-behind", "Instant Behind",
+     "*Instant, drawn behind fighters and items, so you can see the move itself.",
+     ["MODE=TM_TRAIL_INSTANT", "BEHIND=1"]),
+    ("hitbox-trails-very-fast-behind-translucent", "Translucent Very Fast Behind",
+     "*Very Fast, but see-through and drawn behind fighters and items.",
+     ["MODE=(TM_TRAIL_VERY_FAST|TM_TRAIL_TRANSLUCENT)", "BEHIND=1"]),
+    ("hitbox-trails-instant-behind-translucent", "Translucent Instant Behind",
+     "*Instant, but see-through and drawn behind fighters and items.",
+     ["MODE=(TM_TRAIL_INSTANT|TM_TRAIL_TRANSLUCENT)", "BEHIND=1"]),
 ]
 
 
