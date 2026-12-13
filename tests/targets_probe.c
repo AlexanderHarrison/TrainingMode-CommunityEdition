@@ -194,8 +194,8 @@ void TestTargetsFighter(int kind, int jump, int hop, int mult, int gravity, int 
 }
 /* `colors` is the saved short hop color plus 1, and the full hop's plus 1
  * times 256; 0 is the defaults. Bit 16 saves Target Pointers Off, bits 17-20
- * Lowest Laser Lines' value, bits 21-22 Target Size's and bits 23-24 Combo
- * Target Size's (only eight arguments travel in registers). */
+ * Lowest Laser Lines' value, bits 21-22 Target Size (Single)'s and bits 23-24
+ * Target Size (Combo)'s (only eight arguments travel in registers). */
 void TestTargetsInit(int free_practice, int shdl, int best_saved, int counter_saved, int peak_lines, int full_hop,
                      int double_jump_saved, int colors) {
     *event_vars_ptr_loc = &vars;

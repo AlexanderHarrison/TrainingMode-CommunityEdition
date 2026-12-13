@@ -467,9 +467,9 @@ typedef char TMExtension_EdgeguardUpBOverlay[(TM_EG_UPB_OVERLAY_CPU==TM_EG_UPB_O
 #define IS_TARGETS_WORD_84(field,index) ((field)==TM_SETTING_TARGETS && \
     ((index)==TM_TARGETS_SH_COLOR || (index)==TM_TARGETS_FH_COLOR || (index)==TM_TARGETS_POINTERS || \
      (index)==TM_TARGETS_LOW_LINE))
-/* Target Size and Combo Target Size (T11) found no room in the record: they're
- * the global flags word's (global_target_size, below). The record's rows end
- * before them. */
+/* Target Size (Single) and Target Size (Combo) (T11) found no room in the
+ * record: they're the global flags word's (global_target_size, below). The
+ * record's rows end before them. */
 #define TARGETS_RECORD_ROWS TM_TARGETS_SIZE
 static const ExtensionPreference targets_preferences[TARGETS_RECORD_ROWS] = {
     {TARGETS_SHIFT,8,TM_TARGETS_BEST_MAX+1,0}, {TARGETS_SHIFT+8,1,2,0}, {TARGETS_SHIFT+9,1,2,0},
@@ -607,11 +607,11 @@ static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
  * is byte 3's bits 0..1, stored as itself: Perfect, its default, is 0, and
  * every 2-bit value is a choice. Edgeguard's Camera (T11, no version bump
  * either) keeps its top bit in byte 3's bit 2 (EG_CAMERA_TOP_BIT). Target
- * Practice's Target Size and Combo Target Size (T11, no version bump either)
- * are byte 3's bits 3..4 and 5..6, each stored as its distance from its
- * default (Tiny and Small), so the zeros read as those; a stored 3 isn't a
- * size and reads as the default. Byte 0 is full, and the one free bit left is
- * byte 3's bit 7. */
+ * Practice's Target Size (Single) and Target Size (Combo) (T11, no version bump
+ * either) are byte 3's bits 3..4 and 5..6, each stored as its distance from its
+ * default (Tiny and Small), so the zeros read as those; a stored 3 isn't a size
+ * and reads as the default. Byte 0 is full, and the one free bit left is byte
+ * 3's bit 7. */
 static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SIZE; }
 #define THREAT_LINES_BIT 0x01u
 #define THREAT_LINES_YOU_BIT 0x02u
@@ -640,8 +640,8 @@ typedef char TMExtension_EscapeICPrecision[(TM_ESC_IC_PRECISION_COUNT==ESCAPE_IC
 static int global_precision(unsigned field,unsigned index) {
     return field==TM_SETTING_ESCAPE_IC && index==TM_ESC_IC_PRECISION;
 }
-/* Target Practice's Target Size and Combo Target Size, kept in the global
- * flags word: byte 3's bits 3..4 and 5..6, past Handoff Precision and
+/* Target Practice's Target Size (Single) and Target Size (Combo), kept in the
+ * global flags word: byte 3's bits 3..4 and 5..6, past Handoff Precision and
  * Edgeguard's Camera's top bit. */
 #define TARGETS_SIZE_BYTE 3
 #define TARGETS_SIZE_MASK 3u
