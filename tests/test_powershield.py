@@ -503,10 +503,10 @@ TOLERANCE = .75
 # Menu rows.
 ROW_CHARACTERS, ROW_STAGE, ROW_HEIGHT, ROW_HEIGHT_MAX, ROW_LASER_PATTERN, ROW_PATTERN = 0, 1, 5, 6, 7, 8
 ROW_DIRECTION, ROW_LOCATION, ROW_POSITION, ROW_MOVEMENT, ROW_STRICT, ROW_OVERLAY = 9, 10, 11, 12, 16, 18
-ROW_CPU_LINES, ROW_VULN = 19, 13
+ROW_CPU_LINES, ROW_VULN, ROW_BUBBLE, ROW_HELP = 19, 13, 20, 21
 # CPU Hop Peak Lines (T11): TM_PS_CPU_LINES, saved as Off (0) or a line color plus one
 # (LineColorText). The CPU's kinds (FTKIND_*), and the lines' GX link and batch shape.
-CPU_LINES, CPU_VULN = 13, 14
+CPU_LINES, CPU_VULN, BUBBLE = 13, 14, 15
 KIND_SAMUS, KIND_FALCO = 13, 22
 MATCHGX_4, GX_LINES = 4, 0xA8
 
@@ -1449,7 +1449,7 @@ class CPULinesTests(StageCase):
     def test_the_lines_draw_behind_the_fighters_on_pass_0(self):
         before = self.lines(2)
         self.start(color=3)
-        self.assertEqual(self.lines(2), before + 1)  # One gobj a match,
+        self.assertEqual(self.lines(2), before + 2)  # One gobj a match, and Powershield Bubble's,
         self.assertEqual((self.lines(0), self.lines(1), self.lines(3)), (MATCHGX_4, 255, 1))  # on link 4.
         for pass_ in (1, 2):
             self.assertEqual(self.draw(pass_), ([], []))
@@ -1505,6 +1505,177 @@ class CPULinesTests(StageCase):
         self.start(KIND_SAMUS)
         self.assertEqual(self.text(self.row(ROW_CPU_LINES, 6)), "Off, or a color for lines where Samus's missile flies")
         self.assertEqual(self.text(self.row(ROW_CPU_LINES, 7)), "from her hop peaks and her lowest missile, over each")
+
+
+class BubbleTests(unittest.TestCase):
+    """Powershield Bubble (T11): a dotted circle around your powershield's reflector, where it
+    would be if you pressed now and then the live one on its two frames, over you and your
+    shield."""
+    @classmethod
+    def setUpClass(cls):
+        build()
+        import test_targets
+        cls.tt, cls.common = test_targets, plco_common()
+
+    def setUp(self):
+        from unicorn import UC_HOOK_MEM_WRITE
+        self.m = fixtures.Machine()
+        load_probe(self.m)
+        self.m.cpu.mem_write(self.m.call('TestPSInfo', 18), self.common)
+        self.m.cpu.mem_map(0xCC008000, 0x1000)
+        self.fifo = []
+        self.m.cpu.hook_add(UC_HOOK_MEM_WRITE, lambda cpu, access, address, size, value, user:
+                            self.fifo.append((size, value & 0xFFFFFFFF)), begin=0xCC008000, end=0xCC008003)
+        self.GUARDON, self.GUARDREFLECT, self.WAIT, self.YOSHI = (self.bubble(k) for k in (5, 6, 7, 8))
+
+    @staticmethod
+    def signed(value): return value - (1 << 32) if value >= 1 << 31 else value
+    def bubble(self, key): return self.signed(self.m.call('TestPSBubble', key))
+    def row(self, row, key): return self.signed(self.m.call('TestPSRow', row, key))
+    def text(self, address): return bytes(self.m.cpu.mem_read(address, 96)).split(b'\0', 1)[0].decode()
+
+    def joint(self, which, scale, turn, x, y, z):
+        """A joint's world matrix: scale, turned `turn` quarter turns about z, at (x, y, z)."""
+        self.m.call('TestPSBubbleJoint', which, round(scale * 1000), turn,
+                    *(round(v * 1000) & 0xFFFFFFFF for v in (x, y, z)))
+
+    def you(self, state=None, air=0, health=60, size=13.5, reflector=0, offset=(0, 0, 0), mult=0):
+        self.m.call('TestPSBubbleYou', self.WAIT if state is None else state, air, round(health * 100),
+                    round(size * 1000))
+        self.m.call('TestPSBubbleReflector', reflector, *(round(v * 1000) & 0xFFFFFFFF for v in offset),
+                    round(mult * 1000))
+
+    def model(self, color=4):
+        """Your model: the body at (10, 8, .5), 1.2 times the size and turned a quarter turn (so
+        its scale is its matrix's column, not its corner), and the shield bone under it, down at
+        the feet at 0.6 (where the shield's start zeroes it from)."""
+        self.m.call('TestPSBubbleModel', 1)
+        self.joint(0, 1.2, 1, 10, 8, .5)
+        self.joint(1, .6, 0, 10, .2, 0)
+        self.m.call('TestPSChoice', BUBBLE, color)
+
+    def draw(self, pass_=2):
+        """The batches the bubble's GX link starts on a pass, (shape, count, width, no depth),
+        and its vertices, each (x, y, z, color)."""
+        self.fifo.clear()
+        count = self.m.call('TestPSDrawBubble', pass_)
+        batches = [tuple(self.signed(self.m.call('TestPSDrawInfo', i, k)) for k in range(4)) for i in range(count)]
+        vertices = []
+        for at in range(0, len(self.fifo), 7):
+            sizes, values = zip(*self.fifo[at:at + 7])
+            self.assertEqual(sizes, (4, 4, 4, 1, 1, 1, 1))
+            vertices.append((*struct.unpack('>3f', struct.pack('>3I', *values[:3])), tuple(values[3:])))
+        return batches, vertices
+
+    def assertCircle(self, center, radius, color):
+        """One GX_LINES batch, 2 pixels wide with no depth test, of dots as Double Jump Height's
+        are (0.5 long, one every 1.5 around, peak_dashes.h), each a chord of the circle, at
+        least 8 of them."""
+        import math
+        batches, vertices = self.draw()
+        dots = max(8, min(96, int(2 * math.pi * radius / 1.5 + .5)))
+        step = 2 * math.pi / dots
+        arc = min(.5 / radius, step / 2)
+        self.assertEqual(batches, [(GX_LINES, 2 * dots, 12, 1)])
+        want = [a + d for a in (i * step for i in range(dots)) for d in (0, arc)]
+        rgba = self.tt.line_color(color - 1, self.tt.BASE)
+        self.assertEqual(len(vertices), len(want))
+        for (x, y, z, got), a in zip(vertices, want):
+            self.assertAlmostEqual(x, center[0] + radius * math.cos(a), delta=.002)
+            self.assertAlmostEqual(y, center[1] + radius * math.sin(a), delta=.002)
+            self.assertAlmostEqual(z, center[2], delta=.002)
+            self.assertEqual(got, rgba)
+
+    def test_the_row_is_off_by_default_saves_and_lists_off_then_the_line_colors(self):
+        self.assertEqual((self.bubble(3), self.bubble(4), self.m.call('TestPSPrefRow', BUBBLE)),
+                         (ROW_BUBBLE, BUBBLE, ROW_BUBBLE))
+        self.assertEqual(self.text(self.row(ROW_BUBBLE, 2)), 'Powershield Bubble')
+        self.assertEqual(self.text(self.row(ROW_HELP, 2)), 'Help')  # Under CPU Hop Peak Lines, over Help.
+        self.assertEqual((self.row(ROW_BUBBLE, 1), self.row(ROW_BUBBLE, 4)), (0, 16))
+        values = [self.text(self.m.call('TestPSRowValue', ROW_BUBBLE, i)) for i in range(16)]
+        self.assertEqual(values, ['Off'] + self.tt.LINE_NAMES[:15])
+        desc = [self.text(self.row(ROW_BUBBLE, k)) for k in (6, 7, 8)]
+        self.assertTrue(all(len(line) <= 60 for line in desc), desc)
+        self.assertIn('shrinking as your', desc[1])
+        self.m.call('TestPSBubbleModel', 1)
+        self.joint(0, 1, 0, 0, 0, 0)
+        self.you()
+        self.assertEqual(self.draw(), ([], []))  # Off draws nothing.
+        # A saved color loads with the match, and a change saves it and draws at once.
+        self.m.call('TestPSSetPreference', BUBBLE, 6)
+        self.m.call('TestPSReenter')
+        self.assertEqual(self.row(ROW_BUBBLE, 1), 6)
+        self.m.call('TestPSChoice', BUBBLE, 9)
+        self.assertEqual(self.m.call('TestPSPreference', BUBBLE), 9)
+        self.assertEqual(len(self.draw()[0]), 1)
+        self.m.call('TestPSChoice', BUBBLE, 0)
+        self.assertEqual((self.m.call('TestPSPreference', BUBBLE), self.draw()), (0, ([], [])))
+
+    def test_it_draws_over_the_fighters_and_shield_on_the_effects_link_pass_2(self):
+        # The match camera draws the effects link (7) after the fighters (5), and the shield is
+        # an effect at priority 1, so pass 2 at 255 lands over both.
+        self.assertEqual((self.bubble(0), self.bubble(1), self.bubble(2)), (self.bubble(9), 255, 1))
+        self.assertEqual(self.bubble(9), 7)
+        self.model()
+        self.you()
+        for pass_ in (0, 1):
+            self.assertEqual(self.draw(pass_), ([], []))
+        self.assertEqual(len(self.draw()[0]), 1)
+        self.m.call('TestPSPause', 1)  # Paused too.
+        self.assertEqual(len(self.draw()[0]), 1)
+        self.m.call('TestPSReenter')
+        self.assertEqual(self.bubble(2), 2)  # One link a match.
+
+    def test_plcos_shield_constants(self):
+        # The reflector is 3/4 of the shield (0x2A8); the shield's scale is
+        # (1 - 0.15) * health / 60 * (light * (0.5 - 1) + 1) + 0.15, and a powershield's
+        # held L or R is a full press (light 1), so 0.575 at full health.
+        x260, x264, x2a8, x2d4, x2d8 = (struct.unpack_from('>f', self.common, o)[0]
+                                        for o in (0x260, 0x264, 0x2A8, 0x2D4, 0x2D8))
+        self.assertEqual((x260, x2d4, x2d8, x2a8), (60, 1, .5, .75))
+        self.assertAlmostEqual(x264, .15, places=6)
+
+    def test_the_prediction_circles_the_shield_bones_parent_at_a_hard_shields_size(self):
+        self.model(color=4)
+        for health, shield in ((60, .575), (30, .3625), (12, .235), (0, .15)):
+            with self.subTest(health=health):
+                self.you(health=health)
+                self.assertCircle((10, 8, .5), .75 * 1.2 * 13.5 * shield, 4)
+        # A half-health shield's reflector is 63% of a full one's.
+        self.assertAlmostEqual(.3625 / .575, .63, delta=.005)
+
+    def test_yoshis_shield_keeps_its_size(self):
+        self.model(color=2)
+        self.m.call('TestPSKind', self.YOSHI)
+        self.you(health=20)
+        self.assertCircle((10, 8, .5), .75 * 1.2 * 13.5, 2)
+
+    def test_on_the_reflect_frames_it_is_the_live_reflector(self):
+        # The shield bone turned half a turn, 8 times the size, at (3, 4, -1): the reflector's
+        # offset (0.25, 0.5, 0) puts it at (1, 0, -1), its size 0.75 makes it 6 across. The air
+        # doesn't hide it, and neither does the state.
+        self.model(color=11)
+        self.joint(1, 8, 2, 3, 4, -1)
+        self.you(state=self.GUARDREFLECT, air=1, reflector=1, offset=(.25, .5, 0), mult=.75)
+        self.assertCircle((1, 0, -1), 6, 11)
+
+    def test_hidden_in_the_air_in_shield_out_of_the_match_and_for_another_reflector(self):
+        self.model()
+        self.you()
+        self.assertEqual(len(self.draw()[0]), 1)
+        self.you(air=1)  # L or R in the air is an airdodge.
+        self.assertEqual(self.draw(), ([], []))
+        for state in range(self.GUARDON, self.GUARDREFLECT + 1):  # Shielding: no fresh press.
+            self.you(state=state)
+            self.assertEqual(self.draw(), ([], []), state)
+        for state in (0, 13):  # DeadDown, RebirthWait.
+            self.you(state=state)
+            self.assertEqual(self.draw(), ([], []), state)
+        self.you(state=361, reflector=2, mult=.75)  # A shine.
+        self.assertEqual(self.draw(), ([], []))
+        self.you()
+        self.m.call('TestPSBubbleModel', 0)  # No model.
+        self.assertEqual(self.draw(), ([], []))
 
 
 class VulnerabilityTests(StageCase):
@@ -1935,7 +2106,8 @@ class NativePowershieldTests(unittest.TestCase):
             m.cpu.mem_write(variables+8,struct.pack('>II',event,menu))
             m.call(event_functions[0],event)
             self.assertEqual(len(texts),2)
-            self.assertEqual(links,[(0x805F9000,4,255)])  # The lines' gobj, on GX link 4.
+            # The lines' gobj on GX link 4, then Powershield Bubble's on the effects link (7).
+            self.assertEqual(links,[(0x805F9000,4,255),(0x805F9000,7,255)])
             m.cpu.mem_write(self.item+0x10,struct.pack('>I',55))  # Falco laser.
             m.call(0x80077464,self.item,self.hit,self.ft)
             m.call(event_functions[1])

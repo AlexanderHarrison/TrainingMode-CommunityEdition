@@ -344,6 +344,7 @@ enum TMPowershieldPreference {
     TM_PS_POSITION, /* T11: word 80 bits 0-2 (version 26, no bump). Falco's start, Ground or Platforms; Right, the default, is 0. */
     TM_PS_CPU_LINES, /* CPU Hop Peak Lines, T11: the second global word's bits 0-3 (version 29). Off, the default, is 0; 1 to 15 a line color (LineColorText). */
     TM_PS_CPU_VULN, /* CPU Vulnerability, T11: the second global word's bits 4-5 (version 29, no bump). TMPowershieldVulnerability; Off, the default, is 0. */
+    TM_PS_BUBBLE, /* Powershield Bubble, T11: the second global word's byte 1 bits 0-3 (version 29, no bump). Off, the default, is 0; 1 to 15 a line color (LineColorText). */
     TM_PS_PREF_COUNT
 };
 /* CPU Vulnerability (T11): Off, or On with the frames Falco holds his recovery

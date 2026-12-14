@@ -20,10 +20,47 @@ static unsigned preferences[TM_PS_PREF_COUNT] = {0,0,20,0,0,0,1,1,0,1,0};
 static GOBJ lines_gobj;
 static void (*lines_draw)(GOBJ *gobj, int pass);
 static int lines_link, lines_gx_priority, lines_gobjs;
+/* Powershield Bubble's GX link, Event_Init's other one, and how many it's added. */
+static void (*bubble_draw)(GOBJ *gobj, int pass);
+static int bubble_link, bubble_gx_priority, bubble_links;
 GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { lines_gobjs++; return &lines_gobj; }
 void GObj_AddGXLink(GOBJ *gobj, void *cb, int gx_link_id, int gx_pri) {
-    lines_draw = cb; lines_link = gx_link_id; lines_gx_priority = gx_pri;
+    if (cb == DrawBubble) { bubble_draw = cb; bubble_link = gx_link_id; bubble_gx_priority = gx_pri; ++bubble_links; }
+    else { lines_draw = cb; lines_link = gx_link_id; lines_gx_priority = gx_pri; }
 }
+/* lb_8000B1CC: the joint's world matrix times the offset, or its translation. */
+int JOBJ_GetWorldPosition(JOBJ *source, Vec3 *add, Vec3 *dest) {
+    Vec3 v = add ? *add : (Vec3){0, 0, 0};
+    float (*m)[4] = source->rotMtx;
+    *dest = (Vec3){m[0][0] * v.X + m[0][1] * v.Y + m[0][2] * v.Z + m[0][3],
+                   m[1][0] * v.X + m[1][1] * v.Y + m[1][2] * v.Z + m[1][3],
+                   m[2][0] * v.X + m[2][1] * v.Y + m[2][2] * v.Z + m[2][3]};
+    return 0;
+}
+float sqrtf(float v) {
+    float x = v > 1.f ? v : 1.f;
+    if (v <= 0.f) return 0.f;
+    for (int i = 0; i < 24; ++i) x = .5f * (x + v / x);
+    return x;
+}
+/* The series, folded into a quarter turn, as grabercise_probe.c's. */
+#define PROBE_PI 3.14159265f
+float sin(float a) {
+    while (a > PROBE_PI) a -= 2 * PROBE_PI;
+    while (a < -PROBE_PI) a += 2 * PROBE_PI;
+    if (a > PROBE_PI / 2) a = PROBE_PI - a;
+    if (a < -PROBE_PI / 2) a = -PROBE_PI - a;
+    float a2 = a * a;
+    return a * (1.f - a2 / 6.f * (1.f - a2 / 20.f * (1.f - a2 / 42.f * (1.f - a2 / 72.f))));
+}
+float cos(float a) { return sin(a + PROBE_PI / 2); }
+/* Your model for Powershield Bubble: the model lookup's part 0x11 (the shield
+ * bone) is bone 5, the shield bone, whose parent is the body. Bone 6 is
+ * another reflector's. */
+static ftData bubble_ftdata;
+static u8 bubble_lookup[0x20];
+static FighterBone bubble_bones[8];
+static JOBJ bubble_body, bubble_bone, bubble_other;
 /* CPU Vulnerability: the match's item list, with a few shots in it, and the
  * HUD's percent. */
 static GOBJ *gobj_lists[32];
@@ -978,6 +1015,64 @@ void TestPSAnimation(int frame_tenths, int rate_tenths, int end_tenths) {
     animation_end = end_tenths / 10.f;
 }
 void TestPSExit(void) { Exit(0); }
+/* Powershield Bubble. A joint's world matrix: `scale` (thousandths) turned
+ * `turn` quarter turns about z, then moved to (x, y, z) (thousandths). which
+ * is 0 for the body, 1 the shield bone, 2 another reflector's bone. */
+void TestPSBubbleJoint(int which, int scale, int turn, int x, int y, int z) {
+    JOBJ *joint = which == 0 ? &bubble_body : which == 1 ? &bubble_bone : &bubble_other;
+    float s = scale / 1000.f, c = turn & 1 ? 0 : turn & 2 ? -s : s, n = turn & 1 ? (turn & 2 ? -s : s) : 0;
+    memset(joint->rotMtx, 0, sizeof(Mtx));
+    joint->rotMtx[0][0] = c; joint->rotMtx[0][1] = -n; joint->rotMtx[1][0] = n; joint->rotMtx[1][1] = c;
+    joint->rotMtx[2][2] = s;
+    joint->rotMtx[0][3] = x / 1000.f; joint->rotMtx[1][3] = y / 1000.f; joint->rotMtx[2][3] = z / 1000.f;
+}
+void TestPSBubbleModel(int model) {
+    FighterData *f = &ft[0];
+    f->ftData = model ? &bubble_ftdata : 0;
+    f->bones = bubble_bones;
+    bubble_ftdata.modelLookup = bubble_lookup;
+    bubble_lookup[0x11] = 5;
+    bubble_bones[5].joint = &bubble_bone; bubble_bones[6].joint = &bubble_other;
+    bubble_bone.parent = &bubble_body; bubble_other.parent = &bubble_body;
+}
+/* Your state, whether you're in the air and your shield (hundredths of its
+ * health, and its size in thousandths). */
+void TestPSBubbleYou(int state, int air, int health, int size) {
+    FighterData *f = &ft[0];
+    f->state_id = state; f->phys.air_state = air;
+    f->shield.health = health / 100.f; f->attr.initial_shield_size = size / 1000.f;
+}
+/* Your reflector: which bone it's on (0 none, 1 the shield bone, 2 another),
+ * its offset and size (thousandths). */
+void TestPSBubbleReflector(int reflector, int ox, int oy, int oz, int mult) {
+    FighterData *f = &ft[0];
+    f->flags.reflect_enable = reflector != 0;
+    f->reflect_bubble.bone = reflector == 1 ? &bubble_bone : reflector == 2 ? &bubble_other : 0;
+    f->reflect_bubble.offset = (Vec3){ox / 1000.f, oy / 1000.f, oz / 1000.f};
+    f->reflect_bubble.size_mult = mult / 1000.f;
+}
+void TestPSKind(int kind) { ft[0].kind = kind; }
+/* Run the bubble's GX link; returns how many batches it started. */
+int TestPSDrawBubble(int pass) {
+    draws = 0;
+    if (bubble_draw) bubble_draw(&lines_gobj, pass);
+    return draws;
+}
+int TestPSBubble(int key) {
+    switch (key) {
+    case 0: return bubble_link;
+    case 1: return bubble_gx_priority;
+    case 2: return bubble_links;
+    case 3: return OPT_BUBBLE;
+    case 4: return TM_PS_BUBBLE;
+    case 5: return ASID_GUARDON;
+    case 6: return ASID_GUARDREFLECT;
+    case 7: return ASID_WAIT;
+    case 8: return FTKIND_YOSHI;
+    case 9: return MATCHGX_EFFECT;
+    }
+    return -1;
+}
 int TestPSEscape(int which) { return (int[]){ASID_ESCAPEF, ASID_ESCAPEB, ASID_ESCAPE}[which]; }
 int TestPSDelay(int low, int high) {
     Options_Main[OPT_FIRE_DELAY_RANDOM_MIN].val = low;

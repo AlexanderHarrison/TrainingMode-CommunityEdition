@@ -145,6 +145,7 @@ enum menu_options {
     OPT_SUPPRESS,
     OPT_OVERLAY,
     OPT_CPU_LINES,
+    OPT_BUBBLE,
     OPT_HELP,
     OPT_EXIT,
 };
@@ -459,6 +460,13 @@ static EventOption Options_Main[] = {
               "from his hop peaks and his lowest laser, over each",
               "floor. Pick a color apart from your own hop lines'.",
               "Defaults Off. This setting is saved."}},
+    /* LineColorText's values again (DrawBubble). */
+    {.kind = OPTKIND_STRING, .name = "Powershield Bubble", .value_num = TM_TARGETS_LOW_LINE_COUNT,
+     .values = LineColorText, .OnChange = ChangePreference,
+     .desc = {"Off, or a color for a dotted circle where a powershield",
+              "would reflect if you pressed now, shrinking as your",
+              "shield does, then the real one on its two frames.",
+              "Defaults Off. This setting is saved."}},
     {.kind = OPTKIND_MENU, .name = "Help", .menu = &help_menu,
      .desc = {"Learn the native reflection window and read both OSDs."}},
     {
@@ -600,7 +608,7 @@ static PowershieldData *Data(void) { return event_vars->event_gobj->userdata; }
 static const unsigned preference_rows[TM_PS_PREF_COUNT] = {
     OPT_FIRE_SPEED, OPT_FIRE_DELAY_RANDOM_MIN, OPT_FIRE_DELAY_RANDOM_MAX, OPT_HEIGHT_MIN,
     OPT_DIRECTION, OPT_MOVEMENT, OPT_ALLOW_NANA, OPT_OSDS, OPT_SUPPRESS, OPT_OVERLAY,
-    OPT_SAMUS_PATTERN, OPT_LASER_PATTERN, OPT_POSITION, OPT_CPU_LINES, OPT_CPU_VULN,
+    OPT_SAMUS_PATTERN, OPT_LASER_PATTERN, OPT_POSITION, OPT_CPU_LINES, OPT_CPU_VULN, OPT_BUBBLE,
 };
 static int IsSamus(FighterData *ft) { return ft && ft->kind == FTKIND_SAMUS; }
 static int CPUIsSamus(void) {
@@ -710,6 +718,75 @@ static void DrawCPULines(GOBJ *gobj, int pass) {
     DrawFloorLines(2, cpu_lines.hops, colors, patterns);
     DrawLowestLines(CPULowestShot(cpu->userdata), value - 1);
 }
+/* Powershield Bubble (T11): a dotted circle around your reflector. A
+ * powershield's reflector (ftCo_8009370C) is a bubble on the shield bone (the
+ * model's part 0x11) at its center, PlCo's 0.75 of the shield's size, in that
+ * bone's space, so it grows and shrinks with the shield. On the ground out of
+ * shield, it's where one would be if you pressed now: the shield zeroes the
+ * bone's translation (ftCo_800921DC) and a powershield's states play no
+ * animation (Ft_MF_SkipAnim), so it's at the bone's parent in the pose you
+ * pressed in, and the bone's scale is a hard shield's (a held L or R reads as
+ * a full press) at your shield's health: the shield's size times (1 - 0.15) *
+ * health / 60 * 0.5 + 0.15 (inlineB0), or for Yoshi the size alone. On the
+ * reflect frames it's the live reflector, the fighter's reflect bubble.
+ * Hidden in the air (L or R there is an airdodge), in the shield's other
+ * states, out of the match, and for another reflector (a shine). Drawn over
+ * the fighters and the shield (an effect on MATCHGX_EFFECT at priority 1)
+ * from MATCHGX_EFFECT's pass 2, which the match camera draws after them, with
+ * no depth test (docs/POWERSHIELD-TRAINING.md, "Powershield Bubble"). */
+#define SHIELD_PART 0x11
+#define BUBBLE_GX_LINK MATCHGX_EFFECT
+#define BUBBLE_GX_PASS 2
+#define BUBBLE_MIN_DOTS 8
+#define BUBBLE_MAX_DOTS 96
+static float JointScale(JOBJ *joint) {
+    float (*m)[4] = joint->rotMtx;
+    return sqrtf(m[0][0] * m[0][0] + m[1][0] * m[1][0] + m[2][0] * m[2][0]);
+}
+static int ReflectorCircle(FighterData *ft, Vec3 *center, float *radius) {
+    if (!ft->ftData || !ft->ftData->modelLookup || !ft->bones) return 0;
+    JOBJ *bone = ft->bones[ft->ftData->modelLookup[SHIELD_PART]].joint;
+    if (!bone) return 0;
+    if (ft->flags.reflect_enable) {
+        if (ft->reflect_bubble.bone != bone) return 0;
+        JOBJ_GetWorldPosition(bone, &ft->reflect_bubble.offset, center);
+        *radius = ft->reflect_bubble.size_mult * JointScale(bone);
+        return 1;
+    }
+    int state = ft->state_id;
+    if (ft->phys.air_state || state < ASID_WAIT || (state >= ASID_GUARDON && state <= ASID_GUARDREFLECT)) return 0;
+    JOBJ *body = bone->parent ? bone->parent : bone;
+    JOBJ_GetWorldPosition(body, 0, center);
+    ftCommonData *common = *stc_ftcommon;
+    float health = ft->shield.health / common->x260, shield = 1;
+    if (health < 0) health = 0;
+    if (health > 1) health = 1;
+    if (ft->kind != FTKIND_YOSHI) shield = (1 - common->x264) * health * common->x2d8 + common->x264;
+    *radius = common->x2a8 * JointScale(body) * ft->attr.initial_shield_size * shield;
+    return 1;
+}
+/* Dots as Double Jump Height's are (PEAK_DOT long, one every PEAK_DOT_EVERY
+ * around), each a chord of the circle. */
+static void DrawBubble(GOBJ *gobj, int pass) {
+    int value = Options_Main[OPT_BUBBLE].val;
+    GOBJ *you = Fighter_GetGObj(0);
+    Vec3 at;
+    float radius;
+    if (pass != BUBBLE_GX_PASS || value <= 0 || value >= TM_TARGETS_LOW_LINE_COUNT || !you ||
+        !ReflectorCircle(you->userdata, &at, &radius) || !(radius > 0)) return;
+    int dots = (int)(2 * (float)M_PI * radius / PEAK_DOT_EVERY + .5f);
+    if (dots < BUBBLE_MIN_DOTS) dots = BUBBLE_MIN_DOTS;
+    if (dots > BUBBLE_MAX_DOTS) dots = BUBBLE_MAX_DOTS;
+    float step = 2 * (float)M_PI / dots, arc = PEAK_DOT / radius;
+    if (arc > step / 2) arc = step / 2;
+    GXColor c = ShadedColor(value - 1, SHADE_BASE);
+    event_vars->GFX_Start(dots * 2, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
+    for (int i = 0; i < dots; ++i) {
+        float a = i * step;
+        GFX_AddVtx(at.X + radius * cos(a), at.Y + radius * sin(a), at.Z, c);
+        GFX_AddVtx(at.X + radius * cos(a + arc), at.Y + radius * sin(a + arc), at.Z, c);
+    }
+}
 /* Laser Height's saved range for the Min and Max rows. */
 static int HeightCode(void) {
     int min = Options_Main[OPT_HEIGHT_MIN].val, max = Options_Main[OPT_HEIGHT_MAX].val;
@@ -754,6 +831,7 @@ void Event_Init(GOBJ *event) {
     PSReadouts_Create(&data->readouts, CPUIsSamus() ? "Act out of Missile" : "Act out of Laser");
     JumpLines_Reset(&cpu_lines);
     GObj_AddGXLink(GObj_Create(0, 7, 0), DrawCPULines, LINES_GX_LINK, 255);
+    GObj_AddGXLink(GObj_Create(0, 7, 0), DrawBubble, BUBBLE_GX_LINK, 255);
 }
 void Event_Update(void) {
     int paused = ((MenuData *)event_vars->menu_gobj->userdata)->mode == MenuMode_Paused;

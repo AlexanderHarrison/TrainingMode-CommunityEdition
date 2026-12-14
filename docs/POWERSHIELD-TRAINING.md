@@ -27,6 +27,7 @@ of the six legal stages, from the stage select or **Change Stage**. See
 | Suppress Global OSDs | Off |
 | Laser Recovery Cue | On |
 | CPU Hop Peak Lines | Off; or a line color for the CPU's hop lines and lowest shot ([below](#cpu-hop-peak-lines)) |
+| Powershield Bubble | Off; or a line color for a dotted circle around your reflector ([below](#powershield-bubble)) |
 
 Direction shortcuts also save the selected direction. Changing one random-delay
 bound, or one height bound, adjusts the other when necessary and saves both.
@@ -220,11 +221,17 @@ against a hard-shield reflector radius of 5 to 9 (Falco 5.9). It doesn't help a
 powershield, because the reflector lasts only the shield's first two frames,
 while the shield is still coming up:
 
-- GuardReflect plays the GuardOn animation, and `ftCo_80091E78` blends the held
-  shield pose, tilt included, over it by GuardOn's progress, `x0 / fp->x2E8`
+- A powershield plays no animation. GuardOn, Guard and GuardReflect are all
+  entered with `Ft_MF_SkipAnim`, so the body holds the pose it was in when you
+  pressed, and the shield's start zeroes the shield bone's translation
+  (`ftCo_800921DC`), so the reflector starts at that bone's parent, on your body
+  in that pose (crouching lowers it). `ftCo_80091E78` then blends the held
+  shield pose, tilt included, in by GuardOn's progress, `x0 / fp->x2E8`
   (GuardOn's length: 8 frames, or 7 for Donkey Kong, Kirby, Pikachu, Pichu and
   Yoshi). Shield startup calls it with 0, so reflect frame 1 has none of the
-  tilt and frame 2 an eighth.
+  shield pose or the tilt and frame 2 an eighth. Yoshi's GuardOn does play its
+  animation, but his shield's start zeroes the bone after posing its first
+  frame too.
 - The tilt eases in too. Each update moves its strength and angle halfway (PlCo
   `0x44C`, 0.5) toward the stick, starting from none, straight forward, so
   frame 2's tilt is at 3/4 strength and 3/4 of the angle.
@@ -232,12 +239,14 @@ while the shield is still coming up:
 That's about 9% of the full tilt on frame 2: Falco's straight-up tilt raises
 his reflector about 0.6, a tenth of its radius. An analog start clicked within
 GuardOn's 2-frame powershield window (PlCo `0x2A0`) gets at most about 22%, and
-a physical powershield's fourth frame about a third. On frame 1 the shield is
-wherever GuardOn's first frame puts it, which differs by character. Angling
-works as usual once the shield is up. `tests/test_powershield.py` checks
+a physical powershield's fourth frame about a third. On frame 1 the reflector is
+on your body, in the pose you pressed in, which is where
+[Powershield Bubble](#powershield-bubble) draws it. Angling works as usual once
+the shield is up. `tests/test_powershield.py` checks
 PlCo's 0.75 and every character's GuardOn length from the ISO. The bone
 heights came from posing each skeleton in the ISO's Guard animation, the way
-`scripts/fighter_ecb_pose.py` poses one.
+`scripts/fighter_ecb_pose.py` poses one: they're the held shield pose's tilt,
+the most the blend could move the reflector toward.
 
 ## Characters, stages and Samus
 
@@ -730,6 +739,56 @@ air (the double jump out of the air shine, the laser's direction and the
 fastfall), Samus's knockback and return to her pattern, the percent staying at
 0, and the setting saving.
 
+## Powershield Bubble
+
+**Powershield Bubble** (T11, saved), under CPU Hop Peak Lines, is Off (the
+default) or one of the 15 line colors, White to Lavender. Picking a color draws
+a dotted circle around your powershield's reflector, over your character and
+your shield, so you can see what a shot has to touch and know when to press.
+The reflector is a sphere on the shield's bone, 3/4 of the shield's size
+([above](#where-the-reflector-is-and-angling-the-shield)), and the circle is
+that sphere seen from the camera:
+
+- **Before you press**, on the ground and out of shield, it's where the
+  reflector would be on its first frame if you pressed now: at the shield
+  bone's parent, on your body in the pose you're in, since a powershield plays
+  no animation and its start zeroes the bone's translation. Its radius is PlCo's
+  0.75 times the parent's scale (the model's) times the shield's scale, your
+  shield size attribute times `(1 - 0.15) * health / 60 * 0.5 + 0.15`
+  (`inlineB0`, PlCo `0x264`, `0x260` and `0x2D8`). The 0.5 is a hard shield's:
+  a held digital L or R reads as a full press, and a light shield never
+  powershields, so every reflector is a hard shield's size. A smaller shield
+  has a smaller reflector, so the circle shrinks as your shield takes damage:
+  0.575 of the size attribute at full health, 0.3625 at half (63% of full) and
+  0.15 as it empties (26%). Yoshi's shield doesn't change size, so neither does
+  his circle.
+- **On the two reflect frames** it's the live reflector, from your fighter's
+  reflect bubble (its bone, offset and size), so you can see where the shot
+  had to be. Frame 2's has moved an eighth of the way toward the held shield.
+- **Hidden** in the air (L or R there is an airdodge), in the shield's other
+  states (GuardOn, Guard, GuardOff and GuardSetOff, where a press doesn't
+  powershield), while you're dead or respawning, and when your reflector is on
+  another bone (Fox's or Falco's shine).
+
+Unlike the event's lines, which draw behind the fighters, the circle has to
+cover your character: it draws from the effects GX link (`MATCHGX_EFFECT`, 7)
+on pass 2, which the match camera draws after the fighters, with no depth test.
+The shield is an effect on that link at priority 1 and the circle's gobj is at
+255, so it lands over the shield too. The dots are Double Jump Height's, 0.5
+long and one every 1.5 around (8 at least), 2 pixels wide in the color's base
+shade.
+
+`BubbleTests` check the row's values and saving, the link, pass and priority,
+every vertex of the predicted circle at full, half, low and empty health
+against PlCo's constants from the ISO, Yoshi's, the live reflector's circle
+(which ignores the air), and that it hides in the air, in each shield state,
+out of the match, for another reflector and with no model. Still to check in
+game: that the circle sits on your character where lasers and missiles get
+reflected (one that just touches it on a reflect frame reflects, one just
+outside it hits the shield), that it shrinks with shield damage, that it moves
+when you crouch, that it draws over your character and your shield, the live
+circle on the reflect frames, and the color saving.
+
 ## Persistence and verification
 
 Since T11 Laser Height's range keeps word 16's bits 14-16 for its old values
@@ -739,7 +798,8 @@ whether the position is a platform), each with no version bump: their defaults
 are stored as 0, and only a version 26 or later record owns them. CPU Hop Peak
 Lines had no room in the record, so `TYEX` version 29 claimed score slot 18
 (`0x1AB8`) as a second global word, and it's that word's bits 0-3, Off as 0.
-CPU Vulnerability is its bits 4-5, Off as 0, with no version bump. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#second-global-word-0x1ab80x1abb).
+CPU Vulnerability is its bits 4-5 and Powershield Bubble its byte 1's bits 0-3,
+each Off as 0, with no version bump. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#second-global-word-0x1ab80x1abb).
 
 Append-only settings field 31 owns ten preferences in four new extension bytes.
 `TYEX` **version 8** owns 20 bytes (`0x1AE0..0x1AF3`), up from 16. It stays within
