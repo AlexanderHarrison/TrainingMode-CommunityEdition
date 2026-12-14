@@ -354,6 +354,40 @@ class EventTests(unittest.TestCase):
         self.m.call('TestPSRestore')
         self.assertEqual((self.label(0, 1), self.label(0, 2)), ('-', '-'))
 
+    def test_help_says_angling_the_shield_barely_moves_the_reflector(self):
+        # EventMenu: option count +4, options +8; each EventOption is 44 bytes, name +12, desc +16.
+        word = lambda at: struct.unpack('>I', self.m.cpu.mem_read(at, 4))[0]
+        text = lambda at: bytes(self.m.cpu.mem_read(at, 96)).split(b'\0', 1)[0].decode()
+        menu = self.info(16)
+        options, pages = word(menu + 8), {}
+        for i in range(self.m.cpu.mem_read(menu + 4, 1)[0]):
+            row = options + 44 * i
+            lines = [text(at) for at in (word(row + 16 + 4 * j) for j in range(4)) if at]
+            self.assertTrue(lines and all(0 < len(line) <= 60 for line in lines), lines)
+            pages[text(word(row + 12))] = ' '.join(lines)
+        # The reflector is 0.75 (PlCo 0x2A8) on the shield's own bone, and GuardOn blends the
+        # tilt in over its 8 frames: none on reflect frame 1, an eighth of it on frame 2.
+        for words in ('not your body', '3/4 its size at its center', "angling won't help"):
+            self.assertIn(words, pages['Angling the Shield'])
+        self.assertIn('smaller than the normal shield', pages['Two Reflect Frames'])
+
+    def test_the_reflector_is_three_quarters_of_the_shield_and_guardon_blends_tilt_in(self):
+        # ftCo_8009370C puts the reflector on the shield's bone at PlCo 0x2A8 against the shield's
+        # radius of 1. ftCo_80091E78 weights the tilted pose by GuardOn's frame over its length
+        # (fp->x2E8, common action 37), so reflect frame 2 gets a seventh or eighth of the tilt.
+        self.assertEqual(struct.unpack_from('>f', plco_common(), 0x2A8)[0], 0.75)
+        with (ROOT / 'melee.iso').open('rb') as iso:
+            for kind, name, file in iso_data.CHARACTERS:
+                body, roots = iso_data.archive(iso_data.read_file(iso, file + '.dat'))
+                ft = next(at for n, at in roots.items() if n.startswith('ftData'))
+                action = iso_data.u32(body, ft + 0x0C) + 37 * 0x18
+                start, size = iso_data.u32(body, action + 4), iso_data.u32(body, action + 8)
+                aj = iso_data.read_file(iso, file + 'AJ.dat')
+                anim, anim_roots = iso_data.archive(aj[start:start + size])
+                tree = next(at for n, at in anim_roots.items() if n.endswith('_GuardOn_figatree'))
+                with self.subTest(name=name):
+                    self.assertIn(struct.unpack_from('>f', anim, tree + 8)[0], (7, 8))
+
     def test_every_shieldstun_animation_is_twenty_frames_but_yoshis(self):
         # NormalShieldDelay's GUARD_DAMAGE_END: common action 40, GuardDamage.
         with (ROOT / 'melee.iso').open('rb') as iso:

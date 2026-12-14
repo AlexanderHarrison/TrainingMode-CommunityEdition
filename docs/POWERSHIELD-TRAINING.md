@@ -189,9 +189,10 @@ Failed event contacts report:
 - **No shield**: the laser hit the player's body; no shield frame is shown.
 
 Click L/R fully just before impact. Analog light shield alone does not create
-the reflector, and a slow squeeze can miss the eligible click. Different
-shield/reflector geometry means a shield hit during the window can require a
-spacing or height adjustment. The Help submenu repeats these points in game.
+the reflector, and a slow squeeze can miss the eligible click. The reflector is
+smaller than the shield ([where it is](#where-the-reflector-is-and-angling-the-shield)),
+so a shield hit during the window can require a spacing or height adjustment.
+The Help submenu repeats these points in game.
 
 The global Powershield category retains its identity and works outside this
 event. Event callbacks receive only Falco-laser and Samus-missile contacts
@@ -199,6 +200,44 @@ event. Event callbacks receive only Falco-laser and Samus-missile contacts
 independent of global OSD settings. Shared export 49 dispatches timing phases
 0..4 and contact phases 5..7; the **50-slot function table does not grow**.
 Scene cleanup detaches event callbacks before its module unloads.
+
+## Where the reflector is, and angling the shield
+
+The reflector follows the shield, not the body. `ftCo_8009370C` puts it on the
+shield's own bone (`ft_data->x8->x11`, the one the shield bubble uses), with no
+offset, at PlCo `0x2A8` (0.75) to the shield bubble's 1. Both radii are in
+that bone's space (`lbColl_80006E58` measures them through its matrix), and
+`ftCo_80091E78` scales the bone to the shield's size every frame. So the
+reflector is a sphere 3/4 of the shield's radius at the shield's center, and it
+shrinks as the shield does (Yoshi's keeps its size). A shot that touches only
+the shield's outer quarter on a reflect frame is a shield hit, the OSD's
+**Reflect active**.
+
+Tilting the stick moves that bone through the Guard animation (common action
+38, posed at the stick's angle). A full tilt straight up raises it about 3 to 7
+units, depending on the character (Falco 6.6, Fox 5.8, Marth 3.3, Sheik 2.8),
+against a hard-shield reflector radius of 5 to 9 (Falco 5.9). It doesn't help a
+powershield, because the reflector lasts only the shield's first two frames,
+while the shield is still coming up:
+
+- GuardReflect plays the GuardOn animation, and `ftCo_80091E78` blends the held
+  shield pose, tilt included, over it by GuardOn's progress, `x0 / fp->x2E8`
+  (GuardOn's length: 8 frames, or 7 for Donkey Kong, Kirby, Pikachu, Pichu and
+  Yoshi). Shield startup calls it with 0, so reflect frame 1 has none of the
+  tilt and frame 2 an eighth.
+- The tilt eases in too. Each update moves its strength and angle halfway (PlCo
+  `0x44C`, 0.5) toward the stick, starting from none, straight forward, so
+  frame 2's tilt is at 3/4 strength and 3/4 of the angle.
+
+That's about 9% of the full tilt on frame 2: Falco's straight-up tilt raises
+his reflector about 0.6, a tenth of its radius. An analog start clicked within
+GuardOn's 2-frame powershield window (PlCo `0x2A0`) gets at most about 22%, and
+a physical powershield's fourth frame about a third. On frame 1 the shield is
+wherever GuardOn's first frame puts it, which differs by character. Angling
+works as usual once the shield is up. `tests/test_powershield.py` checks
+PlCo's 0.75 and every character's GuardOn length from the ISO. The bone
+heights came from posing each skeleton in the ISO's Guard animation, the way
+`scripts/fighter_ecb_pose.py` poses one.
 
 ## Characters, stages and Samus
 
