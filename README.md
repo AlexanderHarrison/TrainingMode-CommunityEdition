@@ -63,6 +63,7 @@ Right now my favorite events are infinite mode Eggsercise and the Ledgedash trai
 - replace actual size targets in target practice event with game assets? can you do that with the smaller one too?
 - make samus be able to do target practice with fully charged shots
 - v-cancel practice event and overlay
+- make powershield dotted line a global setting for you and for opponents? not sure if it's necessary
 - expand powershield event to include peach turnips, fox laser, link bombs+boomerangs+arrows, young link bombs boomerangs arrows, SAMUS CHARGE SHOT, dr mario pills, sheik single needle, yoshi eggs?, ICs ice cube, luigi fireball, pikachu thundershock (aerial and grounded), pk fire, game and watch food, mewtwo charge shot, would it be crazy to do like puff side b?
 - an event that teaches you how to crouch cancel better. like similar to how the grab escape event tells you all about how you can mash out, this one should give you some info about when you Can cc, what it does, how long it's effective and what makes it stop working. overlay shows you the hit trajectory better so you can see how it gets reduced/why it stops working.
 - watched a "where are the 5 gods now" video on youtube where PPMD was talking about unclepunch and how sometimes there aren't the events you want to play. So on stream I asked him what kind of events he'd want. He was signing off for the day so it was a quick thought but they were the following (https://www.twitch.tv/ppmd/clip/StrangeScaryLegTakeNRG-SzxECPd1sGiPar_X):
