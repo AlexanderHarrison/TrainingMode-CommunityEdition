@@ -399,10 +399,10 @@ class PassingTests(unittest.TestCase):
         self.assertTrue(e.wait_for_return())
 
     # Off the stage.
-    def off_stage_pass(self, mate, enemy, aerial, script, speed, angle):
+    def off_stage_pass(self, mate, enemy, aerial, script, speed, angle, distance=4):
         """Very Far apart, your pass to your teammate goes on past it toward the ledge."""
         e = Event(mate, enemy, aerial, script)
-        e.choose(DISTANCE_ROW, 4)
+        e.choose(DISTANCE_ROW, distance)
         self.assertTrue(e.serve())
         self.assertTrue(e.until_reachable())
         e.you_hit(speed, angle)
@@ -423,7 +423,9 @@ class PassingTests(unittest.TestCase):
         self.assertLess(feet, -30)
         self.assertTrue(e.wait_for_return(200))
         self.assertAlmostEqual(e.mate()[0], x, delta=1)
-        self.assertAlmostEqual(e.mate()[1], feet, delta=1)
+        # Within a frame of its fall (Fox's 2.8): in the air it plans again
+        # from its real flight, which can put the hit a frame off the jump's.
+        self.assertAlmostEqual(e.mate()[1], feet, delta=3)
         self.assertEqual(e.info(51), 15)  # The event's own inputs up to its hit.
 
     def test_off_the_stage_after_its_aerial_your_teammate_recovers(self):
@@ -444,9 +446,11 @@ class PassingTests(unittest.TestCase):
     def test_from_under_the_stage_your_teammate_drifts_out_before_it_recovers(self):
         # Its hit just past the ledge leaves it falling beside the stage:
         # drifting home would take it under, and recovery.c would drift it on in.
-        e = self.off_stage_pass(FOX, MARTH, BAIR, None, 4.0, 55)
+        e = self.off_stage_pass(FOX, MARTH, BAIR, None, 4.1, 45)
         self.assertTrue(e.wait_for_return(200))
-        while e.info(51) == 15 and e.mate()[1] > -100:
+        for _ in range(300):  # Back on the stage, it would never recover.
+            if e.info(51) != 15 or e.mate()[1] <= -100:
+                break
             e.step()
             if e.mate()[1] < 0:
                 self.assertGreater(e.mate()[0], EDGE)
@@ -475,6 +479,46 @@ class PassingTests(unittest.TestCase):
                 self.assertEqual(e.mate()[1], 0)  # Never off the ground without a jump.
         self.assertTrue(teetered)
         self.assertEqual(e.info(49), 0)
+
+    def test_your_teammate_runs_until_it_can_just_stop_at_the_ledge(self):
+        # A dash let go of slides to a stop: it walked the last 40 to the
+        # ledge, and came to a pass falling to the corner too late.
+        e = self.off_stage_pass(FOX, MARTH, BAIR, None, 4.0, 55)
+        dashing_near, jumps = False, e.info(46)
+        while e.info(46) == jumps and e.phase() == VOLLEY:
+            e.step()
+            dashing_near |= e.info(14) == DASH and e.mate()[0] > EDGE - 30
+            self.assertEqual(e.mate()[1], 0)  # Never off the ground without a jump.
+        self.assertTrue(dashing_near)
+        self.assertTrue(e.wait_for_return(200))
+
+    def test_your_teammate_swings_at_a_pass_falling_past_the_corner(self):
+        # Letting go of the stick, its jump would come down on the stage
+        # before the hit, past the ledge: it used to find nothing to hit in the
+        # air, and fell without swinging.
+        e = self.off_stage_pass(FOX, MARTH, BAIR, None, 4.0, 50, distance=2)
+        self.assertTrue(e.wait_for_return(200))
+        self.assertGreater(e.mate()[0], EDGE)
+        self.assertGreater(e.mate()[1], 0)
+
+    def test_a_jump_for_a_pass_out_of_reach_swings_at_it_on_the_way(self):
+        # The pass goes on past it out of any jump's reach, so it jumps anyway,
+        # and swings as the pass goes by instead of holding the jump's drift
+        # for a hit it can't make.
+        e = self.off_stage_pass(MARTH, MARTH, FAIR, MARTH_FAIR, 4.0, 40)
+        self.assertTrue(e.wait_for_return(200))
+        self.assertLess(e.mate()[0], EDGE)
+
+    def test_your_teammate_swings_at_a_pass_it_can_only_nearly_reach(self):
+        e = self.off_stage_pass(MARTH, MARTH, FAIR, MARTH_FAIR, 4.0, 40, distance=2)
+        jumps, swung = e.info(46), False
+        for _ in range(200):
+            e.step()
+            swung |= signed(e.m.call('TestPassDebug', 15)) >= 0
+            if e.phase() != VOLLEY:
+                break
+        self.assertGreater(e.info(46), jumps)
+        self.assertTrue(swung)
 
     # Drops and records.
     def test_hits_are_under_the_timer_and_the_records_on_one_row_at_the_bottom(self):

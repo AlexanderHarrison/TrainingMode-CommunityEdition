@@ -62,6 +62,8 @@
 #define JUMP_HEIGHTS 64         // Whole heights a jump is looked up by.
 #define JUMP_DEPTHS 64          // Whole depths under where it began, for a jump off the stage.
 #define AIR_PLAN_FRAMES 40      // In the air, the aerial can be planned this many frames ahead.
+#define AIM_SLACK .75f          // A planned hit is this close to the enemy, for its reach.
+#define SWING_SLACK 1.25f       // With no planned hit, the aerial still swings if it comes this close.
 #define FLOOR_MAX 48            // Floor lines kept for landing checks.
 #define EDGE_MARGIN 10.f        // Starting spots stay this far in from the ledges.
 #define HOME_SLACK 2.f          // Your teammate stops walking home this close to its spot.
@@ -69,7 +71,6 @@
 #define BODY_RADIUS 4.f         // About how far a fighter's body reaches around its center, at scale 1.
 #define FALL_LIMIT 40.f         // An enemy this far under the stage can't be returned.
 #define LEDGE_CLEAR 2.f         // A jump that comes back down this far past a ledge misses the stage.
-#define LEDGE_RUN_ROOM 40.f     // This close to a ledge, your teammate walks: a dash could carry it off.
 #define CHASE_FRAMES 12         // A pass behind your teammate is chased if its jump is this far off.
 #define WALK_STICK 70           // Walk, well short of a dash.
 #define TURN_STICK 45           // A standing turn.
@@ -601,6 +602,7 @@ static struct control {
     bool aimed;         // The planner's aerial: its hit index and frame.
     int aim_index;
     int planned_hit;    // The frame the jump's planned hit lands: -1 for none.
+    bool reaches;       // That hit is in reach: not a jump anyway.
     bool chasing;       // Turned around on the ground to go after a pass behind it.
     bool recovering;    // Off the stage with nothing to hit: recovery.c brings it back.
     bool recovery_began;
@@ -770,21 +772,26 @@ typedef struct Plan {
     float cost;
 } Plan;
 
+/* How far from the enemy's body the aerial's hit frame `index` reaches. */
+static float Reach(int index, float enemy_scale) { return measured.hit[index].r + BODY_RADIUS * enemy_scale; }
+
 /* How a hit at prediction frame t with the aerial's hit frame `index` lines up
  * with the enemy: the error in the hitbox's height, and where your teammate's
- * feet would have to be. False if it can't hit. */
-static bool Aim(const Path *path, int t, int index, float facing, float feet_y, float enemy_scale, float *error, float *x) {
+ * feet would have to be. False if it's off by more than `slack` of its reach:
+ * AIM_SLACK to plan on, more for a swing that may miss. */
+static bool Aim(const Path *path, int t, int index, float facing, float feet_y, float enemy_scale, float slack,
+                float *error, float *x) {
     HitFrame *hit = &measured.hit[index];
     if (!hit->r) return false;
     Vec2 body = path->body[t];
-    float reach = hit->r + BODY_RADIUS * enemy_scale;
+    float reach = Reach(index, enemy_scale);
     float dy = feet_y + hit->y - body.Y;
     float need = body.X - facing * hit->x;
     // Knockback goes away from your teammate, so keep the enemy on your side.
     float side = (path->feet_x[t] - need) * layout.toward;
     float shift = side < DIRECTION_MARGIN ? DIRECTION_MARGIN - side : 0;
     need -= layout.toward * shift;
-    float squared = dy * dy + shift * shift, most = reach * .75f;
+    float squared = dy * dy + shift * shift, most = reach * slack;
     if (squared > most * most) return false;
     *error = sqrtf(squared);
     *x = need;
@@ -864,7 +871,8 @@ static Plan PlanFromGround(FighterData *mate, const Path *path, Plan *nearest) {
                     if (wait < 0) continue;
                     if (since - index < jumps.liftoff + 1) continue; // The aerial waits a frame after liftoff.
                     float error, x;
-                    if (!Aim(path, t, index, facing, ground + jumps.height[full][since], enemy_scale, &error, &x)) continue;
+                    if (!Aim(path, t, index, facing, ground + jumps.height[full][since], enemy_scale, AIM_SLACK, &error, &x))
+                        continue;
                     bool carry = moving && !wait;
                     float dx = x - x0, stick;
                     if (carry) {
@@ -873,11 +881,13 @@ static Plan PlanFromGround(FighterData *mate, const Path *path, Plan *nearest) {
                         float reach = jumps.reach[since];
                         stick = reach > .01f ? dx / reach : dx ? Sign(dx) * 2 : 0;
                     }
-                    // Under the ground: only if it's past a ledge by the time it falls that far.
+                    // Under the ground: only if it's past a ledge by the time it falls that far,
+                    // with the stick it jumps with: one that can't reach jumps anyway at its most.
                     int land = jumps.land[full];
                     if (since >= land) {
-                        float down = x0 + (carry ? DriftFor(stick, carried[0][land], carried[1][land], carried[2][land])
-                                                 : stick * jumps.reach[land]);
+                        float most = Clamp(stick, -1, 1);
+                        float down = x0 + (carry ? DriftFor(most, carried[0][land], carried[1][land], carried[2][land])
+                                                 : most * jumps.reach[land]);
                         if (down > layout.left - LEDGE_CLEAR && down < layout.right + LEDGE_CLEAR) continue;
                     }
                     float cost = PlanCost(error, index, t, stick, x);
@@ -926,29 +936,78 @@ static void Fly(FighterData *mate, float s, int frames, Flight *flight) {
     }
 }
 
-/* In the air: when to press the aerial, and which way to drift. */
-static Flight flights[3]; // Stick left, still, right.
-static Plan PlanInAir(FighterData *mate, const Path *path, int soonest) {
+/* Your teammate's flights from now with the stick held left, let go, and held
+ * right, to path.frames. They fall alike, so a stick between them lands only
+ * where they fall through a floor's height: those frames are `crossings`. */
+static Flight flights[3];
+static struct crossings { int count; u8 at[PATH_FRAMES]; float bottom; } crossings;
+static void FlyAll(FighterData *mate, int frames) {
+    for (int i = 0; i < 3; i++) Fly(mate, i - 1, frames, &flights[i]);
+    float bottom = mate->coll_data.ecbCurr_bot.Y;
+    crossings.bottom = bottom < 0 ? 0 : bottom;
+    crossings.count = 0;
+    const float *y = flights[1].y;
+    for (int t = 1; t <= frames; t++) {
+        float from = y[t - 1] + crossings.bottom, to = y[t] + crossings.bottom;
+        if (to >= from) continue;
+        for (int i = 0; i < floors.count; i++) {
+            float a = floors.a[i].Y, b = floors.b[i].Y;
+            if (from >= (a < b ? a : b) && to < (a > b ? a : b)) {
+                crossings.at[crossings.count++] = t;
+                break;
+            }
+        }
+    }
+}
+/* The stick, between the flights', that has your teammate's feet at x at
+ * prediction frame t: past 1 if it can't. */
+static float StickAt(float x, int t) {
+    float lo = flights[0].x[t], mid = flights[1].x[t], hi = flights[2].x[t];
+    if (x >= mid) return hi - mid > .01f ? (x - mid) / (hi - mid) : x > mid + .5f ? 2 : 0;
+    return mid - lo > .01f ? -(mid - x) / (mid - lo) : x < mid - .5f ? -2 : 0;
+}
+/* Whether, with the stick at s, it comes down on a floor by prediction frame
+ * t. One that drifts past a ledge first falls on, off the stage. */
+static bool LandsBy(float s, int t) {
+    for (int i = 0; i < crossings.count && crossings.at[i] <= t; i++) {
+        int f = crossings.at[i];
+        float x = DriftFor(s, flights[0].x[f], flights[1].x[f], flights[2].x[f]);
+        if (Lands(x, flights[1].y[f - 1] + crossings.bottom, flights[1].y[f] + crossings.bottom)) return true;
+    }
+    return false;
+}
+
+/* In the air: when to press the aerial, and which way to drift. With no hit
+ * that lines up, `swing` comes closest, if it comes within SWING_SLACK: the
+ * aerial is worth a try. */
+static Plan PlanInAir(FighterData *mate, const Path *path, int soonest, Plan *swing) {
     Plan best = { .valid = false, .cost = 1e9f };
+    *swing = (Plan) { .valid = false, .cost = 1e9f };
     float facing = mate->facing_direction > 0 ? 1 : -1;
     float enemy_scale = Data(enemy_ply)->scale.Y;
     int frames = path->frames;
-    for (int i = 0; i < 3; i++) Fly(mate, i - 1, frames, &flights[i]);
+    FlyAll(mate, frames);
     int last = measured.first + HIT_CHOICES;
     if (last > measured.last) last = measured.last;
     for (int wait = soonest; wait <= AIR_PLAN_FRAMES; wait++) {
         for (int index = measured.first; index <= last; index++) {
             int t = wait + index;
             if (t > frames) break;
-            if (t >= flights[1].land) break;
             float error, x;
-            if (!Aim(path, t, index, facing, flights[1].y[t], enemy_scale, &error, &x)) continue;
-            float lo = flights[0].x[t], mid = flights[1].x[t], hi = flights[2].x[t];
-            if (x < lo - .5f || x > hi + .5f) continue;
-            float stick = x >= mid ? (hi - mid > .01f ? (x - mid) / (hi - mid) : 0)
-                                   : (mid - lo > .01f ? -(mid - x) / (mid - lo) : 0);
-            float cost = PlanCost(error, index, t, stick, x);
-            if (cost < best.cost) best = (Plan){ true, wait, 0, index, t, Clamp(stick, -1, 1), x, cost };
+            if (!Aim(path, t, index, facing, flights[1].y[t], enemy_scale, SWING_SLACK, &error, &x)) continue;
+            float reach = Reach(index, enemy_scale);
+            float stick = StickAt(x, t), most = Clamp(stick, -1, 1);
+            if (LandsBy(most, t)) continue;
+            if (x >= flights[0].x[t] - .5f && x <= flights[2].x[t] + .5f && error <= reach * AIM_SLACK) {
+                float cost = PlanCost(error, index, t, stick, x);
+                if (cost < best.cost) best = (Plan){ true, wait, 0, index, t, most, x, cost };
+            } else if (!best.valid) {
+                // As close as its drift gets it.
+                float gap = x - DriftFor(most, flights[0].x[t], flights[1].x[t], flights[2].x[t]);
+                float miss = sqrtf(error * error + gap * gap) / reach;
+                if (miss <= SWING_SLACK && miss < swing->cost)
+                    *swing = (Plan){ true, wait, 0, index, t, most, x, miss };
+            }
         }
     }
     return best;
@@ -1047,10 +1106,20 @@ static bool PassToMate(const Path *path, FighterData *hmn, FighterData *mate) {
 static float RoomAhead(FighterData *mate, int way) {
     return way > 0 ? layout.right - mate->phys.pos.X : mate->phys.pos.X - layout.left;
 }
-/* On the ground toward a spot `way`'s way: a run, or near a ledge a walk,
- * which stops at it instead of running off. */
+/* How far your teammate slides once it lets go of a dash or run, from its
+ * speed or a dash's start: ground friction slows it (ftCo_Dash_Phys), and a
+ * dash keeps Dash's collision, which goes off a ledge. With a frame to let go
+ * in and BODY_RADIUS to spare. */
+static float SlideRoom(FighterData *mate) {
+    float v = fabs(mate->phys.self_vel.X), friction = mate->attr.ground_friction;
+    if (v < mate->attr.dash_initial_velocity) v = mate->attr.dash_initial_velocity;
+    if (friction < .01f) friction = .01f;
+    return v * v / (2 * friction) + v + BODY_RADIUS;
+}
+/* On the ground toward a spot `way`'s way: a run while it can slide to a stop
+ * before the ledge, then a walk, which stops at it instead of going off. */
 static void Approach(FighterData *mate, int way, Input *in) {
-    if (RoomAhead(mate, way) > LEDGE_RUN_ROOM) in->lx = way * 127;
+    if (RoomAhead(mate, way) > SlideRoom(mate)) in->lx = way * 127;
     else if (mate->state_id != ASID_DASH && mate->state_id != ASID_RUN) in->lx = way * WALK_STICK;
 }
 
@@ -1090,6 +1159,7 @@ static void Intercept(FighterData *hmn, FighterData *mate, FighterData *enemy, i
                 if (!plan.wait) {
                     PressJump(mate, in, plan.full, plan.stick);
                     control.planned_hit = frame + plan.at;
+                    control.reaches = true;
                 }
             } else if (nearest.valid && Sign(nearest.stick) == facing && RoomAhead(mate, facing) > HOME_SLACK) {
                 // Too far ahead: go there.
@@ -1103,6 +1173,7 @@ static void Intercept(FighterData *hmn, FighterData *mate, FighterData *enemy, i
                 // Out of reach: it jumps anyway, and drifts its farthest.
                 PressJump(mate, in, nearest.full, Clamp(nearest.stick, -1, 1));
                 control.planned_hit = frame + nearest.at;
+                control.reaches = false;
             }
             break;
         }
@@ -1114,14 +1185,19 @@ static void Intercept(FighterData *hmn, FighterData *mate, FighterData *enemy, i
             if (control.lifted_at < 0) control.lifted_at = frame;
             // Pressed on the frame it leaves the ground, the aerial's physics
             // would skip the jump's first frame, so it waits one.
-            Plan plan = PlanInAir(mate, &path, control.lifted_at == frame ? 1 : 0);
+            Plan swing, plan = PlanInAir(mate, &path, control.lifted_at == frame ? 1 : 0, &swing);
             if (!plan.valid) {
                 // A long jump's hit can be past what's planned in the air:
-                // until then, the jump's drift.
-                if (control.planned_hit - frame > AIR_PLAN_FRAMES) {
+                // until then, the jump's drift. One that can't reach its hit
+                // swings at the enemy if it comes close on the way.
+                if (control.planned_hit - frame > AIR_PLAN_FRAMES && (control.reaches || !swing.valid)) {
                     in->lx = StickValue(control.stick);
                     break;
                 }
+                // Close enough to try: it swings where it comes closest.
+                if (swing.valid) plan = swing;
+            }
+            if (!plan.valid) {
                 // Nothing to hit from this jump: down to the ground, toward
                 // where it lands. Off the stage, back to it.
                 if (OffStage(mate)) {
@@ -1146,12 +1222,14 @@ static void Intercept(FighterData *hmn, FighterData *mate, FighterData *enemy, i
             float best_cost = 1e9f, best_x = mate->phys.pos.X;
             int best_t = 1;
             float enemy_scale = enemy->scale.Y;
-            for (int i = 0; i < 3; i++) Fly(mate, i - 1, path.frames, &flights[i]);
+            FlyAll(mate, path.frames);
             for (int index = since + 1; index <= measured.last && index < HIT_FRAMES; index++) {
                 int t = index - since;
-                if (t > path.frames || t >= flights[1].land) break;
+                if (t > path.frames) break;
                 float error, x;
-                if (!Aim(&path, t, index, facing, flights[1].y[t], enemy_scale, &error, &x)) continue;
+                // A swing that may miss steers as close as it can, too.
+                if (!Aim(&path, t, index, facing, flights[1].y[t], enemy_scale, SWING_SLACK, &error, &x)) continue;
+                if (LandsBy(Clamp(StickAt(x, t), -1, 1), t)) continue;
                 float cost = error + .5f * (index - since) + (index == control.aim_index ? 0 : 1);
                 if (cost < best_cost) { best_cost = cost; best_x = x; best_t = t; }
             }
@@ -1162,9 +1240,9 @@ static void Intercept(FighterData *hmn, FighterData *mate, FighterData *enemy, i
             // Too late for this one: another aerial once it ends, if it's
             // still in the air then. Else down to the ground to try from there.
             if (measured.length > since) {
-                Plan plan = PlanInAir(mate, &path, measured.length - since);
-                if (plan.valid) {
-                    in->lx = StickValue(plan.stick);
+                Plan swing, plan = PlanInAir(mate, &path, measured.length - since, &swing);
+                if (plan.valid || swing.valid) {
+                    in->lx = StickValue(plan.valid ? plan.stick : swing.stick);
                     break;
                 }
             }
