@@ -3,7 +3,7 @@
  * hitbox, knockback that decays like the game's, landing on Final
  * Destination's floor (only between its edges: past them, fighters fall to a
  * blast zone, and a teammate on the ground teeters at them unless it dashes
- * off), hitlag, the enemy's hitstun (floor(0.4 * knockback) frames, run
+ * off: a dash let go of slides to a stop on ground friction, still a dash), hitlag, the enemy's hitstun (floor(0.4 * knockback) frames, run
  * down outside hitlag) and its double jump once it can act. The procs run in
  * the game's order around the event's think: hitlag (0) and animation (1)
  * before it, then input (3) and physics (4), then hitbox spots and collision.
@@ -292,6 +292,9 @@ static void EngineInput(void) {
                     m->state_id = ASID_WALKMIDDLE;
                     m->phys.self_vel.X = lx * m->attr.walk_maximum_velocity;
                 }
+            } else if (s == ASID_DASH && fabs(m->phys.self_vel.X) > m->attr.ground_friction) {
+                // Let go of, a dash slides on ground friction (ftCo_Dash_Phys), off a ledge too.
+                m->phys.self_vel.X -= Sign(m->phys.self_vel.X) * m->attr.ground_friction;
             } else if (s != ASID_LANDING) {
                 m->state_id = ASID_WAIT;
                 m->phys.self_vel.X = 0;
@@ -428,6 +431,8 @@ static void Collide(void) {
 
 /* Attributes from the ISO: Fox, Marth, Peach, Jigglypuff, Bowser, Pikachu. */
 static const float fastfall[] = {3.4f, 2.5f, 2.f, 1.6f, 2.4f, 2.7f};
+static const float ground_friction[] = {.08f, .06f, .1f, .09f, .06f, .09f};
+static const float run_speed[] = {2.2f, 1.8f, 1.3f, 1.1f, 1.5f, 1.8f};
 static const float attributes[][17] = {
     // startup, jump h, jump v, momentum, jump h max, hop v, gravity, terminal, drift mult,
     // drift base, drift max, friction, air max, weight, scale, dash, walk
@@ -458,6 +463,8 @@ static void SetAttributes(FighterData *f, int who) {
     f->attr.dash_initial_velocity = a[15];
     f->attr.walk_maximum_velocity = a[16];
     f->attr.fastfall_velocity = fastfall[who];
+    f->attr.ground_friction = ground_friction[who];
+    f->attr.dashrun_terminal_velocity = run_speed[who];
     f->attr.normal_landing_lag = 4;
     static const int kinds[] = {FTKIND_MARIO, FTKIND_DK, FTKIND_KIRBY, FTKIND_BOWSER, FTKIND_LINK, FTKIND_NESS};
     f->kind = kinds[who];
@@ -612,6 +619,7 @@ int TestPassInfo(int key) {
     case 50: return recover_frames;
     case 51: return m->cpu.ai;
     case 52: return m->flags.is_fastfall;
+    case 53: return control.recovering;
     }
     return -1;
 }
@@ -632,7 +640,7 @@ void TestPassPlanNow(void) {
     debug_nearest = (Plan) { 0 };
     debug_plan = (Plan) { 0 };
     if (debug_category == CAT_GROUND) debug_plan = PlanFromGround(m, &path, &debug_nearest);
-    else if (debug_category == CAT_AIR) debug_plan = PlanInAir(m, &path, control.lifted_at == frame ? 1 : 0);
+    else if (debug_category == CAT_AIR) debug_plan = PlanInAir(m, &path, control.lifted_at == frame ? 1 : 0, &debug_nearest);
 }
 int TestPassDebug(int key) {
     switch (key) {
