@@ -462,11 +462,14 @@ class LowLaserStageTests(unittest.TestCase):
 
     def assertLowLines(self, got, floors, kind):
         """Target Practice's Lowest Laser Lines in Red: each floor's (peak_floors in
-        test_targets, the same layout and shade) at the fighter's lowest laser over it."""
+        test_targets, the same layout and shade) at the fighter's lowest laser over it,
+        dash-dotted (LowDashDots)."""
         import test_targets as targets
+        from peak_dashes import dash_dots
         red = targets.LINE_NAMES.index('Red')
         low = {FOX: 5.1149, FALCO: 4.0994}[kind]
-        wanted = [(left, right, y + low, targets.line_color(red, shade)) for left, right, y, shade in floors]
+        wanted = [(s, e, y + low, targets.line_color(red, shade))
+                  for left, right, y, shade in floors for s, e in dash_dots(left, right)]
         self.assertEqual(len(got), len(wanted))
         for g, w in zip(got, wanted):
             self.assertAlmostEqual(g[0], w[0], delta=.001)
@@ -492,7 +495,8 @@ class LowLaserStageTests(unittest.TestCase):
                     floors = targets.peak_floors(lines)
                     self.assertEqual(len(floors), counts.get(filename, 4))
                     batches, got = self.draw()
-                    self.assertEqual(batches, [(GX_LINES, 2 * len(floors), 12, 1)])  # Over everything.
+                    from peak_dashes import low_vertices
+                    self.assertEqual(batches, [(GX_LINES, low_vertices(floors), 12, 1)])  # Over everything.
                     self.assertLowLines(got, floors, kind)
 
     def test_lowest_laser_lines_draw_only_when_on_for_fox_and_falco(self):
@@ -524,7 +528,9 @@ class LowLaserStageTests(unittest.TestCase):
         self.line(21, 35, 49, 35, 0x100)
         self.line(-14, 43, 14, 43, 0x100)
         self.choose(OPT_LOW_LINE, 1)
-        heights = lambda: [round(y - 5.1149, 3) for _, _, y, _ in self.draw()[1]]
+        from itertools import groupby
+        # Each floor's line is its dashes and dots in a row, at one height.
+        heights = lambda: [round(y - 5.1149, 3) for y, _ in groupby(y for _, _, y, _ in self.draw()[1])]
         self.assertEqual(heights(), [0, 11, 43, 35])
         self.m.call('TestLaserMoveLine', left, 5000, 1)
         self.assertEqual(heights(), [0, 16, 43, 35])

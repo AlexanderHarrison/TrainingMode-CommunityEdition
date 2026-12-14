@@ -904,10 +904,7 @@ static void DrawPop(struct pop *pop) {
     Circle(pop->pos, pop->radius + 6 * t, color, 18);
 }
 // Lowest Laser Lines in its row's color: the value less one, 0 being Off.
-static void DrawLowLines(int value) {
-    int color = value - 1;
-    DrawFloorLines(1, &low_laser, &color, 0);
-}
+static void DrawLowLines(int value) { DrawLowestLines(low_laser, value - 1); }
 /* The lines, behind the fighters and items (LINES_GX_LINK, in laser_lines.h),
  * so they never cover a character, and so under the targets too: the hop
  * lines, then the lowest laser's, then the double jump's. The heights are the

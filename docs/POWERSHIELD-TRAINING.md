@@ -26,7 +26,7 @@ of the six legal stages, from the stage select or **Change Stage**. See
 | Strict Powershield OSD | Off; shared with Powershield Powershielded Laser |
 | Suppress Global OSDs | Off |
 | Laser Recovery Cue | On |
-| CPU Hop Peak Lines | Off; or a line color for the CPU's hop lines ([below](#cpu-hop-peak-lines)) |
+| CPU Hop Peak Lines | Off; or a line color for the CPU's hop lines and lowest shot ([below](#cpu-hop-peak-lines)) |
 
 Direction shortcuts also save the selected direction. Changing one random-delay
 bound, or one height bound, adjusts the other when necessary and saves both.
@@ -618,12 +618,33 @@ from your own Hop Peak Lines (You). There's no double jump line. They draw
 behind the fighters, and while paused, and a change shows on the next frame.
 The row's description names the CPU's shot.
 
+The same color draws a third line over each floor (T11), at the CPU's lowest
+shot, dash-dotted (an 8-unit dash every 14 with a dot in the gap, `LowDashDots`
+in `src/laser_lines.h`) so it reads apart from the hops' dashes, the solid
+Threat Range Lines on the floors and the double jumps' dots. It's
+[Target Practice's Lowest Laser Lines](TARGET-PRACTICE.md#lowest-laser-lines)
+for the CPU (`DrawLowestLines`, `CPULowestShot`):
+
+- **Falco:** his lowest laser, 4.10 over the floor: his aerial laser over TopN
+  (9.32) less his laser loop's ECB bottom (5.22), the most TopN can go under the
+  floor without landing him before the laser comes out.
+- **Samus:** her lowest super missile, 6.72 over the floor: her cannon over TopN
+  (9.92) less her ECB's bottom on the super missile's animation frame 14 (3.20,
+  `samus_ecb_super`), the last frame whose landing would cancel the missile,
+  which spawns on frame 15 (`SamusCancels`' rule). `scripts/samus_missile.py`
+  prints it. The event's own Very Low missile is 10.
+
+The lowest line draws in its own batch after the hop lines'.
+
 `CPULinesTests` check the row's values and saving, that the lines draw behind
-the fighters (GX link 4, pass 0), and every vertex of Falco's and Samus's lines
-on Battlefield and Final Destination against `scripts/laser_heights.py` and
-`scripts/samus_missile.py`. Still to check in game: the lines' heights and
-colors for both CPUs on each legal stage, that Falco's lasers and Samus's
-missiles from a hop's peak fly along them, and the color saving.
+the fighters (GX link 4, pass 0), and every vertex of Falco's and Samus's lines,
+the lowest line's dash-dots included, on Battlefield and Final Destination
+against `scripts/laser_heights.py` and `scripts/samus_missile.py`, with both
+lowest heights by hand. Still to check in game: the lines' heights and colors
+for both CPUs on each legal stage, that Falco's lasers and Samus's missiles from
+a hop's peak fly along them, that a laser or missile timed to come out just
+before landing flies along the lowest line, how the dash-dots read against the
+other lines, and the color saving.
 
 ## CPU Vulnerability
 

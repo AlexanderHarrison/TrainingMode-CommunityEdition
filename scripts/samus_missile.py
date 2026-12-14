@@ -118,8 +118,10 @@ def apex(v, gravity):
 def missile(iso):
     """Samus's super missile: the cannon's height over TopN on the frame it spawns, that
     frame, and her lines above the floor (short hop, full hop, highest double jump) and the
-    double jump's above where she jumps from, each a missile from the jump's apex, and her
-    jump attributes (jump_tops.Fighter's attr)."""
+    double jump's above where she jumps from, each a missile from the jump's apex, her
+    lowest missile (Powershield Training's CPU Hop Peak Lines, T11): the cannon with TopN as
+    far under the floor as her ECB's bottom lets her go the frame before it spawns, the last
+    landing that would cancel it, and her jump attributes (jump_tops.Fighter's attr)."""
     co = f.archive(f.read_file(iso, 'PlCo.dat'))
     ft = jump_tops.Fighter(iso, jump_tops.CAST[SAMUS], SAMUS, co)
     assert ft.anim(SUPER_MISSILE_AIR)[0] == 50, 'not the aerial super missile'
@@ -128,9 +130,11 @@ def missile(iso):
     a = ft.attr
     short, full = apex(a['hop_v'], a['gravity']), apex(a['jump_v'], a['gravity'])
     dj_rise = laser_heights.rise(a['jump_v'] * a['air_jump_mult'], a['gravity'])
+    ecb = ecb_bottoms(ft, SUPER_MISSILE_AIR)[frame - 1]
     return {'cannon': cannon, 'frame': frame, 'short_apex': short, 'full_apex': full, 'dj_rise': dj_rise,
             'short': short + cannon, 'full': full + cannon, 'double': dj_rise + cannon,
-            'highest': full + dj_rise + cannon, 'attr': a}
+            'highest': full + dj_rise + cannon, 'ecb_before': ecb, 'lowest': max(cannon - ecb, 0.),
+            'attr': a}
 
 
 def main():
@@ -143,6 +147,7 @@ def main():
     print(f'  full hop apex {n["full_apex"]:.4f}: line {n["full"]:.4f}')
     print(f'  double jump rise {n["dj_rise"]:.4f}: line {n["double"]:.4f} over where she jumps')
     print(f'  highest double jump, from the full hop\'s apex: {n["highest"]:.4f}')
+    print(f'  lowest, her ECB\'s bottom {n["ecb_before"]:.4f} over TopN the frame before: line {n["lowest"]:.4f}')
     with open(path, 'rb') as iso:
         c = platform_cancel(iso)
     print(f'The aerial homing missile spawns on animation frame {c["homing_frame"]}; the aerial missile '

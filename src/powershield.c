@@ -451,7 +451,7 @@ static EventOption Options_Main[] = {
     {.kind = OPTKIND_STRING, .name = "CPU Hop Peak Lines", .value_num = TM_TARGETS_LOW_LINE_COUNT,
      .values = LineColorText, .OnChange = ChangePreference,
      .desc = {"Off, or a color for lines where Falco's laser flies",
-              "from his short hop's and full hop's peaks, over each",
+              "from his hop peaks and his lowest laser, over each",
               "floor. Pick a color apart from your own hop lines'.",
               "Defaults Off. This setting is saved."}},
     {.kind = OPTKIND_MENU, .name = "Help", .menu = &help_menu,
@@ -631,8 +631,8 @@ static void LabelRows(void) {
         "Off: after a powershield, Act out of Laser's color";
     Options_Main[OPT_CPU_LINES].desc[0] = samus ? "Off, or a color for lines where Samus's missile flies" :
         "Off, or a color for lines where Falco's laser flies";
-    Options_Main[OPT_CPU_LINES].desc[1] = samus ? "from her short hop's and full hop's peaks, over each" :
-        "from his short hop's and full hop's peaks, over each";
+    Options_Main[OPT_CPU_LINES].desc[1] = samus ? "from her hop peaks and her lowest missile, over each" :
+        "from his hop peaks and his lowest laser, over each";
     Options_Main[OPT_CPU_VULN].desc[0] = samus ? "Your reflected missiles hit Samus and knock her" :
         "Your reflected lasers stun Falco. He shines on his";
     Options_Main[OPT_CPU_VULN].desc[1] = samus ? "back. Once she can act, she waits this many frames," :
@@ -666,12 +666,22 @@ static void LabelRows(void) {
     }
 }
 /* CPU Hop Peak Lines: the CPU's Hop Peak Lines (jump_lines.h), its short
- * hop's and full hop's alone, with no double jump dots, both in the row's
- * color: Falco's lasers' and Samus's super missiles', from the live
- * attributes, measured once the CPU is there. They draw over each floor the
- * way yours do, shaded for it and dashed short for the short hop and long
- * for the full hop, behind the fighters and items (LINES_GX_LINK). */
+ * hop's and full hop's alone, with no double jump dots, and its lowest shot's
+ * line, all in the row's color: Falco's lasers' and Samus's super missiles',
+ * from the live attributes, measured once the CPU is there. They draw over
+ * each floor the way yours do, shaded for it, dashed short for the short hop
+ * and long for the full hop and dash-dotted for the lowest shot
+ * (laser_lines.h's DrawLowestLines), behind the fighters and items
+ * (LINES_GX_LINK). */
 static JumpLines cpu_lines;
+/* The CPU's lowest shot over the floor it's shot from: Falco's lowest laser
+ * (LowestLaser), or Samus's lowest super missile, her cannon over TopN with
+ * TopN as far under the floor as her ECB's bottom lets her go the frame before
+ * it spawns, the last landing that would cancel it (SamusCancels' rule):
+ * 9.9186 - 3.2036, 6.715 (scripts/samus_missile.py). */
+static float CPULowestShot(FighterData *ft) {
+    return IsSamus(ft) ? SAMUS_MISSILE_RISE - samus_ecb_super[SAMUS_SUPER_SPAWN - 1] : LowestLaser(BlasterOf(ft));
+}
 static void DrawCPULines(GOBJ *gobj, int pass) {
     int value = Options_Main[OPT_CPU_LINES].val;
     GOBJ *cpu = Fighter_GetGObj(1);
@@ -680,6 +690,7 @@ static void DrawCPULines(GOBJ *gobj, int pass) {
     int colors[2] = {value - 1, value - 1};
     const PeakPattern *patterns[2] = {&PeakShortHop, &PeakFullHop};
     DrawFloorLines(2, cpu_lines.hops, colors, patterns);
+    DrawLowestLines(CPULowestShot(cpu->userdata), value - 1);
 }
 /* Laser Height's saved range for the Min and Max rows. */
 static int HeightCode(void) {
