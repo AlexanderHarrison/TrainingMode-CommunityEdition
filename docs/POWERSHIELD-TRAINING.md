@@ -706,20 +706,19 @@ CPU stays at 0% while it's on, so every hit is the same.
 - **Falco.** His laser has set knockback, about 9 frames of hitstun at any
   percent. Once he can act he waits On 0f's, 4f's or 8f's frames, so On 0f's
   shine marks exactly when he could act, then shines and jumps out of it on the
-  shine's first jump-cancel frame (its 4th, the Loop's first). On the ground the
-  jump starts whatever comes next, a short hop laser, a combo's full hop or a
-  move to his next spot. A laser that hits him in the air knocks him up and
-  away, and his air shine's Loop takes a double jump (`ftCo_800CB870`), so he
-  double jumps straight up out of it and lasers on the jump's first frame
-  (turning first with the short hops' tilt if he faces away from you). Once
-  he's falling he fastfalls (on his first falling frame: the check,
-  `ftCommon_CheckFallFast`, runs before gravity), and he goes back to his
-  pattern when he lands. A hit that lifts him off the ground leaves him his
-  double jump (`ftCommon_8007D5D4`), but one in the air leaves his jumps as they
-  were, so if he's already used it the air shine falls until it lands in the
-  ground shine, which he jumps out of on its first frame. The shine reflects a
-  laser back the way it always does; one that gets through and hits him starts
-  it over.
+  shine's first jump-cancel frame (its 4th, the ground Loop's first). The jump
+  starts whatever comes next, a short hop laser, a combo's full hop or a move to
+  his next spot. A laser that hits him in the air knocks him up and away; there
+  he fastfalls instead once the delay is up, and shines on his first frame out
+  of the landing's lag. He can fastfall in the knockback state: once its
+  hitstun is over its air physics are the usual ones, which check for a
+  fastfall (`ftCo_Damage_Phys` runs `ft_80084DB0`, whose
+  `ftCommon_CheckFallFast` comes before gravity, so the stick goes down on his
+  first falling frame), and the Fall the state ends in keeps it
+  (`Ft_MF_KeepFastFall`). He never shines in the air: an air shine only falls
+  slowly until it lands, and a double jump out of it took him far too high. The
+  shine reflects a laser back the way it always does; one that gets through and
+  hits him starts it over.
 - **Samus.** Her reflected super missile knocks her back (its knockback grows
   with percent, which is why it's held at 0%). Once she can act she waits On
   0f's, 4f's or 8f's frames and goes back to her missiles, firing nothing more
@@ -729,15 +728,12 @@ The row's description names the CPU's shot and says what it does.
 `VulnerabilityTests` run the event against the probe's Falco and Samus models,
 which take hits and shine: that only the CPU's own reflected shots make it
 react, that it stays at 0%, each delay before the shine and the jump on its
-first frame, an air hit's double jump, laser (with a turnaround) and fastfall,
-an air shine with no double jump landing first, a hit during the shine, a combo
-out of the shine, and Samus's wait. The probe's double jump is
-`ftCo_JumpAerial_Enter_Basic`'s, with PlFc's 0.94 multipliers and 2 jumps.
-Still to check in game: that reflected lasers and missiles hit the CPU and your
-attacks don't, Falco's hitstun and shine timing for each delay, a hit in the
-air (the double jump out of the air shine, the laser's direction and the
-fastfall), Samus's knockback and return to her pattern, the percent staying at
-0, and the setting saving.
+first frame, an air hit's fastfall and the shine after its landing, a hit during
+the shine, a combo out of the shine, and Samus's wait. Still to check in game:
+that reflected lasers and missiles hit the CPU and your attacks don't, Falco's
+hitstun and shine timing for each delay, a hit in the air (the fastfall and the
+shine on landing), Samus's knockback and return to her pattern, the percent
+staying at 0, and the setting saving.
 
 ## Powershield Bubble
 

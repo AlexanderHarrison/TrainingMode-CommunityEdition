@@ -464,8 +464,10 @@ void TestPSEngineTick(void) {
  * 4.1 full hop, whose first airborne frame has no physics unless B on it
  * starts the laser; the stick then adds 0.7 of itself to the ground speed,
  * capped at 1.7. In the air, gravity 0.17 to 3.1, a fastfall (3.5) once
- * falling with the stick flicked down, and drift (0.05 x stick + 0.02 toward
- * 0.83 x stick, air friction 0.02 let go), in the laser too. B in Jump or
+ * falling with the stick flicked down (in DamageAir2 too, once its hitstun is
+ * over: ftCo_Damage_Phys runs ft_80084DB0 then, and Fall keeps it), and
+ * drift (0.05 x stick + 0.02 toward 0.83 x stick, air friction 0.02 let go),
+ * in the laser too. B in Jump or
  * Fall is the aerial laser: neutral B with the stick under 0.6 sideways and
  * 0.55 up or down, turning to a tilt under 3 frames old (aerial neutral B's
  * turnaround). Start is 5 frames, then 16-frame loops; the first shot is on
@@ -500,20 +502,12 @@ static struct {
  * its ground Loop (361) is the shine's 4th frame, the first a jump cancels.
  * Held B keeps the Loop; letting go of B counts as letting go (the shine
  * would end 18 frames later). A fresh jump in the ground Loop is the jump
- * cancel into jumpsquat, and in the air Loop (366) it's a double jump
- * (ftCo_800CB870) if he has one left: of his 2 jumps, a takeoff or a fall off
- * a floor uses 1 and a landing gives them back (ftCommon_8007D5D4 and
- * ftCommon_8007D6A4), a hit that lifts him off the ground leaves him 1 and a
- * hit in the air leaves them as they were. The double jump goes straight up
- * at 4.1 x 0.94 (PlFc's air jump multipliers, ftCo_JumpAerial_Enter_Basic)
- * into JumpAerialF, whose physics run on that frame, and acts as Fall does.
- * Anything else in a shine (a turn, a drop, a jump in the Start or with no
- * double jump, a double jump with the stick tilted) is a wrong move. The air
- * shine stops his fall and halves his speed, holds 4 frames, then falls at
- * 0.0267 a frame, and a landing takes it into the ground Loop
- * (ftFx_SpecialAirLwLoop_AirToGround). */
+ * cancel into jumpsquat; anything else in it (a turn, a drop, a jump in the
+ * air one) is a wrong move. The air shine stops his fall and halves his
+ * speed, holds 4 frames, then falls at 0.0267 a frame, and a landing takes
+ * it into the ground Loop (ftFx_SpecialAirLwLoop_AirToGround). */
 enum { FALCO_SHINE = 360, FALCO_SHINE_LOOP_STATE, FALCO_AIR_SHINE = 365, FALCO_AIR_SHINE_LOOP };
-static int falco_shines, falco_shine_letgo, falco_shine_jumps, falco_air_jumps;
+static int falco_shines, falco_shine_letgo, falco_shine_jumps;
 static void FalcoState(FighterData *f, int state) { f->state_id = state; f->TM.state_frame = 0; fs.frame = 0; }
 static int FalcoIsPlatform(int line) { Vec2 a, b; int platform = 0; FloorLine(line, &a, &b, &platform); return platform; }
 static void FalcoLand(FighterData *f, int line, float y) {
@@ -524,7 +518,7 @@ static void FalcoLand(FighterData *f, int line, float y) {
     }
     for (int i = 0; i < falco_shot_count; ++i) if (falco_shots[i].hop == fs.hop) falco_shots[i].landed_line = line;
     f->phys.pos.Y = y; f->phys.self_vel.Y = 0; f->phys.air_state = 0; f->coll_data.ground_index = line;
-    fs.vg = f->phys.self_vel.X; fs.laser = fs.loop_flag = fs.fastfall = 0; f->jump.jumps_used = 0;
+    fs.vg = f->phys.self_vel.X; fs.laser = fs.loop_flag = fs.fastfall = 0;
     if (falco_landing_count < 128) falco_landings[falco_landing_count++] = (FalcoLanding){
         line, f->phys.pos.X * 1000, y * 1000, sim_frames, fs.hop, FalcoIsPlatform(line) };
     FalcoState(f, ASID_LANDING);
@@ -557,7 +551,6 @@ static void FalcoAnim(FighterData *f, float sx) {
         f->phys.self_vel.Y = fs.released ? 1.9f : 4.1f;
         f->phys.self_vel_ground.X = 0;
         f->phys.air_state = 1; fs.first_air = 1; fs.from_line = f->coll_data.ground_index; ++fs.hop; ++falco_hops;
-        f->jump.jumps_used = 1;
         FalcoState(f, sx * f->facing_direction < -.2f ? ASID_JUMPB : ASID_JUMPF);
     }
     ++f->TM.state_frame;
@@ -630,7 +623,7 @@ static void FalcoTick(FighterData *f) {
                 LineY(f->coll_data.ground_index, f->phys.pos.X, &f->phys.pos.Y);
             } else {
                 ++falco_falls;
-                f->phys.air_state = 1; f->phys.self_vel.X = fs.vg; f->phys.self_vel.Y = 0; f->jump.jumps_used = 1;
+                f->phys.air_state = 1; f->phys.self_vel.X = fs.vg; f->phys.self_vel.Y = 0;
                 FalcoState(f, ASID_FALL);
             }
         }
@@ -643,19 +636,12 @@ static void FalcoTick(FighterData *f) {
     /* The air. */
     float before_y = f->phys.pos.Y, before_x = f->phys.pos.X;
     int can_act = state == ASID_JUMPF || state == ASID_JUMPB || state == ASID_FALL ||
-        state == ASID_JUMPAERIALF || (state == ASID_DAMAGEAIR2 && !f->flags.hitstun);
+        (state == ASID_DAMAGEAIR2 && !f->flags.hitstun);
     int air_shine = state == FALCO_AIR_SHINE || state == FALCO_AIR_SHINE_LOOP;
     if (can_act && shine_input) {
         ++falco_shines; fs.laser = 0;
         f->phys.self_vel.Y = 0; f->phys.self_vel.X /= 2; fs.gravity_delay = 4;
         FalcoState(f, FALCO_AIR_SHINE);
-    } else if (state == FALCO_AIR_SHINE_LOOP && (pressed & (PAD_BUTTON_X | PAD_BUTTON_Y)) &&
-               f->jump.jumps_used < f->attr.max_jumps) {
-        if (fabs(sx) >= .2875f) ++falco_wrong;
-        ++falco_shine_jumps; ++falco_air_jumps; ++f->jump.jumps_used; ++fs.hop; ++falco_hops;
-        f->phys.self_vel.X = sx * f->attr.air_jump_h_multiplier;
-        f->phys.self_vel.Y = f->attr.jump_v_initial_velocity * f->attr.air_jump_v_multiplier;
-        FalcoState(f, ASID_JUMPAERIALF);
     } else if (air_shine) {
         if (!(held & PAD_BUTTON_B)) ++falco_shine_letgo;
         if (pressed & (PAD_BUTTON_X | PAD_BUTTON_Y) || fabs(sx) >= .8f) ++falco_wrong;
@@ -680,7 +666,7 @@ static void FalcoTick(FighterData *f) {
         if (fs.laser >= 13 && (fs.laser - 13) % 16 == 0 && f->state_id == FALCO_LASER_LOOP && falco_shot_count < 256)
             falco_shots[falco_shot_count++] = (FalcoShot){ (before_y + FALCO_AIR) * 1000, before_x * 1000,
                 f->facing_direction, sim_frames, fs.hop, fs.from_line, -1 };
-    } else if (state == ASID_JUMPF || state == ASID_JUMPB || state == ASID_JUMPAERIALF) {
+    } else if (state == ASID_JUMPF || state == ASID_JUMPB) {
         if (fs.frame >= 60) FalcoState(f, ASID_FALL);
     }
     /* Physics: the jump's first frame has none (ftCo_Jump_Phys), unless B on it
@@ -701,7 +687,8 @@ static void FalcoTick(FighterData *f) {
         if (fs.gravity_delay > 0) --fs.gravity_delay;
         else if ((f->phys.self_vel.Y -= .0266667f) < -3.1f) f->phys.self_vel.Y = -3.1f;
         drift = 0;
-    } else if (!fs.fastfall && f->phys.self_vel.Y < 0 && sy <= -.66f && fs.y_cross < 4 && !IsDamage(state)) { fs.fastfall = 1; ++falco_fastfalls; }
+    } else if (!fs.fastfall && f->phys.self_vel.Y < 0 && sy <= -.66f && fs.y_cross < 4 &&
+               !(IsDamage(state) && f->flags.hitstun)) { fs.fastfall = 1; ++falco_fastfalls; }
     if (air_shine) ;
     else if (fs.fastfall) f->phys.self_vel.Y = -3.5f;
     else {
@@ -731,7 +718,7 @@ static void FalcoTick(FighterData *f) {
         }
         if (best >= 0 && (air_shine || (IsDamage(state) && f->flags.hitstun))) {
             f->phys.pos.Y = best_y; f->phys.self_vel.Y = 0; f->phys.air_state = 0; f->coll_data.ground_index = best;
-            fs.vg = f->phys.self_vel.X; fs.laser = fs.loop_flag = fs.fastfall = 0; f->jump.jumps_used = 0;
+            fs.vg = f->phys.self_vel.X; fs.laser = fs.loop_flag = fs.fastfall = 0;
             if (air_shine) { f->state_id = FALCO_SHINE_LOOP_STATE; }
             else f->state_id = ASID_DAMAGEN2;
         } else if (best >= 0) FalcoLand(f, best, best_y);
@@ -807,8 +794,6 @@ void TestPSMatch(int samus) {
     ft[1].attr.aerial_drift_stick_mult = .05f; ft[1].attr.aerial_drift_base = .02f;
     ft[1].attr.aerial_drift_max = .83f; ft[1].attr.aerial_friction = .02f;
     ft[1].attr.jump_startup_time = 5; ft[1].attr.ground_friction = .08f; ft[1].attr.walk_maximum_velocity = 1.4f;
-    ft[1].attr.air_jump_v_multiplier = ft[1].attr.air_jump_h_multiplier = .94f; ft[1].attr.max_jumps = 2;
-    ft[1].jump.jumps_used = 0;
     if (samus) {  /* PlSs.dat's, for the event's platform cancel. */
         ft[1].attr.hop_v_initial_velocity = SIM_HOP; ft[1].attr.jump_v_initial_velocity = SIM_JUMP;
         ft[1].attr.fastfall_velocity = SIM_FASTFALL; ft[1].attr.jump_startup_time = 3;
@@ -816,7 +801,7 @@ void TestPSMatch(int samus) {
     ft[1].flags.is_fastfall = 0;
     memset(&fs, 0, sizeof(fs)); fs.x_cross = fs.y_cross = 255;
     falco_shot_count = falco_landing_count = falco_wrong = falco_cancelled = falco_falls = falco_fastfalls = falco_hops = 0;
-    falco_shines = falco_shine_letgo = falco_shine_jumps = falco_air_jumps = 0; hud_damage = -1; hud_calls = 0;
+    falco_shines = falco_shine_letgo = falco_shine_jumps = 0; hud_damage = -1; hud_calls = 0;
     gobj_lists[MATCHPLINK_ITEM] = 0; ft[1].flags.hitstun = 0; ft[1].dmg.percent = 0;
     for (int i = 0; i < 2; ++i) {
         ft[i].phys.pos = (Vec3){i ? 30 : -30, 10, 0}; ft[i].phys.self_vel = (Vec3){0};
@@ -1121,7 +1106,6 @@ void TestPSHit(int stun, int vx, int vy, int lift) {
     FighterData *f = &ft[1];
     f->flags.hitstun = 1; fs.stun = sim.stun = stun; fs.hit_tick = sim.hit_tick = 1; fs.laser = fs.loop_flag = fs.fastfall = 0;
     if (lift) {
-        if (!f->phys.air_state) f->jump.jumps_used = 1;  /* Lifted off the ground (ftCommon_8007D5D4). */
         f->phys.pos.Y += lift / 1000.f; f->phys.air_state = 1;
         f->phys.self_vel.X = vx / 1000.f; f->phys.self_vel.Y = vy / 1000.f;
         f->state_id = ASID_DAMAGEAIR2; f->flags.is_fastfall = 0;
@@ -1164,14 +1148,8 @@ int TestPSVuln(int key) {
     case 14: return ASID_KNEEBEND;
     case 15: return ASID_LANDING;
     case 16: return ASID_WAIT;
-    case 17: return ft[1].jump.jumps_used;
-    case 18: return ASID_JUMPAERIALF;
-    case 19: return ft[1].phys.self_vel.Y * 1000;
-    case 20: return falco_air_jumps;
-    case 21: return falco_fastfalls;
+    case 17: return ft[1].phys.self_vel.Y * 1000;
+    case 18: return falco_fastfalls;
     }
     return 0;
 }
-/* Falco's jumps used, and which way he faces, as a hit might leave them. */
-void TestPSFalcoJumps(int used) { ft[1].jump.jumps_used = used; }
-void TestPSFalcoFacing(int dir) { ft[1].facing_direction = dir; }

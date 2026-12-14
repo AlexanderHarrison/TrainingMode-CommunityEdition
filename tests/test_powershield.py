@@ -1681,13 +1681,12 @@ class BubbleTests(unittest.TestCase):
 class VulnerabilityTests(StageCase):
     """CPU Vulnerability (T11): the CPU's own shots coming back at it hit it with their
     reaction. Falco waits the row's frames once he can act, then shines and jumps out of
-    the shine's loop on its first frame: on the ground into his next hop, in the air with
-    a double jump into a laser and a fastfall. Samus waits those frames, then hops as soon
-    as she can. Against the probe's frame models of both (TestPSHit is the reflected
-    shot's hit)."""
+    the shine's loop on its first frame into his next hop, fastfalling first if he's in
+    the air and shining once he's landed. Samus waits those frames, then hops as soon as
+    she can. Against the probe's frame models of both (TestPSHit is the reflected shot's
+    hit)."""
     B, X, Y, DOWN = 0x200, 0x400, 0x800, 0x81 << 16
     SHINE, SHINE_LOOP, AIR_SHINE, AIR_SHINE_LOOP = 360, 361, 365, 366
-    LASER_START = 344
 
     def vuln(self, key): return self.sim_signed(self.m.call('TestPSVuln', key))
     @staticmethod
@@ -1723,8 +1722,8 @@ class VulnerabilityTests(StageCase):
         self.assertEqual([self.text(self.m.call('TestPSRowValue', ROW_VULN, i)) for i in range(4)],
                          ['Off', 'On 0f', 'On 4f', 'On 8f'])
         self.assertEqual(self.text(self.row(ROW_VULN, 6)), 'Your reflected lasers stun Falco. Once he can act,')
-        self.assertEqual(self.text(self.row(ROW_VULN, 7)), 'he waits this many frames, then shines and jumps')
-        self.assertEqual(self.text(self.row(ROW_VULN, 8)), 'out of it into a laser as soon as he can.')
+        self.assertEqual(self.text(self.row(ROW_VULN, 7)), 'he waits this many frames, then shines (in the air')
+        self.assertEqual(self.text(self.row(ROW_VULN, 8)), 'he fastfalls first) and jumps out into a laser.')
         for value in (3, 1, 0):
             self.m.call('TestPSChoice', CPU_VULN, value)
             self.assertEqual(self.m.call('TestPSPreference', CPU_VULN), value)
@@ -1814,78 +1813,46 @@ class VulnerabilityTests(StageCase):
         with self.subTest(stun=14):
             self.falco_recovery(1, 0, stun=14)
 
-    def air_recovery(self, vuln, delay, facing=-1):
-        """Falco hit up into the air, facing `facing` (you're on his left): each think's
-        state, inputs, vertical speed (thousandths, as the think sees it) and fastfalls so
-        far, the double jump's index, and his laser and hop counts before the hit."""
-        self.start(vuln)
-        shots, hops = self.falco_info(0), self.falco_info(6)
-        self.m.call('TestPSHit', 9, 0, 500, 15000)
-        self.m.call('TestPSFalcoFacing', facing)
-        steps = []
-        for _ in range(100):
-            self.m.call('TestPSRun', 1)
-            steps.append((self.sim(13), self.m.call('TestPSSim', 14), self.vuln(19), self.vuln(21)))
-        press = 8 + delay
-        for i in range(press):  # The hitstun, then the delay, in DamageAir2.
-            self.assertEqual(steps[i][:2], (self.vuln(13), 0), i)
-        self.assertEqual(steps[press][1], self.B | self.DOWN)
-        for i in (press + 1, press + 2):
-            self.assertEqual(steps[i][:2], (self.AIR_SHINE, self.B), i)
-        # The double jump on the air loop's first frame, with B let go and the stick neutral.
-        self.assertEqual(steps[press + 3][:2], (self.AIR_SHINE_LOOP, self.Y))
-        return steps, press + 3, shots, hops
-
-    def test_an_air_shine_double_jumps_out_into_a_laser_and_a_fastfall(self):
+    def test_hit_in_the_air_he_fastfalls_then_shines_once_hes_landed(self):
+        """Out of hitstun in the air he waits the delay, then holds the stick down from his
+        first falling think, a hop's 4 thinks, which fastfalls him, and presses nothing more
+        until he's down. There he shines on his first frame out of the landing's lag and
+        jumps out on the shine's loop's first frame, into his next laser. No air shine."""
         for vuln, delay in ((1, 0), (2, 4), (3, 8)):
             with self.subTest(delay=delay):
-                steps, jump, shots, hops = self.air_recovery(vuln, delay)
-                self.assertEqual(self.vuln(20), 1)  # His double jump,
-                self.assertEqual(steps[jump + 1][:2], (self.vuln(18), self.B))  # the laser at once,
-                self.assertEqual(steps[jump + 2][0], self.LASER_START)
-                # nothing more pressed while he rises, then the stick down from his first falling
-                # think, which fastfalls him.
-                falling = next(i for i in range(jump + 2, len(steps)) if steps[i][2] < 0)
-                for i in range(jump + 2, falling):
-                    self.assertEqual(steps[i][1], 0, i)
-                self.assertEqual(steps[falling][1], self.DOWN)
-                self.assertEqual((steps[falling][3], steps[falling + 1][3]), (0, 1))
-                # The shot, toward you, from the double jump's airtime.
-                self.assertGreater(self.falco_info(0), shots)
-                self.assertEqual([self.sim_signed(self.m.call('TestPSFalcoShot', shots, key)) for key in (2, 4)],
-                                 [-1, hops + 1])
-                self.assertEqual(self.vuln(1), 0)  # Down and back to his cycle,
-                self.run_frames(40)
-                self.assertGreater(self.falco_info(0), shots + 1)  # lasering again.
-                self.assertEqual(self.vuln(6), 1)
-                self.falco_clean()
-
-    def test_facing_away_he_turns_to_laser_at_you(self):
-        steps, jump, shots, _ = self.air_recovery(1, 0, facing=1)
-        tilt = (-80 & 0xFF) << 8
-        self.assertEqual(steps[jump + 1][:2], (self.vuln(18), tilt))  # The short hops' tilt,
-        self.assertEqual(steps[jump + 2][:2], (self.vuln(18), self.B))  # then B,
-        self.assertEqual(steps[jump + 3][0], self.LASER_START)
-        self.run_frames(10)
-        self.assertEqual(self.sim_signed(self.m.call('TestPSFalcoShot', shots, 2)), -1)  # turned toward you.
-        self.falco_clean()
-
-    def test_with_no_double_jump_an_air_shine_lands_into_the_ground_loop_and_jumps(self):
-        for vuln, delay in ((1, 0), (2, 4)):
-            with self.subTest(delay=delay):
                 self.start(vuln)
-                self.m.call('TestPSHit', 9, 0, 500, 15000)
-                self.m.call('TestPSFalcoJumps', 2)
-                steps = self.steps(90)
-                press = 8 + delay
-                self.assertEqual(steps[press][1], self.B | self.DOWN)
-                landed = next(i for i, (state, _) in enumerate(steps) if state == self.SHINE_LOOP)
-                self.assertGreater(landed, 20)  # A slow fall in the air shine,
-                for i in range(press + 1, landed):
-                    self.assertIn(steps[i][0], (self.AIR_SHINE, self.AIR_SHINE_LOOP), i)
-                    self.assertEqual(steps[i][1], self.B, i)  # held, with no jump,
-                self.assertEqual(steps[landed][1], self.Y)  # until the ground loop's first frame.
-                self.assertEqual((self.vuln(6), self.vuln(7), self.vuln(8), self.vuln(20)), (1, 0, 1, 0))
+                shots = self.falco_info(0)
+                self.m.call('TestPSHit', 9, 0, 500, 40000)
+                # Each think's state, inputs, vertical speed (thousandths, as the think sees
+                # it), fastfalls so far and whether he's in the air.
+                steps = []
+                for _ in range(90):
+                    self.m.call('TestPSRun', 1)
+                    steps.append((self.sim(13), self.m.call('TestPSSim', 14), self.vuln(17),
+                                  self.vuln(18), self.vuln(11)))
+                down = 8 + delay  # His first actionable frame, plus the delay.
+                for i in range(down):
+                    self.assertEqual(steps[i][:2], (self.vuln(13), 0), i)
+                self.assertLess(steps[down][2], 0)  # Already falling,
+                for i in range(down, down + 4):
+                    self.assertEqual(steps[i][1], self.DOWN, i)  # the stick down,
+                self.assertEqual((steps[down][3], steps[down + 1][3]), (0, 1))  # which fastfalls him.
+                landed = next(i for i, step in enumerate(steps) if not step[4])
+                self.assertGreater(landed, down + 1)
+                for i in range(down + 4, landed):
+                    self.assertEqual(steps[i][1], 0, i)  # Nothing more in the air.
+                press = landed + 4  # The landing's lag, as his cycle waits it out.
+                for i in range(landed, press):
+                    self.assertEqual(steps[i], (self.vuln(15), 0, 0, 1, 0), i)
+                self.assertEqual(steps[press][:2], (self.vuln(15), self.B | self.DOWN))
+                for i in (press + 1, press + 2):
+                    self.assertEqual(steps[i][:2], (self.SHINE, self.B), i)
+                self.assertEqual(steps[press + 3][:2], (self.SHINE_LOOP, self.Y))
+                self.assertEqual(steps[press + 4][0], self.vuln(14))
+                self.assertFalse([i for i, step in enumerate(steps) if step[0] in (self.AIR_SHINE, self.AIR_SHINE_LOOP)])
+                self.assertEqual((self.vuln(6), self.vuln(7), self.vuln(8), self.vuln(1)), (1, 0, 1, 0))
+                self.run_frames(40)
+                self.assertGreater(self.falco_info(0), shots)  # Lasering again.
                 self.falco_clean()
 
     def test_a_hit_in_the_shine_starts_the_recovery_over(self):

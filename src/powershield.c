@@ -425,8 +425,8 @@ static EventOption Options_Main[] = {
         .value_num = TM_PS_VULN_COUNT,
         .name = "CPU Vulnerability",
         .desc = {"Your reflected lasers stun Falco. Once he can act,",
-                 "he waits this many frames, then shines and jumps",
-                 "out of it into a laser as soon as he can.",
+                 "he waits this many frames, then shines (in the air",
+                 "he fastfalls first) and jumps out into a laser.",
                  "Defaults Off. This setting is saved."},
         .values = Options_Vulnerability,
         .OnChange = ChangePreference,
@@ -558,25 +558,20 @@ static SamusPlan samus;
  * percent, about 9 frames of hitstun), and Samus's super missile's grows with
  * her percent, so the CPU stays at 0% while it's on. Once the hitstun is over
  * (the hitstun flag, which the Damage states' animation proc clears before
- * the think), Falco waits the setting's frames (vuln_delays), then presses
- * down-B, which their IASA (after the think) takes that frame, and holds the
- * shine to the first frame a jump cancels it (its Loop, the shine's 4th
- * frame). On the ground he jumps there into the next cycle's hop, with no
- * wait and no dash. In the air the Loop's IASA takes a double jump
- * (ftCo_800CB870) if he has one left (a hit in the air leaves his jumps as
- * they were; one that lifts him off the ground leaves him his double jump,
- * ftCommon_8007D5D4): he double jumps straight up, lasers on the jump's first
- * frame (turning first if he faces away), fastfalls on his first falling
- * frame and goes back to his cycle once he lands. Without one the air shine
- * falls into the ground Loop, which he jumps out of. Samus waits those
- * frames, then hops as soon as she can, firing nothing more in an airtime she
- * was hit in. */
+ * the think), Falco waits the setting's frames (vuln_delays). On the ground
+ * he then presses down-B, which their IASA (after the think) takes that
+ * frame, holds the shine to its ground Loop (the shine's 4th frame, the first
+ * a jump cancels) and jumps there into the next cycle's hop, with no wait and
+ * no dash. In the air he fastfalls instead (out of hitstun the Damage states'
+ * air physics are ft_80084DB0, which checks for one, and Fall keeps it,
+ * Ft_MF_KeepFastFall), and shines once he's landed and can act. Samus waits
+ * those frames, then hops as soon as she can, firing nothing more in an
+ * airtime she was hit in. */
 #define SHOT_SLOTS 16
 /* Fox's and Falco's reflector states (ftFx_MS_SpecialLwStart to
- * SpecialAirLwTurn): the ground and air Loops are the ones a jump cancels. */
+ * SpecialAirLwTurn): the ground Loop is the one a jump cancels. */
 #define FALCO_SHINE_FIRST 360
 #define FALCO_SHINE_LOOP 361
-#define FALCO_SHINE_AIR_LOOP 366
 #define FALCO_SHINE_LAST 369
 /* Thinks the down-B may take to come out before Falco goes back to his cycle. */
 #define SHINE_TRIES 60
@@ -589,10 +584,7 @@ static struct {
     int pressed; /* Falco: the last think pressed down-B. */
     int shined;  /* Falco: his shine came out. */
     int wait;    /* Frames of the delay left. */
-    int jump;    /* Falco: this think jumps out of the ground shine. */
-    int air;     /* Falco: he pressed the air shine's double jump (once at most). */
-    int tilted;  /* Falco: the double jump's turnaround tilt is in. */
-    int fired;   /* Falco: the double jump's laser is pressed. */
+    int jump;    /* Falco: this think jumps out of the shine. */
     int fall;    /* Falco: thinks the fastfall's stick has been held down. */
 } vuln;
 static int restarting;
@@ -662,9 +654,9 @@ static void LabelRows(void) {
     Options_Main[OPT_CPU_VULN].desc[0] = samus ? "Your reflected missiles hit Samus and knock her" :
         "Your reflected lasers stun Falco. Once he can act,";
     Options_Main[OPT_CPU_VULN].desc[1] = samus ? "back. Once she can act, she waits this many frames," :
-        "he waits this many frames, then shines and jumps";
+        "he waits this many frames, then shines (in the air";
     Options_Main[OPT_CPU_VULN].desc[2] = samus ? "then goes back to her missiles." :
-        "out of it into a laser as soon as he can.";
+        "he fastfalls first) and jumps out into a laser.";
     Options_Main[OPT_SAMUS_PATTERN].disable = !samus;
     Options_Main[OPT_SAMUS_PATTERN].values = Stage_GetExternalID() == GRKINDEXT_FD ?
         Options_SamusPatternFD : Options_SamusPattern;
@@ -980,7 +972,7 @@ static void ClearFalco(void) {
 }
 static void ClearRecovery(void) {
     vuln.hit = vuln.tries = vuln.pressed = vuln.shined = vuln.wait = vuln.jump = 0;
-    vuln.air = vuln.tilted = vuln.fired = vuln.fall = 0;
+    vuln.fall = 0;
 }
 static void ClearPlans(void) {
     ClearFalco();
@@ -1979,37 +1971,9 @@ static int ShotComingBack(GOBJ *cpu) {
     vuln.shot_count = count;
     return back;
 }
-/* Out of the air shine's double jump (see vuln above): B on the jump's first
- * think, neutral, so the laser fires the way he faces, or if he faces away
- * from you, the short hops' turnaround tilt toward you first and B the think
- * after. Then the stick down from his first falling think, which the
- * fastfall check (ftCommon_CheckFallFast, before gravity) takes, held as a
- * hop's is, and back to his cycle once he's down. */
-static int AirLaser(FighterData *player, FighterData *ft) {
-    if (ft->phys.air_state != 1) {
-        ClearRecovery();
-        return 0;
-    }
-    if (!vuln.fired) {
-        int dir = player->phys.pos.X < ft->phys.pos.X ? -1 : 1;
-        if (ft->facing_direction * dir < 0 && !vuln.tilted) {
-            vuln.tilted = 1;
-            ft->cpu.lstickX = HOP_TILT * dir;
-        } else {
-            vuln.fired = 1;
-            ft->cpu.held |= PAD_BUTTON_B;
-        }
-        return 1;
-    }
-    if (ft->phys.self_vel.Y < 0 && vuln.fall < FASTFALL_HOLD) {
-        ++vuln.fall;
-        ft->cpu.lstickY = -127;
-    }
-    return 1;
-}
 /* CPU Vulnerability's recovery: whether it drives the CPU this think, which
  * its own think then sits out (see vuln above). */
-static int Recover(FighterData *player, FighterData *ft) {
+static int Recover(FighterData *ft) {
     int setting = Options_Main[OPT_CPU_VULN].val;
     vuln.jump = 0;
     if (setting <= TM_PS_VULN_OFF || setting >= TM_PS_VULN_COUNT) {
@@ -2039,17 +2003,27 @@ static int Recover(FighterData *player, FighterData *ft) {
         return 0;
     }
     int state = ft->state_id, shining = state >= FALCO_SHINE_FIRST && state <= FALCO_SHINE_LAST;
-    /* Out of the shine's double jump. If it didn't take, he holds the shine
-     * down to the ground Loop, as with no double jump. */
-    if (vuln.air && !shining) return AirLaser(player, ft);
     if (!vuln.shined) {
         if (shining) vuln.shined = 1;
         else {
-            /* The delay first, then down-B, a fresh press every other think until one takes. */
+            /* The delay first. */
             if (vuln.wait > 0) {
                 --vuln.wait;
                 return 1;
             }
+            /* In the air, the stick down from his first falling think, which
+             * the fastfall check (ftCommon_CheckFallFast, before gravity)
+             * takes, held as a hop's is, and nothing else until he's down. */
+            if (ft->phys.air_state == 1) {
+                if (ft->phys.self_vel.Y < 0 && vuln.fall < FASTFALL_HOLD) {
+                    ++vuln.fall;
+                    ft->cpu.lstickY = -127;
+                }
+                return 1;
+            }
+            /* Down, past a landing's lag (as his cycle waits it out), down-B, a
+             * fresh press every other think until one takes. */
+            if (state == ASID_LANDING && !GroundActionable(ft)) return 1;
             if (++vuln.tries > SHINE_TRIES) {
                 ClearRecovery();
                 return 0;
@@ -2067,15 +2041,8 @@ static int Recover(FighterData *player, FighterData *ft) {
         ClearRecovery();
         return 0;
     }
-    /* Hold it to the first frame a jump cancels: the air Loop's double jump,
-     * with B let go so the laser's B is a fresh press, and the stick neutral
-     * (a tilt would turn the shine), or the ground Loop's jump, which an air
-     * shine without a double jump falls and lands in. */
-    if (state == FALCO_SHINE_AIR_LOOP && !vuln.air && ft->jump.jumps_used < ft->attr.max_jumps) {
-        vuln.air = 1;
-        ft->cpu.held |= PAD_BUTTON_Y;
-        return 1;
-    }
+    /* Hold it to the ground Loop's jump (a shine that went off a floor falls
+     * in the air one until it lands there). */
     if (state != FALCO_SHINE_LOOP) {
         ft->cpu.held |= PAD_BUTTON_B;
         return 1;
@@ -2150,7 +2117,7 @@ void Event_Think(GOBJ *menu) {
     if (ASID_DEADDOWN <= state && state <= ASID_REBIRTHWAIT)
         Reset();
 
-    if (Recover(player_data, cpu_data)) return;
+    if (Recover(cpu_data)) return;
     if (IsSamus(cpu_data)) SamusThink(player_data, cpu_data);
     else FalcoThink(player_data, cpu_data);
 }
