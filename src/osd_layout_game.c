@@ -44,10 +44,11 @@ static void sync_split_owners(void) {
     TMOSD_MapSplitOwners(&layout.map, mask);
 }
 static GXColor muted = {180, 190, 205, 255};
-/* History turn: 0 frame, 1 second turn, 2 FAIL, 3 no action ("--"). */
+/* History turn: 0 frame, 1 second turn, 2 FAIL, 3 no action ("--"), 4 FAIL Nf. */
 static void push_result(TMOSDHistory *history, MsgData *msg) {
     TMOSD_HistoryPush(history, msg->kind, msg->timing_frame, OSD_ResultColor(msg),
-        msg->timing_failed ? 2 : msg->timing_blank ? 3 : msg->timing_second_turn, msg->native_frame);
+        msg->timing_failed == TM_OSD_FAIL_FRAME ? 4 : msg->timing_failed ? 2 : msg->timing_blank ? 3 :
+        msg->timing_second_turn, msg->native_frame);
 }
 static void bar_hidden(JOBJ *joint, int hidden) {
     if(hidden)joint->flags |= JOBJ_HIDDEN; else joint->flags &= ~JOBJ_HIDDEN;
@@ -314,6 +315,7 @@ static void footer(GOBJ *object, unsigned mode) {
                 line[used++] = 0x1B;
                 for (int shift = 28; shift >= 0; shift -= 4) line[used++] = hex[(history->color[i] >> shift) & 15];
                 if (history->turn[i] == 2) strcpy(part, "FAIL");
+                else if (history->turn[i] == 4) sprintf(part, "FAIL %df", history->frame[i]);
                 else if (history->turn[i] == 3) strcpy(part, "--");
                 else sprintf(part, history->turn[i] ? "%dtrn" : "%df", history->frame[i]);
                 for (const char *p = part; *p; ++p) line[used++] = *p;

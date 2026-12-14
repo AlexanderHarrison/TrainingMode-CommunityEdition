@@ -3,7 +3,7 @@
     # IASA runs it every frame, and it boost grabs while shield (the LR bit, which Z
     # sets too) is held and the window timer at 0x2340 (3 when dash attack starts)
     # hasn't run out. A grab or shield press after that does nothing, so report it
-    # as a missed boost grab, red from 4f on.
+    # as a missed boost grab: FAIL and the frame, in red.
 
     .include "../../Globals.s"
     .include "../../m-ex/Header.s"
@@ -42,7 +42,7 @@
     bl Text
     mflr r6
     lhz r7, TM_FramesinCurrentAS(playerdata)
-    Message_DisplayOSD 14, 1, 1, 0
+    Message_DisplayOSD 14, 1, 1, 0, 1, 1
 
     b Exit
 

@@ -34,6 +34,7 @@ unsigned OSD_MessageLine(int kind) { return tagged(kind) ? ((uint32_t)kind >> 19
 unsigned OSD_MessageInline(int kind) { return tagged(kind) ? ((uint32_t)kind >> 21) & 1 : 0; }
 unsigned OSD_MessagePointerFirst(int kind) { return tagged(kind) ? ((uint32_t)kind >> 22) & 1 : 0; }
 unsigned OSD_MessageBestFrame(int kind) { return tagged(kind) ? (((uint32_t)kind >> 23) & 31) + 1 : 1; }
+unsigned OSD_MessageFailed(int kind) { return tagged(kind) ? ((uint32_t)kind >> 29) & 1 : 0; }
 int OSD_SameReplacement(int kind_a, int settings_a, int kind_b, int settings_b) {
     return kind_a != -1 && kind_a == kind_b && settings_a == settings_b;
 }

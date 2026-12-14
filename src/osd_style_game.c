@@ -45,7 +45,8 @@ void OSD_TimingText(MsgData *msg, char *line, int which) {
     }
     if (which != 1) {
     out = append_color(out, OSD_ResultColor(msg));
-    if (msg->timing_failed) strcpy(part, "FAIL");
+    if (msg->timing_failed == TM_OSD_FAIL_FRAME) sprintf(part, "FAIL %df", msg->timing_frame);
+    else if (msg->timing_failed) strcpy(part, "FAIL");
     else if (msg->timing_blank) strcpy(part, "--");
     else sprintf(part, msg->timing_second_turn ? "%dtrn" : msg->settings_id == 1 ? "%df/7f" : "%df", msg->timing_frame);
     out = append_text(out, part);

@@ -781,6 +781,7 @@ unsigned TestLayoutFooterRowChar(GOBJ *object,unsigned row,unsigned index) {
 }
 void TestStyleFailed(int fail) { style_message.timing_failed=fail; }
 void TestLayoutBlank(GOBJ *object) { ((MsgData *)object->userdata)->timing_blank = 1; }
+void TestLayoutFailed(GOBJ *object, int failed) { ((MsgData *)object->userdata)->timing_failed = failed; }
 int TestLayoutFooterMetric(GOBJ *object,unsigned row,unsigned metric){
     int i=layout_text_index(((MsgData *)object->userdata)->layout_footer);
     return i<0 || row>=9 ? 0 : (metric<2 ? layout_texts[i].pos[row][metric] : layout_texts[i].scale[row][metric-2]*100+.5f);

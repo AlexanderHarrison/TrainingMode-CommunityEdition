@@ -1788,6 +1788,17 @@ class OSDLayoutTests(unittest.TestCase):
         rows=[bytes(m.call("TestLayoutFooterRowChar",latest,row,i) for i in range(20)).split(b"\0",1)[0] for row in (4,5)]
         self.assertEqual(rows,[b"\x1bB4BECDFF--",b"\x1bFFF000FF3f"])
 
+    def test_panel_shows_a_missed_boost_grab_as_fail_and_its_frame_in_history_too(self):
+        self.start(2,(14,));m=self.m
+        m.call("TestLayoutTick",1);m.call("TestLayoutEmit",0,14,3,14);m.call("TestLayoutTick",1)
+        m.call("TestLayoutTick",2);late=m.call("TestLayoutEmit",0,14,5,14);m.call("TestLayoutFailed",late,2)
+        m.call("TestLayoutTick",2)
+        self.assertEqual(bytes(m.call("TestLayoutTimingChar",late,i) for i in range(16)).split(b"\0",1)[0],
+                         b"\x1bFFA2BAFFFAIL 5f")
+        m.call("TestLayoutTick",3);latest=m.call("TestLayoutEmit",0,14,2,14);m.call("TestLayoutTick",3)
+        rows=[bytes(m.call("TestLayoutFooterRowChar",latest,row,i) for i in range(20)).split(b"\0",1)[0] for row in (4,5)]
+        self.assertEqual(rows,[b"\x1bFFA2BAFFFAIL 5f",b"\x1b00FFFFFF3f"])  # 3f is Boost Grab's cyan.
+
     def test_all_and_cpu_overrides_preserve_human_slot_coordinates(self):
         self.start(1);m=self.m
         human=m.call("TestLayoutEmit",0,20,1,20);m.call("TestLayoutTick",1)
@@ -3214,9 +3225,27 @@ class OSDStyleTests(unittest.TestCase):
             tag=m.call('TestWaitTag')
             self.assertEqual(m.call('OSD_MessageKind',tag),14)
             self.assertEqual(m.call('OSD_MessageSettings',tag),14)
+            self.assertEqual(m.call('OSD_MessageArgument',tag),1)
+            self.assertEqual(m.call('OSD_MessageFailed',tag),int(hook == 0x800D8B6C))  # Reads FAIL Nf.
             self.assertEqual(m.call('TestWaitFrame'),frame)
             m.call('TestStyleDraw')
             self.assertEqual(m.call('TestStyleColor',1),m.call('OSD_BoostGrabColor',frame))
+
+    def test_a_failed_tag_reads_fail_and_its_frame_but_shine_fail_stays_bare(self):
+        tag=self.m.call("OSD_MessageTag",14,14,1,1,0)
+        self.assertEqual(self.m.call("OSD_MessageFailed",tag),0)
+        self.assertEqual(self.m.call("OSD_MessageFailed",tag|(1<<29)),1)
+        self.assertEqual(self.m.call("OSD_MessageFailed",(1<<29)|5),0)  # Untagged kinds have no flag.
+        self.assertEqual(self.m.call("OSD_MessageBestFrame",tag|(1<<29)),1)
+        for failed,frame,hitlag,expected in [(2,5,0,"FAIL 5f"),(2,12,3,"3hl->FAIL 12f"),(1,15,0,"FAIL")]:
+            m=Machine();m.init();m.write(14,14,1)
+            m.call("TestStyleInit",14,frame,1,1);m.call("TestStyleFailed",failed)
+            m.call("TestStyleFormat",hitlag,0,-15)
+            text,colors,raw=styled_ascii(m,1)
+            self.assertEqual(text,expected)
+            self.assertEqual(colors[-1][1],0xFFA2BAFF)
+            self.assertIn(b"\x1bFFA2BAFF"+expected.split("->")[-1].encode(),raw)
+            m.native_width(m.native_text(raw))
 
     def test_cpu_override_hides_owned_messages_live_and_preserves_humans_and_general_feedback(self):
         m=self.m; m.init(); m.call("TestCueInit")

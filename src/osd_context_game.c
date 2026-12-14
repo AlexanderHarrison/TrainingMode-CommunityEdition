@@ -264,7 +264,7 @@ void OSD_ShineAfterIASA(GOBJ *object) {
     msg->timing_hitlag = shine->hitlag;
     msg->timing_turn = shine->first_turn;
     msg->timing_second_turn = result == TM_SHINE_DOUBLE_TURN;
-    msg->timing_failed = result == TM_SHINE_FAIL;
+    msg->timing_failed = result == TM_SHINE_FAIL ? TM_OSD_FAIL : 0;
     OSD_FormatTiming(msg, 0, -MSGTEXT_YOFFSET / 2);
     OSD_ApplyMessageStyle(msg);
 }

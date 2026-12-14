@@ -966,10 +966,11 @@
 
     # Typed metadata, not text parsing. arg 1/2/3 means the first/second/third
     # integer vararg already supplied by the caller (r7/r8/r9 in these hooks).
-    .macro Message_DisplayOSD id, arg=0, line=1, inline=0, best=1
+    # failed=1 marks the measured frame as a miss, so its result reads FAIL Nf (TM_OSD_FAILED).
+    .macro Message_DisplayOSD id, arg=0, line=1, inline=0, best=1, failed=0
         rlwinm r3, r3, 0, 24, 31
         ori r3, r3, (\id << 8)
-        oris r3, r3, (0x4000 | \arg | (\line << 3) | (\inline << 5) | ((\best - 1) << 7))
+        oris r3, r3, (0x4000 | \arg | (\line << 3) | (\inline << 5) | ((\best - 1) << 7) | (\failed << 13))
         Message_Display
     .endm
 

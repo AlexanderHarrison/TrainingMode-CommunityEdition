@@ -3113,6 +3113,7 @@ GOBJ *Message_Display(int msg_kind, int queue_num, int msg_color, char *format, 
     msg_data->timing_frame = -1;
     msg_data->timing_subtext = OSD_MessageLine(msg_kind);
     msg_data->timing_best = OSD_MessageBestFrame(msg_kind);
+    msg_data->timing_failed = OSD_MessageFailed(msg_kind) ? TM_OSD_FAIL_FRAME : 0;
     msg_data->timing_prefix = -1;
     msg_data->queue_num = queue_num;
     msg_data->layout_key = -1;
