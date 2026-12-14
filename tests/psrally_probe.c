@@ -28,7 +28,7 @@ static void (*clear_cb)(void);
 /* The settings the powershield events share, the only ones this event reads:
  * Strict Powershield OSD, the global flags word's bit, and Powershield Bubble,
  * Powershield Training's saved row. */
-static unsigned strict_flag, strict_writes, bubble_saved, bubble_writes, other_settings;
+static unsigned strict_flag, strict_writes, bubble_saved = TM_PS_BUBBLE_DEFAULT, bubble_writes, other_settings;
 static u32 Read(unsigned field, unsigned index) {
     if (field == TM_SETTING_FLAG && index == TM_FLAG_STRICT_POWERSHIELD_OSD) return strict_flag;
     if (field == TM_SETTING_POWERSHIELD && index == TM_PS_BUBBLE) return bubble_saved;

@@ -344,9 +344,13 @@ enum TMPowershieldPreference {
     TM_PS_POSITION, /* T11: word 80 bits 0-2 (version 26, no bump). Falco's start, Ground or Platforms; Right, the default, is 0. */
     TM_PS_CPU_LINES, /* CPU Hop Peak Lines, T11: the second global word's bits 0-3 (version 29). Off, the default, is 0; 1 to 15 a line color (LineColorText). */
     TM_PS_CPU_VULN, /* CPU Vulnerability, T11: the second global word's bits 4-5 (version 29, no bump). TMPowershieldVulnerability; Off, the default, is 0. */
-    TM_PS_BUBBLE, /* Powershield Bubble, T11: the second global word's byte 1 bits 0-3 (version 29, no bump). Off, the default, is 0; 1 to 15 a line color (LineColorText). */
+    TM_PS_BUBBLE, /* Powershield Bubble, T11: the second global word's byte 1 bits 0-3 (version 29, no bump). Off is 0, 1 to 15 a line color (LineColorText); Gray (TM_PS_BUBBLE_DEFAULT) is the default. */
     TM_PS_PREF_COUNT
 };
+/* Powershield Bubble's default (T11): Gray, LineColorText's 13, the Gecko
+ * code's color. Stored as its distance from this mod 16, so the second
+ * global word's zeros, and a save with no word, read as Gray. */
+#define TM_PS_BUBBLE_DEFAULT 13
 /* CPU Vulnerability (T11): Off, or On with the frames Falco holds his recovery
  * shine past its first jump-cancel frame (Samus: waits after her hitstun)
  * before he starts shooting again. */

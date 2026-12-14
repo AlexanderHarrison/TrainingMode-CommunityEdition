@@ -27,7 +27,7 @@ of the six legal stages, from the stage select or **Change Stage**. See
 | Suppress Global OSDs | Off |
 | Laser Recovery Cue | On |
 | CPU Hop Peak Lines | Off; or a line color for the CPU's hop lines and lowest shot ([below](#cpu-hop-peak-lines)) |
-| Powershield Bubble | Off; or a line color for a dotted circle around your reflector ([below](#powershield-bubble)) |
+| Powershield Bubble | Gray; Off or another line color for the dotted circle around your reflector ([below](#powershield-bubble)) |
 
 Direction shortcuts also save the selected direction. Changing one random-delay
 bound, or one height bound, adjusts the other when necessary and saves both.
@@ -737,10 +737,11 @@ staying at 0, and the setting saving.
 
 ## Powershield Bubble
 
-**Powershield Bubble** (T11, saved), under CPU Hop Peak Lines, is Off (the
-default) or one of the 15 line colors, White to Lavender. Picking a color draws
-a dotted circle around your powershield's reflector, behind your character and
-your shield, so you can see what a shot has to touch and know when to press.
+**Powershield Bubble** (T11, saved), under CPU Hop Peak Lines, is Off or one
+of the 15 line colors, White to Lavender, and defaults to Gray, the Gecko
+code's color, so it's on for anyone who hasn't picked. A color draws a dotted
+circle around your powershield's reflector, behind your character and your
+shield, so you can see what a shot has to touch and know when to press.
 It's the same saved setting as Powershield Powershielded Laser's row, and the
 [Powershield Bubble Gecko code](../slippi-gecko-codes/powershield-bubble/README.md)
 draws it in gray in any match. All three use
@@ -799,8 +800,10 @@ whether the position is a platform), each with no version bump: their defaults
 are stored as 0, and only a version 26 or later record owns them. CPU Hop Peak
 Lines had no room in the record, so `TYEX` version 29 claimed score slot 18
 (`0x1AB8`) as a second global word, and it's that word's bits 0-3, Off as 0.
-CPU Vulnerability is its bits 4-5 and Powershield Bubble its byte 1's bits 0-3,
-each Off as 0, with no version bump. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#second-global-word-0x1ab80x1abb).
+CPU Vulnerability is its bits 4-5, Off as 0, and Powershield Bubble its byte
+1's bits 0-3, stored as its distance from Gray mod 16, so 0 is Gray, its
+default, and a save from before version 29 reads Gray too, each with no version
+bump. See the [save map](../notes/SAVE-DATA-MEMORY-MAP.md#second-global-word-0x1ab80x1abb).
 
 Append-only settings field 31 owns ten preferences in four new extension bytes.
 `TYEX` **version 8** owns 20 bytes (`0x1AE0..0x1AF3`), up from 16. It stays within

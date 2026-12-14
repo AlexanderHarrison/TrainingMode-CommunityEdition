@@ -624,11 +624,14 @@ static void set_event_color(uint8_t *r,unsigned slot,unsigned value) {
 static uint8_t *globals(uint8_t *r) { return r-TM_EVENT_COLOR_SIZE-TM_GLOBALS_SIZE; }
 /* The second global word is the 4 bytes before the global flags
  * (TM_GLOBALS2_OFFSET), which only a version 29 record owns. Powershield
- * Training's CPU Hop Peak Lines (T11) is its byte 0's bits 0..3, CPU
- * Vulnerability (T11, no version bump) byte 0's bits 4..5 and Powershield
- * Bubble (T11, no version bump) byte 1's bits 0..3, each stored as itself:
- * Off, the default, is 0, and every value fills its bits and is a choice (1
- * to 15 a line color; 1 to 3 On 0f, 4f and 8f). The other 22 bits are free. */
+ * Training's CPU Hop Peak Lines (T11) is its byte 0's bits 0..3 and CPU
+ * Vulnerability (T11, no version bump) byte 0's bits 4..5, each stored as
+ * itself: Off, the default, is 0, and every value fills its bits and is a
+ * choice (1 to 15 a line color; 1 to 3 On 0f, 4f and 8f). Powershield Bubble
+ * (T11, no version bump) is byte 1's bits 0..3, Off or a line color the same
+ * way, stored as its distance from its default, Gray (TM_PS_BUBBLE_DEFAULT),
+ * mod 16, so the word's zeros and a record that doesn't own the word read as
+ * Gray (ps_row_default). The other 22 bits are free. */
 static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 #define PS_CPU_LINES_MASK 15u
 #define PS_CPU_VULN_SHIFT 4
@@ -637,7 +640,7 @@ static uint8_t *globals2(uint8_t *r) { return globals(r)-TM_GLOBALS2_SIZE; }
 typedef char TMExtension_PowershieldCPULines[(TM_TARGETS_LOW_LINE_COUNT==PS_CPU_LINES_MASK+1 &&
     TM_PS_VULN_COUNT==PS_CPU_VULN_MASK+1 && (PS_CPU_LINES_MASK&(PS_CPU_VULN_MASK<<PS_CPU_VULN_SHIFT))==0 &&
     TM_PS_CPU_VULN==TM_PS_CPU_LINES+1 && TM_PS_BUBBLE==TM_PS_CPU_VULN+1 && TM_PS_BUBBLE==TM_PS_PREF_COUNT-1 &&
-    PS_BUBBLE_BYTE<TM_GLOBALS2_SIZE) ? 1 : -1];
+    PS_BUBBLE_BYTE<TM_GLOBALS2_SIZE && TM_PS_BUBBLE_DEFAULT<=PS_CPU_LINES_MASK) ? 1 : -1];
 /* Powershield's rows past the record's (POWERSHIELD_RECORD_ROWS), and each one's byte and bits. */
 static int global_ps_row(unsigned field,unsigned index) {
     return field==TM_SETTING_POWERSHIELD && index>=TM_PS_CPU_LINES && index<TM_PS_PREF_COUNT;
@@ -645,6 +648,8 @@ static int global_ps_row(unsigned field,unsigned index) {
 static unsigned ps_row_byte(unsigned index) { return index==TM_PS_BUBBLE?PS_BUBBLE_BYTE:0; }
 static unsigned ps_row_shift(unsigned index) { return index==TM_PS_CPU_VULN?PS_CPU_VULN_SHIFT:0; }
 static unsigned ps_row_mask(unsigned index) { return index==TM_PS_CPU_VULN?PS_CPU_VULN_MASK:PS_CPU_LINES_MASK; }
+/* What a row's zeros read as: each is stored as its distance from this, mod its count. */
+static unsigned ps_row_default(unsigned index) { return index==TM_PS_BUBBLE?TM_PS_BUBBLE_DEFAULT:0; }
 #define THREAT_LINES_BIT 0x01u
 #define THREAT_LINES_YOU_BIT 0x02u
 #define ESCAPE_IC_DI_BIT 0x04u
@@ -1164,8 +1169,11 @@ uint32_t TMExtension_Read(const uint8_t *r,unsigned field,unsigned index) {
      * second global word. */
     if(field==TM_SETTING_EVENT_COLOR_SLOT)
         return owns_colors(r) && index<TM_EVENT_COLOR_SLOTS?event_color(r,index):TM_EVENT_COLOR_DEFAULT;
-    if(global_ps_row(field,index))
-        return supported(r)?(globals2((uint8_t *)r)[ps_row_byte(index)]>>ps_row_shift(index))&ps_row_mask(index):0;
+    if(global_ps_row(field,index)) {
+        unsigned count=ps_row_mask(index)+1, initial=ps_row_default(index);
+        if(!supported(r)) return initial;
+        return (((globals2((uint8_t *)r)[ps_row_byte(index)]>>ps_row_shift(index))&ps_row_mask(index))+initial)%count;
+    }
     if(global_bit(field,index))
         return owns_globals(r)?!!(globals((uint8_t *)r)[0]&global_bit(field,index)):0;
     if(global_precision(field,index))
@@ -1386,7 +1394,11 @@ int TMExtension_Write(uint8_t *r,unsigned field,unsigned index,uint32_t value) {
         uint8_t *byte=&globals(r)[TARGETS_SIZE_BYTE];
         *byte=(*byte&~(TARGETS_SIZE_MASK<<shift))|(stored<<shift);
     }
-    else if(ps_row) globals2(r)[ps_row_byte(index)]=(globals2(r)[ps_row_byte(index)]&~(ps_row_mask(index)<<ps_row_shift(index)))|value<<ps_row_shift(index);
+    else if(ps_row) {
+        unsigned stored=(value+ps_row_mask(index)+1-ps_row_default(index))%(ps_row_mask(index)+1);
+        uint8_t *byte=&globals2(r)[ps_row_byte(index)];
+        *byte=(*byte&~(ps_row_mask(index)<<ps_row_shift(index)))|stored<<ps_row_shift(index);
+    }
     else if(line) {
         unsigned shift=line_shift(index), stored=(value+TM_TARGETS_COLOR_COUNT-TM_LineDefault(index))%TM_TARGETS_COLOR_COUNT;
         uint8_t *byte=line_byte(r,index);

@@ -507,6 +507,7 @@ ROW_CPU_LINES, ROW_VULN, ROW_BUBBLE, ROW_HELP = 19, 13, 20, 21
 # CPU Hop Peak Lines (T11): TM_PS_CPU_LINES, saved as Off (0) or a line color plus one
 # (LineColorText). The CPU's kinds (FTKIND_*), and the lines' GX link and batch shape.
 CPU_LINES, CPU_VULN, BUBBLE = 13, 14, 15
+GRAY = 13  # Powershield Bubble's default (TM_PS_BUBBLE_DEFAULT): LineColorText's Gray.
 KIND_SAMUS, KIND_FALCO = 13, 22
 MATCHGX_4, GX_LINES = 4, 0xA8
 
@@ -1586,21 +1587,27 @@ class BubbleTests(unittest.TestCase):
             self.assertAlmostEqual(z, center[2], delta=.002)
             self.assertEqual(got, rgba)
 
-    def test_the_row_is_off_by_default_saves_and_lists_off_then_the_line_colors(self):
+    def test_the_row_defaults_to_gray_saves_and_lists_off_then_the_line_colors(self):
         self.assertEqual((self.bubble(3), self.bubble(4), self.m.call('TestPSPrefRow', BUBBLE)),
                          (ROW_BUBBLE, BUBBLE, ROW_BUBBLE))
         self.assertEqual(self.text(self.row(ROW_BUBBLE, 2)), 'Powershield Bubble')
         self.assertEqual(self.text(self.row(ROW_HELP, 2)), 'Help')  # Under CPU Hop Peak Lines, over Help.
-        self.assertEqual((self.row(ROW_BUBBLE, 1), self.row(ROW_BUBBLE, 4)), (0, 16))
+        # A save with nothing in it reads Gray (the codec's TM_PS_BUBBLE_DEFAULT, which the
+        # probe's settings start at), the Gecko code's color.
+        self.assertEqual((self.row(ROW_BUBBLE, 1), self.row(ROW_BUBBLE, 4)), (GRAY, 16))
         values = [self.text(self.m.call('TestPSRowValue', ROW_BUBBLE, i)) for i in range(16)]
         self.assertEqual(values, ['Off'] + self.tt.LINE_NAMES[:15])
-        desc = [self.text(self.row(ROW_BUBBLE, k)) for k in (6, 7, 8)]
+        self.assertEqual(values[GRAY], 'Gray')
+        desc = [self.text(self.row(ROW_BUBBLE, k)) for k in (6, 7, 8, 9)]
         self.assertTrue(all(len(line) <= 60 for line in desc), desc)
         self.assertIn('shrinking as your', desc[1])
+        self.assertEqual(desc[3], 'Defaults Gray. Saved, shared with Powershielded Laser.')
         self.m.call('TestPSBubbleModel', 1)
         self.joint(0, 1, 0, 0, 0, 0)
         self.you()
-        self.assertEqual(self.draw(), ([], []))  # Off draws nothing.
+        self.assertEqual(len(self.draw()[0]), 1)  # On from the start,
+        self.m.call('TestPSChoice', BUBBLE, 0)
+        self.assertEqual(self.draw(), ([], []))  # and Off draws nothing.
         # A saved color loads with the match, and a change saves it and draws at once.
         self.m.call('TestPSSetPreference', BUBBLE, 6)
         self.m.call('TestPSReenter')

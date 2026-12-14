@@ -467,7 +467,7 @@ static EventOption Options_Main[] = {
      .desc = {"Off, or a color for a dotted circle where a powershield",
               "would reflect if you pressed now, shrinking as your",
               "shield does, then the real one on its two frames.",
-              "Defaults Off. This setting is saved."}},
+              "Defaults Gray. Saved, shared with Powershielded Laser."}},
     {.kind = OPTKIND_MENU, .name = "Help", .menu = &help_menu,
      .desc = {"Learn the native reflection window and read both OSDs."}},
     {

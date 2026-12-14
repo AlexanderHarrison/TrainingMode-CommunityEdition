@@ -13,7 +13,8 @@ static int paused, text_count, rows[2], result[2], second[2], saved, ended, rng_
 static float animation_end;
 static u32 text_colors[2][3];
 static char labels[2][3][80];
-static unsigned preferences[TM_PS_PREF_COUNT] = {0,0,20,0,0,0,1,1,0,1,0};
+/* The codec's defaults, as a save with nothing in it reads them. */
+static unsigned preferences[TM_PS_PREF_COUNT] = {0,0,20,0,0,0,1,1,0,1,0, [TM_PS_BUBBLE] = TM_PS_BUBBLE_DEFAULT};
 /* CPU Hop Peak Lines' gobj and its GX link, and the batches it starts: each
  * GFX_Start's shape, count, width and depth test. The vertices go to the GX
  * FIFO, which the test records. */
@@ -896,6 +897,7 @@ int TestPSRow(int row, int key) {
     case 6: return (unsigned)o->desc[0];
     case 7: return (unsigned)o->desc[1];
     case 8: return (unsigned)o->desc[2];
+    case 9: return (unsigned)o->desc[3];
     }
     return 0;
 }

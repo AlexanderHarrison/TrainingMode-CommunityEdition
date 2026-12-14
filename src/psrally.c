@@ -116,7 +116,7 @@ static EventOption Options_Main[] = {
      .values = LineColorText, .OnChange = ChangeBubble,
      .desc = {"Off, or a color for a dotted circle where a powershield",
               "would reflect if you pressed now, then the real one",
-              "on its two frames. Defaults Off.",
+              "on its two frames. Defaults Gray.",
               "Saved, and shared with Powershield Training."}},
     {.kind = OPTKIND_MENU, .name = "Help", .menu = &help_menu,
      .desc = {"How the rally works and what the CPU can't do."}},
@@ -312,7 +312,7 @@ void Event_Init(GOBJ *event) {
     restarting = 0;
     Options_Main[OPT_STRICT].val = Options_Main[OPT_STRICT].val_prev = PSReadouts_Strict();
     unsigned bubble = TM_GetSetting(TM_SETTING_POWERSHIELD, TM_PS_BUBBLE);
-    Options_Main[OPT_BUBBLE].val = Options_Main[OPT_BUBBLE].val_prev = bubble < TM_TARGETS_LOW_LINE_COUNT ? bubble : 0;
+    Options_Main[OPT_BUBBLE].val = Options_Main[OPT_BUBBLE].val_prev = bubble < TM_TARGETS_LOW_LINE_COUNT ? bubble : TM_PS_BUBBLE_DEFAULT;
     Menu_Main.cursor = Menu_Main.scroll = help_menu.cursor = help_menu.scroll = 0;
     Menu_Characters.cursor = Menu_Characters.scroll = 0;
     FighterSwap_Restrict(0, player_kinds, countof(player_kinds));

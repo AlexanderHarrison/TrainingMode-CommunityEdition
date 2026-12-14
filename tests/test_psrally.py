@@ -15,6 +15,7 @@ PAD_R, PAD_LR_ANY = 0x20, 0x80000000
 CKIND_FOX, CKIND_MARTH, CKIND_FALCO = 2, 9, 20
 OPT_SIDE, OPT_OSDS, OPT_STRICT, OPT_CUE, OPT_BUBBLE = 1, 2, 3, 5, 6
 GX_LINES = 0xA8
+GRAY = 13  # Powershield Bubble's default (TM_PS_BUBBLE_DEFAULT): LineColorText's Gray.
 # Act out of Laser's colors: 1f, 2f, 3f, 4+f, and Lavender before a regular shield's 1f.
 ACT_CYAN, ACT_GREEN, ACT_YELLOW, ACT_RED, ACT_EARLY = 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF, 0xFF5050FF, 0xC8A0FFFF
 ASID_WAIT, ASID_SQUAT, ASID_GUARDREFLECT = 14, 39, 182
@@ -362,18 +363,25 @@ class BubbleTests(unittest.TestCase):
             self.assertAlmostEqual(z, center[2], delta=.002)
             self.assertEqual(got, rgba)
 
-    def test_the_row_is_under_the_cue_off_by_default_and_lists_the_line_colors(self):
+    def test_the_row_is_under_the_cue_gray_by_default_and_lists_the_line_colors(self):
         self.assertEqual(self.bubble(3), OPT_BUBBLE)
         self.assertEqual(self.text(self.bubble(8)), 'Powershield Bubble')
         self.assertEqual(self.text(self.bubble(10)), 'Help')  # Over Help.
-        self.assertEqual((self.bubble(4), self.bubble(5), self.bubble(9)), (0, 0, 16))
-        self.assertEqual([self.text(self.bubble(100 + i)) for i in range(16)], ['Off'] + self.tt.LINE_NAMES[:15])
+        # A save with nothing in it reads Gray (the codec's TM_PS_BUBBLE_DEFAULT, which the
+        # probe's setting starts at), into val and val_prev.
+        self.assertEqual((self.bubble(4), self.bubble(5), self.bubble(9)), (GRAY, GRAY, 16))
+        names = [self.text(self.bubble(100 + i)) for i in range(16)]
+        self.assertEqual(names, ['Off'] + self.tt.LINE_NAMES[:15])
+        self.assertEqual(names[GRAY], 'Gray')
         desc = [self.text(self.bubble(120 + i)) for i in range(4)]
         self.assertTrue(all(len(line) <= 60 for line in desc), desc)
+        self.assertIn('Defaults Gray.', desc[2])
         self.assertEqual(desc[3], 'Saved, and shared with Powershield Training.')
         self.m.call('TestRallyBubbleJoint', 0, 1000, 0, 0, 0)
         self.you()
-        self.assertEqual(self.draw(), ([], []))  # Off draws nothing.
+        self.assertEqual(len(self.draw()[0]), 1)  # On from the start,
+        self.m.call('TestRallySetRow', OPT_BUBBLE, 0)
+        self.assertEqual(self.draw(), ([], []))  # and Off draws nothing.
 
     def test_it_is_powershield_trainings_saved_row(self):
         self.m.call('TestRallySetRow', OPT_BUBBLE, 9)

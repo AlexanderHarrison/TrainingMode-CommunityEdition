@@ -51,11 +51,13 @@ TRAILS_BEHIND, FULL_CHARGE = 22, 23
 # its byte 0 bits 0-3, stored as itself: Off (0) or a line color plus one, every value a
 # choice. CPU Vulnerability (TM_PS_CPU_VULN, index 14, T11, no version bump) is bits 4-5 the
 # same way: Off (0), On 0f, On 4f, On 8f. Powershield Bubble (TM_PS_BUBBLE, index 15, T11, no
-# version bump) is byte 1's bits 0-3, as the lines are. BELOW is every byte the record owns
+# version bump) is byte 1's bits 0-3, Off or a line color plus one as the lines are, but
+# stored as its distance from its default, Gray (13, TM_PS_BUBBLE_DEFAULT), mod 16, so the
+# word's zeros and a save without the word read Gray. BELOW is every byte the record owns
 # below it.
 GLOBALS2, PS_CPU_LINES, PS_CPU_LINES_COUNT = 4, 13, 16
 PS_CPU_VULN, PS_CPU_VULN_COUNT = 14, 4
-PS_BUBBLE, PS_BUBBLE_COUNT = 15, 16
+PS_BUBBLE, PS_BUBBLE_COUNT, PS_BUBBLE_DEFAULT = 15, 16, 13
 BELOW = COLORS + GLOBALS + GLOBALS2
 HOP_LINES_YOU, UPB_OVERLAY_YOU = 24, 25
 HOP_LINES_YOU_ROW, UPB_OVERLAY_YOU_ROW = 50, 51  # Their logical editor rows.
@@ -2712,7 +2714,7 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual([m.call('Settings_Get', EVENT_COLOR_SLOT, slot) for slot in range(COLOR_SLOTS)], [0] * COLOR_SLOTS)
         self.assertEqual(m.call('Settings_Get', 11, THREAT_LINES), 0)  # Nor any global flag,
         self.assertEqual(tuple(m.call('Settings_Get', 31, i) for i in (PS_CPU_LINES, PS_CPU_VULN, PS_BUBBLE)),
-                         (0, 0, 0))  # nor the second word's settings.
+                         (0, 0, PS_BUBBLE_DEFAULT))  # nor the second word's settings, past their defaults.
         self.assertEqual(bytes(m.cpu.mem_read(EXT - BELOW - 4, BELOW + 100)), before)
         m.call('Settings_Set', 27, 0, 8)
         self.assertEqual(m.call('TestDirty'), 0)  # Defer while native card resources are absent.
@@ -3754,12 +3756,16 @@ class ExtensionTests(unittest.TestCase):
         word = EXT - BELOW
         record, core = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), m.record()
         flags = bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))
-        self.assertEqual(m.call('Settings_Get', 31, PS_BUBBLE), 0)  # The word's zeros read as Off.
-        for value in list(range(1, PS_BUBBLE_COUNT)) + [0]:  # Every value is a choice, stored as itself.
+        # The word's zeros read as Gray, the default. Every value is a choice, stored as its
+        # distance from Gray mod 16: Off is 3, White 4, ... Lavender 2, Gray 0.
+        self.assertEqual(m.call('Settings_Get', 31, PS_BUBBLE), PS_BUBBLE_DEFAULT)
+        stored = lambda value: (value + PS_BUBBLE_COUNT - PS_BUBBLE_DEFAULT) % PS_BUBBLE_COUNT
+        self.assertEqual((stored(0), stored(1), stored(15), stored(PS_BUBBLE_DEFAULT)), (3, 4, 2, 0))
+        for value in [v for v in range(PS_BUBBLE_COUNT) if v != PS_BUBBLE_DEFAULT] + [PS_BUBBLE_DEFAULT]:
             m.call('TestClearDirty')
             m.call('Settings_Set', 31, PS_BUBBLE, value)
             self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 31, PS_BUBBLE)), (1, value))
-            self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), bytes((0x29, value, 0, 0)))
+            self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), bytes((0x29, stored(value), 0, 0)))
             self.assertEqual((m.call('Settings_Get', 31, PS_CPU_LINES), m.call('Settings_Get', 31, PS_CPU_VULN)), (9, 2))
         m.call('Settings_Set', 31, PS_BUBBLE, 7)
         m.call('TestClearDirty')
@@ -3769,20 +3775,20 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual((m.call('TestDirty'), m.call('Settings_Get', 31, PS_BUBBLE)), (0, 7))
         m.call('Settings_Set', 31, PS_CPU_LINES, 15)  # Byte 0's settings keep it, and it keeps them.
         m.call('Settings_Set', 31, PS_CPU_VULN, 3)
-        self.assertEqual(bytes(m.cpu.mem_read(word, 2)), b'\x3F\x07')
+        self.assertEqual(bytes(m.cpu.mem_read(word, 2)), b'\x3F\x0A')
         # Nothing else moves: the record, the global flags, slot 17 or the core record.
         self.assertEqual((bytes(m.cpu.mem_read(EXT, REGION_SIZE)), bytes(m.cpu.mem_read(word + GLOBALS2, GLOBALS))),
                          (record, flags))
         self.assertEqual((bytes(m.cpu.mem_read(word - 4, 4)), m.record()), (b'\xA5' * 4, core))
         # The word's other bits are free: reading ignores them and writing keeps them.
         m.cpu.mem_write(word, b'\xFF\xF0\xFF\xFF')
-        self.assertEqual(m.call('Settings_Get', 31, PS_BUBBLE), 0)
+        self.assertEqual(m.call('Settings_Get', 31, PS_BUBBLE), PS_BUBBLE_DEFAULT)
         m.call('Settings_Set', 31, PS_BUBBLE, 5)
-        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), b'\xFF\xF5\xFF\xFF')
-        # A version 28 record doesn't own the word: Off until it migrates.
+        self.assertEqual(bytes(m.cpu.mem_read(word, GLOBALS2)), b'\xFF\xF8\xFF\xFF')
+        # A version 28 record doesn't own the word: Gray until it migrates, which zeroes it.
         old = bytearray(m.cpu.mem_read(EXT, REGION_SIZE)); old[4] = 28
         m.cpu.mem_write(EXT, bytes(old))
-        self.assertEqual(m.call('TMExtension_Read', EXT, 31, PS_BUBBLE), 0)
+        self.assertEqual(m.call('TMExtension_Read', EXT, 31, PS_BUBBLE), PS_BUBBLE_DEFAULT)
 
     def test_target_sizes_take_the_global_flags_byte_3_bits_3_to_6(self):
         m = self.m
@@ -4164,12 +4170,12 @@ class EventColorTests(unittest.TestCase):
         for field in (27, 28, 29, 30, 31, 33, 34, 39, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51, 53, 56):
             for index in range(40):
                 m.call('Settings_Set', field, index, 1)
-        # Not the record's: the global flags word's, which only version 28 and later own,
-        # and the second global word's, which only version 29 owns.
+        # Not the record's, so back to their defaults: the global flags word's, which only
+        # version 28 and later own, and the second global word's, which only version 29 owns.
         m.call('Settings_Set', ESCAPE_IC, ESCAPE_IC_PRECISION, 0)
         m.call('Settings_Set', 31, PS_CPU_LINES, 0)
         m.call('Settings_Set', 31, PS_CPU_VULN, 0)
-        m.call('Settings_Set', 31, PS_BUBBLE, 0)
+        m.call('Settings_Set', 31, PS_BUBBLE, PS_BUBBLE_DEFAULT)
         m.call('Settings_Set', EDGEGUARD, EG_CAMERA, EG_CAMERA_ZOOMED_OUT)  # Half Zoomed Out's 1 is too.
         m.call('Settings_Set', GRABS, 18, 37)  # CPU Percent Min, in word 88.
         m.call('Settings_Set', 11, 12, 1)  # Invincibility Stoplight, word 80.
@@ -4251,7 +4257,7 @@ class EventColorTests(unittest.TestCase):
                   53, 54, 56, LINE_COLOR)
         values = {(f, i): m.call('TMExtension_Read', EXT, f, i) for f in fields for i in range(40)}
         self.assertEqual((values[11, THREAT_LINES], values[EDGEGUARD, EG_CAMERA], values[31, PS_CPU_LINES],
-                          values[31, PS_CPU_VULN], values[31, PS_BUBBLE]), (1, 1, 0, 0, 0))
+                          values[31, PS_CPU_VULN], values[31, PS_BUBBLE]), (1, 1, 0, 0, PS_BUBBLE_DEFAULT))
         current, colors = bytes(m.cpu.mem_read(EXT, REGION_SIZE)), self.colors()
         flags = bytes(m.cpu.mem_read(EXT - COLORS - GLOBALS, GLOBALS))
         old = bytearray(current); old[4] = 28
