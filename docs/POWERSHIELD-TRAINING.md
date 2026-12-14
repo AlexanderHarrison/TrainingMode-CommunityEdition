@@ -656,13 +656,20 @@ Only its own reflected shots do: your attacks still never make it react. The
 CPU stays at 0% while it's on, so every hit is the same.
 
 - **Falco.** His laser has set knockback, about 9 frames of hitstun at any
-  percent. On his first actionable frame he shines, so you can see exactly when
-  he could act. He holds the shine and jumps out of it into his next laser: On
-  0f on the shine's first jump-cancel frame (its 4th), On 4f and On 8f that many
-  frames later. A laser that hits him in the air knocks him up and away; his air
-  shine falls until it lands in the ground shine, which he jumps out of the same
-  way, so that wait is longer. The jump starts whatever comes next, a short hop
-  laser, a combo's full hop or a move to his next spot. The shine reflects a
+  percent. Once he can act he waits On 0f's, 4f's or 8f's frames, so On 0f's
+  shine marks exactly when he could act, then shines and jumps out of it on the
+  shine's first jump-cancel frame (its 4th, the Loop's first). On the ground the
+  jump starts whatever comes next, a short hop laser, a combo's full hop or a
+  move to his next spot. A laser that hits him in the air knocks him up and
+  away, and his air shine's Loop takes a double jump (`ftCo_800CB870`), so he
+  double jumps straight up out of it and lasers on the jump's first frame
+  (turning first with the short hops' tilt if he faces away from you). Once
+  he's falling he fastfalls (on his first falling frame: the check,
+  `ftCommon_CheckFallFast`, runs before gravity), and he goes back to his
+  pattern when he lands. A hit that lifts him off the ground leaves him his
+  double jump (`ftCommon_8007D5D4`), but one in the air leaves his jumps as they
+  were, so if he's already used it the air shine falls until it lands in the
+  ground shine, which he jumps out of on its first frame. The shine reflects a
   laser back the way it always does; one that gets through and hits him starts
   it over.
 - **Samus.** Her reflected super missile knocks her back (its knockback grows
@@ -673,12 +680,16 @@ CPU stays at 0% while it's on, so every hit is the same.
 The row's description names the CPU's shot and says what it does.
 `VulnerabilityTests` run the event against the probe's Falco and Samus models,
 which take hits and shine: that only the CPU's own reflected shots make it
-react, that it stays at 0%, the shine on the first actionable frame and the jump
-after each delay, an air hit's shine landing first, a hit during the shine, a
-combo out of the shine, and Samus's wait. Still to check in game: that reflected
-lasers and missiles hit the CPU and your attacks don't, Falco's hitstun and
-shine timing for each delay, a hit in the air, Samus's knockback and return to
-her pattern, the percent staying at 0, and the setting saving.
+react, that it stays at 0%, each delay before the shine and the jump on its
+first frame, an air hit's double jump, laser (with a turnaround) and fastfall,
+an air shine with no double jump landing first, a hit during the shine, a combo
+out of the shine, and Samus's wait. The probe's double jump is
+`ftCo_JumpAerial_Enter_Basic`'s, with PlFc's 0.94 multipliers and 2 jumps.
+Still to check in game: that reflected lasers and missiles hit the CPU and your
+attacks don't, Falco's hitstun and shine timing for each delay, a hit in the
+air (the double jump out of the air shine, the laser's direction and the
+fastfall), Samus's knockback and return to her pattern, the percent staying at
+0, and the setting saving.
 
 ## Persistence and verification
 
