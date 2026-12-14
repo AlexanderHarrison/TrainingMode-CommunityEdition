@@ -3,7 +3,8 @@
 /* Lines in the air are broken up (T11), so they read apart from Threat Range
  * Lines, which are solid on the floors: Hop Peak Lines are dashed, the short
  * hop's short and close together and the full hop's long and far apart, and
- * Double Jump Height's line is densely dotted. Each dash (or group of them)
+ * Double Jump Height's line is densely dotted. (The events' lowest laser
+ * and missile lines are dash-dotted, by laser_lines.h's LowDashDots.) Each dash (or group of them)
  * starts at a multiple of its pattern's every in x, cut to the line, so the
  * dashes line up from floor to floor and stay put as the camera moves. Shared
  * by src/laser_lines.h, src/jump_lines.h and the Whole Cast Hop Peak Lines

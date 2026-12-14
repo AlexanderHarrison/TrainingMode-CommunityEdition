@@ -1315,7 +1315,8 @@ class FalcoTests(StageCase):
 
 class CPULinesTests(StageCase):
     """CPU Hop Peak Lines (T11): the CPU's Hop Peak Lines, its short hop's and full hop's
-    alone (Falco's lasers, Samus's super missiles), over each floor in the row's one color."""
+    alone (Falco's lasers, Samus's super missiles), and its lowest shot's dash-dotted line,
+    over each floor in the row's one color."""
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -1324,15 +1325,18 @@ class CPULinesTests(StageCase):
         import laser_heights
         import samus_missile
         import test_targets
-        from peak_dashes import HOPS, dashes
-        cls.tt, cls.hops, cls.dashes = test_targets, HOPS, staticmethod(dashes)
+        from peak_dashes import HOPS, dash_dots, dashes
+        cls.tt, cls.hops, cls.dashes, cls.dash_dots = test_targets, HOPS, staticmethod(dashes), staticmethod(dash_dots)
         with open(ROOT / 'melee.iso', 'rb') as iso:
             falco = laser_heights.Fighter(iso, 'Falco')
             samus = samus_missile.missile(iso)
         a, c = falco.attr, falco.constants()
-        # Each CPU's jump attributes from the ISO, and its lines above the floor.
-        cls.cpus = {KIND_FALCO: (a, [laser_heights.peak_laser(a, c, a[v])[0] for v in ('hop_v', 'jump_v')]),
-                    KIND_SAMUS: (samus['attr'], [samus['short'], samus['full']])}
+        # Each CPU's jump attributes from the ISO, its hop lines above the floor, and its lowest
+        # shot's: Falco's aerial laser less his laser loop's ECB bottom (Target Practice's
+        # Lowest Laser Lines), Samus's cannon less her ECB's bottom the frame before it spawns.
+        cls.cpus = {KIND_FALCO: (a, [laser_heights.peak_laser(a, c, a[v])[0] for v in ('hop_v', 'jump_v')],
+                                 max(c['air'] - c['ecb_bottom'], 0)),
+                    KIND_SAMUS: (samus['attr'], [samus['short'], samus['full']], samus['lowest'])}
 
     def setUp(self):
         super().setUp()
@@ -1404,7 +1408,7 @@ class CPULinesTests(StageCase):
         self.assertEqual(self.row(ROW_CPU_LINES, 1), 5)
         self.m.call('TestPSChoice', CPU_LINES, 9)
         self.assertEqual(self.m.call('TestPSPreference', CPU_LINES), 9)
-        self.assertEqual(len(self.draw()[0]), 1)
+        self.assertEqual(len(self.draw()[0]), 2)  # The hop lines, then the lowest shot's.
         self.m.call('TestPSChoice', CPU_LINES, 0)
         self.assertEqual((self.m.call('TestPSPreference', CPU_LINES), self.draw()), (0, ([], [])))
 
@@ -1416,9 +1420,14 @@ class CPULinesTests(StageCase):
         for pass_ in (1, 2):
             self.assertEqual(self.draw(pass_), ([], []))
         self.m.call('TestPSPause', 1)  # Paused too.
-        self.assertEqual(len(self.draw()[0]), 1)
+        self.assertEqual(len(self.draw()[0]), 2)
 
     def test_falcos_and_samuss_lines_are_their_shots_over_each_floor_in_the_rows_color(self):
+        # By hand: Falco's lowest laser is 9.3201 - 5.2207 = 4.0994 up, and Samus's lowest
+        # missile her cannon's 9.9186 less her ECB's bottom on the super missile's frame 14,
+        # 3.2036, so 6.715 up.
+        self.assertAlmostEqual(self.cpus[KIND_FALCO][2], 4.0994, delta=.0002)
+        self.assertAlmostEqual(self.cpus[KIND_SAMUS][2], 6.715, delta=.0002)
         for kind, color in ((KIND_FALCO, 3), (KIND_SAMUS, 8)):
             with self.subTest(kind=kind):
                 lines = self.start(kind, color + 1)
@@ -1427,15 +1436,21 @@ class CPULinesTests(StageCase):
                 hops = [self.lines(5) / 10000, self.lines(6) / 10000]
                 for got, want in zip(hops, self.cpus[kind][1]):
                     self.assertAlmostEqual(got, want, delta=.001)
-                want = []
+                want, low = [], []
                 floors = self.peak_floors(lines)
                 self.assertEqual(len(floors), 4)  # Battlefield: the floor and three platforms.
+                lowest = self.cpus[kind][2]
                 for left, right, y, shade in floors:
                     rgba = self.tt.line_color(color, shade)
                     for hop, pattern in zip(hops, self.hops):
                         for s, e in self.dashes(left, right, pattern):
                             want += [(s, y + hop, rgba), (e, y + hop, rgba)]
-                self.assertEqual(batches, [(GX_LINES, len(want), 12, 1)])  # One batch, 2 pixels, no depth test.
+                    for s, e in self.dash_dots(left, right):
+                        low += [(s, y + lowest, rgba), (e, y + lowest, rgba)]
+                # The hops in one batch, then the lowest shot's line in another, each 2 pixels
+                # with no depth test.
+                self.assertEqual(batches, [(GX_LINES, len(want), 12, 1), (GX_LINES, len(low), 12, 1)])
+                want += low
                 self.assertEqual(len(vertices), len(want))
                 for (x, y, z, rgba), (wx, wy, wrgba) in zip(vertices, want):
                     self.assertAlmostEqual(x, wx, delta=.002)
@@ -1446,15 +1461,16 @@ class CPULinesTests(StageCase):
         self.start(KIND_SAMUS, 2, stage=LEGAL[0])
         batches, vertices = self.draw()
         want = sum(2 * len(self.dashes(-224, 224, pattern)) for pattern in self.hops)
-        self.assertEqual(batches, [(GX_LINES, want, 12, 1)])
+        self.assertEqual(batches, [(GX_LINES, want, 12, 1), (GX_LINES, 2 * len(self.dash_dots(-224, 224)), 12, 1)])
         self.assertEqual({v[3] for v in vertices}, {self.tt.line_color(1, self.tt.DARK)})
 
     def test_the_row_names_the_cpus_shot(self):
         self.start(KIND_FALCO)
         self.assertEqual(self.text(self.row(ROW_CPU_LINES, 6)), "Off, or a color for lines where Falco's laser flies")
+        self.assertEqual(self.text(self.row(ROW_CPU_LINES, 7)), "from his hop peaks and his lowest laser, over each")
         self.start(KIND_SAMUS)
         self.assertEqual(self.text(self.row(ROW_CPU_LINES, 6)), "Off, or a color for lines where Samus's missile flies")
-        self.assertEqual(self.text(self.row(ROW_CPU_LINES, 7)), "from her short hop's and full hop's peaks, over each")
+        self.assertEqual(self.text(self.row(ROW_CPU_LINES, 7)), "from her hop peaks and her lowest missile, over each")
 
 
 class VulnerabilityTests(StageCase):

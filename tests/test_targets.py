@@ -9,7 +9,8 @@ import sys
 import unittest
 import test_settings as fixtures
 from test_lowlaser import LEGAL, load_probe
-from peak_dashes import DOTS, FULL_HOP, HOPS, SHORT_HOP, dashed, dashes, vertices as dash_vertices
+from peak_dashes import (DOTS, FULL_HOP, HOPS, SHORT_HOP, dash_dots, dashed, dashes, low_vertices,
+                         vertices as dash_vertices)
 from unicorn import UC_HOOK_MEM_WRITE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1065,7 +1066,9 @@ class TargetPeakLineTests(unittest.TestCase):
         return max(c['air'] - c['ecb_bottom'], 0)
 
     def assertLowLines(self, got, floors, kind, color):
-        wanted = [(left, right, y + self.low(kind), line_color(color, shade)) for left, right, y, shade in floors]
+        """got is the lowest laser's dash-dotted line over each floor (LowDashDots)."""
+        wanted = [(s, e, y + self.low(kind), line_color(color, shade))
+                  for left, right, y, shade in floors for s, e in dash_dots(left, right)]
         self.assertEqual(len(got), len(wanted))
         for g, w in zip(got, wanted):
             self.assertAlmostEqual(g[0], w[0], delta=.001)
@@ -1077,6 +1080,10 @@ class TargetPeakLineTests(unittest.TestCase):
         # By hand: Fox's aerial laser is 9.5471 over TopN, which can sit 4.4322 under the floor
         # with his legs tucked, so 5.1149 up. Falco's is 9.3201 over TopN and his ECB bottom
         # 5.2207, so 4.0994 up.
+        # Dash-dotted (LowDashDots): 8 long from each multiple of 14, and a dot half a unit long
+        # halfway across the 6 after it, all cut to the line.
+        self.assertEqual(dash_dots(-14, 14), [(-14, -6), (-3.25, -2.75), (0, 8), (10.75, 11.25)])
+        self.assertEqual(dash_dots(-3, 9), [(-3, -2.75), (0, 8)])
         for kind, by_hand in ((FOX, 5.1149), (FALCO, 4.0994)):
             with self.subTest(fighter=NAMES[kind]):
                 m = self.start(kind, lines=0, low_line=ORANGE + 1)
@@ -1092,7 +1099,7 @@ class TargetPeakLineTests(unittest.TestCase):
                     batches, vertices = m.draw()
                     floors = peak_floors(m.lines)
                     self.assertEqual(len(floors), counts.get(filename, 4))
-                    self.assertEqual(batches, [(GX_LINES, 2 * len(floors), 12, 1)])  # Over everything.
+                    self.assertEqual(batches, [(GX_LINES, low_vertices(floors), 12, 1)])  # Over everything.
                     self.assertTrue(all(v[2] == 0 for v in vertices))
                     self.assertLowLines(self.lines(vertices), floors, kind, TEAL)
 
@@ -1125,12 +1132,12 @@ class TargetPeakLineTests(unittest.TestCase):
     def test_lowest_laser_lines_and_hop_peak_lines_are_their_own_rows(self):
         m = self.start(lines=1, low_line=0)
         m.choose(OPT_LOW_LINE, 5)  # Yellow.
-        peaks = peak_vertices(peak_floors(m.lines))
-        self.assertEqual(m.draw()[0], [(GX_LINES, peaks, 12, 1), TOP_BATCH, (GX_LINES, 8, 12, 1)])  # Peak lines, then these.
+        peaks, lows = peak_vertices(peak_floors(m.lines)), low_vertices(peak_floors(m.lines))
+        self.assertEqual(m.draw()[0], [(GX_LINES, peaks, 12, 1), TOP_BATCH, (GX_LINES, lows, 12, 1)])  # Peak lines, then these.
         m.choose(OPT_LINES, 0)
         floors = peak_floors(m.lines)
         batches, vertices = m.draw()
-        self.assertEqual(batches, [(GX_LINES, 8, 12, 1)])
+        self.assertEqual(batches, [(GX_LINES, lows, 12, 1)])
         self.assertLowLines(self.lines(vertices), floors, FOX, 4)
         # The hop colors never color them, nor they the hop lines.
         m.choose(OPT_SH_COLOR, 0); m.choose(OPT_FH_COLOR, 1)
@@ -1147,7 +1154,9 @@ class TargetPeakLineTests(unittest.TestCase):
         m.you(control=0); m.think()
         for pass_ in (1, 2, 3):  # The lines draw on pass 0.
             self.assertEqual(m.draw(pass_), ([], []))
-        self.assertEqual(m.draw()[0], [(GX_LINES, 6, 12, 1)])
+        floors = peak_floors(m.lines)
+        self.assertEqual(len(floors), 3)
+        self.assertEqual(m.draw()[0], [(GX_LINES, low_vertices(floors), 12, 1)])
 
     def test_lowest_laser_lines_go_under_the_double_jump_line_and_the_targets(self):
         m = self.start(lines=1, low_line=1, double_jump=1)
@@ -1155,7 +1164,8 @@ class TargetPeakLineTests(unittest.TestCase):
         m.place(30, 40)
         batches, _ = m.draw()
         self.assertEqual(batches[:4], [(GX_LINES, peak_vertices(peak_floors(m.lines)), 12, 1), TOP_BATCH,
-                                       (GX_LINES, 8, 12, 1), (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 1)])
+                                       (GX_LINES, low_vertices(peak_floors(m.lines)), 12, 1),
+                                       (GX_LINES, 2 * len(dashes(*BLAST, DOTS)), 12, 1)])
         self.assertGreater(len(batches), 4)  # Then the target.
 
 

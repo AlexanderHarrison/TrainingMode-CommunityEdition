@@ -2,7 +2,8 @@
 #define TM_LASER_LINES_H
 /* Fox's and Falco's laser heights, and lines across the stage's floors where a
  * laser flies. Shared by Target Practice (its Hop Peak Lines and Lowest Laser
- * Lines) and Low Laser Puff Practice (its Lowest Laser Lines). How the heights
+ * Lines), Low Laser Puff Practice (its Lowest Laser Lines) and Powershield
+ * Training (its CPU Hop Peak Lines, Samus's missile's too). How the heights
  * are measured is in src/targets.c's header comment. */
 #include "stage_points.h"
 #include "peak_dashes.h"
@@ -120,11 +121,49 @@ static inline void DrawFloorLines(int lines, const float *heights, const int *co
     PeakFloor floors[PEAK_FLOORS];
     DrawOverFloors(floors, PeakFloors(floors), lines, heights, colors, patterns);
 }
+/* The lowest shot's line (T11) is dash-dotted, so it reads apart from the
+ * Threat Range Lines' solid lines on the floors, the hops' dashes and the
+ * double jumps' dots (peak_dashes.h): a dash LOW_DASH long from each multiple
+ * of LOW_EVERY in x, and a dot (PEAK_DOT) halfway across the gap after it,
+ * cut to the line, so they line up from floor to floor and stay put as the
+ * camera moves. It's here, not in peak_dashes.h, since only the events draw
+ * it, and that header goes into the Gecko codes too. */
+#define LOW_DASH 8.f
+#define LOW_EVERY 14.f
+#define LOW_DOT (LOW_DASH + (LOW_EVERY - LOW_DASH - PEAK_DOT) / 2)
+/* The dashes and dots of the line from left to right at y, each one's two
+ * ends to vertex(x, y, rgba) if there is one, left first. Returns how many
+ * vertices. The dot before the multiple at or before left ends before it. */
+static inline int LowDashDots(float left, float right, float y, unsigned rgba,
+                              void (*vertex)(float x, float y, unsigned rgba)) {
+    int k = (int)(left / LOW_EVERY), count = 0;
+    if (k * LOW_EVERY > left) --k;
+    for (float x = k * LOW_EVERY; x < right; x += LOW_EVERY) {
+        count += PeakDash(x, LOW_DASH, left, right, y, rgba, vertex);
+        count += PeakDash(x + LOW_DOT, PEAK_DOT, left, right, y, rgba, vertex);
+    }
+    return count;
+}
+/* The lowest shot's line `height` over each floor PeakFloors finds, in line
+ * color `value` shaded for the floor, dash-dotted (LowDashDots), in one
+ * GX_LINES batch drawn as DrawOverFloors draws. Draw it on LINES_GX_LINK's
+ * LINES_GX_PASS, behind the fighters and items. */
+static inline void DrawLowestLines(float height, int value) {
+    PeakFloor floors[PEAK_FLOORS];
+    int count = PeakFloors(floors), vertices = 0;
+    if (!count) return;
+    for (int f = 0; f < count; ++f) vertices += LowDashDots(floors[f].left, floors[f].right, 0, 0, 0);
+    event_vars->GFX_Start(vertices, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
+    for (int f = 0; f < count; ++f) {
+        GXColor color = ShadedColor(value, floors[f].shade);
+        LowDashDots(floors[f].left, floors[f].right, floors[f].y + height,
+                    (unsigned)color.r << 24 | color.g << 16 | color.b << 8 | color.a, PeakVertex);
+    }
+}
 /* The lowest laser's line over each floor, for Fox or Falco, in line color
  * `value`. */
 static inline void DrawLowestLaserLines(FighterData *ft, int value) {
-    float height = LowestLaser(BlasterOf(ft));
-    DrawFloorLines(1, &height, &value, 0);
+    DrawLowestLines(LowestLaser(BlasterOf(ft)), value);
 }
 
 #endif
