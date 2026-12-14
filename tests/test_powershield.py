@@ -1509,7 +1509,7 @@ class CPULinesTests(StageCase):
 
 class BubbleTests(unittest.TestCase):
     """Powershield Bubble (T11): a dotted circle around your powershield's reflector, where it
-    would be if you pressed now and then the live one on its two frames, over you and your
+    would be if you pressed now and then the live one on its two frames, behind you and your
     shield."""
     @classmethod
     def setUpClass(cls):
@@ -1554,7 +1554,7 @@ class BubbleTests(unittest.TestCase):
         self.joint(1, .6, 0, 10, .2, 0)
         self.m.call('TestPSChoice', BUBBLE, color)
 
-    def draw(self, pass_=2):
+    def draw(self, pass_=0):
         """The batches the bubble's GX link starts on a pass, (shape, count, width, no depth),
         and its vertices, each (x, y, z, color)."""
         self.fifo.clear()
@@ -1611,14 +1611,14 @@ class BubbleTests(unittest.TestCase):
         self.m.call('TestPSChoice', BUBBLE, 0)
         self.assertEqual((self.m.call('TestPSPreference', BUBBLE), self.draw()), (0, ([], [])))
 
-    def test_it_draws_over_the_fighters_and_shield_on_the_effects_link_pass_2(self):
-        # The match camera draws the effects link (7) after the fighters (5), and the shield is
-        # an effect at priority 1, so pass 2 at 255 lands over both.
+    def test_it_draws_behind_the_fighters_and_shield_on_link_4_pass_0(self):
+        # The match camera draws link 4 before the fighters (5) and items (6) on each pass, and
+        # the shield is an effect (7), so on pass 0 both draw over it.
         self.assertEqual((self.bubble(0), self.bubble(1), self.bubble(2)), (self.bubble(9), 255, 1))
-        self.assertEqual(self.bubble(9), 7)
+        self.assertEqual(self.bubble(9), 4)
         self.model()
         self.you()
-        for pass_ in (0, 1):
+        for pass_ in (1, 2):
             self.assertEqual(self.draw(pass_), ([], []))
         self.assertEqual(len(self.draw()[0]), 1)
         self.m.call('TestPSPause', 1)  # Paused too.
@@ -2106,8 +2106,8 @@ class NativePowershieldTests(unittest.TestCase):
             m.cpu.mem_write(variables+8,struct.pack('>II',event,menu))
             m.call(event_functions[0],event)
             self.assertEqual(len(texts),2)
-            # The lines' gobj on GX link 4, then Powershield Bubble's on the effects link (7).
-            self.assertEqual(links,[(0x805F9000,4,255),(0x805F9000,7,255)])
+            # The lines' gobj, then Powershield Bubble's, both on GX link 4, behind the fighters.
+            self.assertEqual(links,[(0x805F9000,4,255),(0x805F9000,4,255)])
             m.cpu.mem_write(self.item+0x10,struct.pack('>I',55))  # Falco laser.
             m.call(0x80077464,self.item,self.hit,self.ft)
             m.call(event_functions[1])

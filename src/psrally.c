@@ -3,12 +3,15 @@
 #include "powershield_readouts.h"
 #include "stage_points.h"
 #include "fighter_swap.h"
+#include "jump_lines.h"
+#include "powershield_bubble.h"
 
 /* Powershield Powershielded Laser (docs/POWERSHIELD-RALLY.md): you
  * (Falco) and the CPU (Marth by default) stand across Final Destination. The
  * CPU powershields every laser you shoot, which sends it back, and you
  * powershield it back to it. Powershield Training's two OSDs and recovery
- * cue (powershield_readouts.h) follow you. */
+ * cue (powershield_readouts.h) and its Powershield Bubble
+ * (powershield_bubble.h) follow you. */
 
 /* FD's spawns: the left side's fighter at -60, the right side's at +60. */
 #define START_X 60.f
@@ -23,8 +26,6 @@
 #define HOLD_THINKS 2
 /* A learned bubble offset past this is a bad sample, not the pose. */
 #define LEARN_LIMIT 6.f
-/* The common bone the shield and its reflector are on (ftData's lookup). */
-#define SHIELD_PART 0x11
 /* Melee's L/R-held bit, set beside the button. */
 #define PAD_LR_ANY 0x80000000u
 /* An item hitbox's state (itHit.active, it_8027137C): 1 is new, placed at
@@ -32,7 +33,7 @@
  * still, and 0 is off. */
 enum { HIT_NEW = 1, HIT_SWEEP = 3 };
 
-enum { OPT_CHARACTERS, OPT_SIDE, OPT_OSDS, OPT_STRICT, OPT_SUPPRESS, OPT_CUE, OPT_HELP, OPT_EXIT };
+enum { OPT_CHARACTERS, OPT_SIDE, OPT_OSDS, OPT_STRICT, OPT_SUPPRESS, OPT_CUE, OPT_BUBBLE, OPT_HELP, OPT_EXIT };
 enum { SIDE_LEFT, SIDE_RIGHT };
 
 typedef struct RallyData {
@@ -50,6 +51,7 @@ static void Exit(GOBJ *menu);
 static void ChangeSide(GOBJ *menu, int value);
 static void ChangeCue(GOBJ *menu, int value);
 static void ChangeStrict(GOBJ *menu, int value);
+static void ChangeBubble(GOBJ *menu, int value);
 static void Detach(void);
 static int restarting;
 
@@ -109,6 +111,13 @@ static EventOption Options_Main[] = {
     {.kind = OPTKIND_TOGGLE, .name = "Laser Recovery Cue", .val = 1, .OnChange = ChangeCue,
      .desc = {"Yellow for the final two hitstun / shieldstun frames.", "Green on recovery, including reflected lasers.",
               "Independent of global cues."}},
+    /* Powershield Training's row: LineColorText's values (DrawBubble). */
+    {.kind = OPTKIND_STRING, .name = "Powershield Bubble", .value_num = TM_TARGETS_LOW_LINE_COUNT,
+     .values = LineColorText, .OnChange = ChangeBubble,
+     .desc = {"Off, or a color for a dotted circle where a powershield",
+              "would reflect if you pressed now, then the real one",
+              "on its two frames. Defaults Off.",
+              "Saved, and shared with Powershield Training."}},
     {.kind = OPTKIND_MENU, .name = "Help", .menu = &help_menu,
      .desc = {"How the rally works and what the CPU can't do."}},
     {.kind = OPTKIND_FUNC, .name = "Exit", .OnSelect = Exit,
@@ -142,14 +151,12 @@ static void LaserTiming(FighterData *ft, int phase, int next) {
  * shifts the body a little; offset, learned from the CPU's last reflector,
  * takes that out. */
 static int ReflectBubble(FighterData *cpu, Vec2 *base, Vec2 *center, float *radius) {
-    if (!cpu->ftData || !cpu->ftData->modelLookup || !cpu->bones) return 0;
-    JOBJ *bone = cpu->bones[cpu->ftData->modelLookup[SHIELD_PART]].joint;
+    JOBJ *bone = PSBubble_ShieldBone(cpu);
     if (!bone) return 0;
     JOBJ *body = bone->parent ? bone->parent : bone;
     Vec3 at;
     JOBJ_GetWorldPosition(body, 0, &at);
-    float (*m)[4] = body->rotMtx;
-    float scale = sqrtf(m[0][0] * m[0][0] + m[1][0] * m[1][0] + m[2][0] * m[2][0]);
+    float scale = PSBubble_JointScale(body);
     RallyData *data = Data();
     *base = (Vec2){at.X, at.Y};
     *center = (Vec2){at.X + data->offset.X * cpu->facing_direction, at.Y + data->offset.Y};
@@ -197,6 +204,22 @@ static float NextTouch(GOBJ *cpu_gobj, Vec2 center, float radius) {
         }
     }
     return best;
+}
+
+/* Powershield Bubble (Powershield Training's, powershield_bubble.h): a dotted
+ * circle around your reflector, where it would be if you pressed now and then
+ * the live one, in the row's color, behind you and your shield
+ * (PS_BUBBLE_GX_LINK, as powershield.c's DrawBubble). */
+static void DrawBubble(GOBJ *gobj, int pass) {
+    int value = Options_Main[OPT_BUBBLE].val;
+    GOBJ *you = Fighter_GetGObj(0);
+    Vec3 at;
+    float radius;
+    if (pass != PS_BUBBLE_GX_PASS || value <= 0 || value >= TM_TARGETS_LOW_LINE_COUNT || !you ||
+        !PSBubble_Circle(you->userdata, &at, &radius)) return;
+    int dots = PSBubble_Dots(radius);
+    event_vars->GFX_Start(dots * 2, (GFX_Params){.shape = GX_LINES, .size = PEAK_LINE_WIDTH, .no_depth = true});
+    PSBubble_Emit(at, radius, dots, ShadedColor(value - 1, SHADE_BASE));
 }
 
 /* R for the CPU, as the game would read a digital press with no analog:
@@ -288,6 +311,8 @@ void Event_Init(GOBJ *event) {
     data->desc = desc;
     restarting = 0;
     Options_Main[OPT_STRICT].val = Options_Main[OPT_STRICT].val_prev = PSReadouts_Strict();
+    unsigned bubble = TM_GetSetting(TM_SETTING_POWERSHIELD, TM_PS_BUBBLE);
+    Options_Main[OPT_BUBBLE].val = Options_Main[OPT_BUBBLE].val_prev = bubble < TM_TARGETS_LOW_LINE_COUNT ? bubble : 0;
     Menu_Main.cursor = Menu_Main.scroll = help_menu.cursor = help_menu.scroll = 0;
     Menu_Characters.cursor = Menu_Characters.scroll = 0;
     FighterSwap_Restrict(0, player_kinds, countof(player_kinds));
@@ -299,6 +324,7 @@ void Event_Init(GOBJ *event) {
     event_vars->set_powershield_observer(LaserContact, LaserTiming, ClearTiming);
     ClearTiming();
     PSReadouts_Create(&data->readouts, "Act out of Laser");
+    GObj_AddGXLink(GObj_Create(0, 7, 0), DrawBubble, PS_BUBBLE_GX_LINK, 255);
 }
 void Event_Think(GOBJ *event) {
     if (restarting || Pause_CheckStatus(1) == 2) return;
@@ -326,6 +352,8 @@ static void ChangeSide(GOBJ *menu, int value) { if (Data()->placed) PlaceFighter
 static void ChangeCue(GOBJ *menu, int value) { PSReadouts_ApplyCue(&Data()->readouts, value); }
 /* Strict Powershield OSD, saved in the global flags word and shared with Powershield Training. */
 static void ChangeStrict(GOBJ *menu, int value) { PSReadouts_SetStrict(value); }
+/* Powershield Bubble, Powershield Training's saved row, so it's shared. */
+static void ChangeBubble(GOBJ *menu, int value) { TM_SetSetting(TM_SETTING_POWERSHIELD, TM_PS_BUBBLE, value); }
 
 /* Restarting for other fighters: let go of what Exit lets go of. */
 static void Detach(void) {

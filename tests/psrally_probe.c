@@ -25,15 +25,18 @@ static const s16 *suppression;
 static void (*contact_cb)(FighterData *, int, int, int, int);
 static void (*timing_cb)(FighterData *, int, int);
 static void (*clear_cb)(void);
-/* Strict Powershield OSD, the global flags word's bit the powershield events
- * share, and the only setting this event reads. */
-static unsigned strict_flag, strict_writes, other_settings;
+/* The settings the powershield events share, the only ones this event reads:
+ * Strict Powershield OSD, the global flags word's bit, and Powershield Bubble,
+ * Powershield Training's saved row. */
+static unsigned strict_flag, strict_writes, bubble_saved, bubble_writes, other_settings;
 static u32 Read(unsigned field, unsigned index) {
     if (field == TM_SETTING_FLAG && index == TM_FLAG_STRICT_POWERSHIELD_OSD) return strict_flag;
+    if (field == TM_SETTING_POWERSHIELD && index == TM_PS_BUBBLE) return bubble_saved;
     ++other_settings; return 0;
 }
 static void Write(unsigned field, unsigned index, u32 value) {
     if (field == TM_SETTING_FLAG && index == TM_FLAG_STRICT_POWERSHIELD_OSD) { strict_flag = value; ++strict_writes; }
+    else if (field == TM_SETTING_POWERSHIELD && index == TM_PS_BUBBLE) { bubble_saved = value; ++bubble_writes; }
     else ++other_settings;
 }
 static const TMSettingsAPI settings_api = {Read, Write, 0};
@@ -77,9 +80,41 @@ void Fighter_SetPosition(int ply, int sub, Vec3 *position) { }
 void Fighter_UpdateCameraBox(GOBJ *object) { }
 void Fighter_SetAllHurtboxState(GOBJ *object, int kind) { }
 void JOBJ_SetMtxDirtySub(JOBJ *object) { }
+/* As lb_8000B1CC: the joint's world matrix times the offset (none is 0). */
 int JOBJ_GetWorldPosition(JOBJ *source, Vec3 *add, Vec3 *dest) {
-    *dest = (Vec3){source->rotMtx[0][3], source->rotMtx[1][3], source->rotMtx[2][3]};
+    Vec3 v = add ? *add : (Vec3){0, 0, 0};
+    float (*m)[4] = source->rotMtx;
+    *dest = (Vec3){m[0][0] * v.X + m[0][1] * v.Y + m[0][2] * v.Z + m[0][3],
+                   m[1][0] * v.X + m[1][1] * v.Y + m[1][2] * v.Z + m[1][3],
+                   m[2][0] * v.X + m[2][1] * v.Y + m[2][2] * v.Z + m[2][3]};
     return 0;
+}
+/* The series, folded into a quarter turn, as powershield_probe.c's. */
+#define PROBE_PI 3.14159265f
+float sin(float a) {
+    while (a > PROBE_PI) a -= 2 * PROBE_PI;
+    while (a < -PROBE_PI) a += 2 * PROBE_PI;
+    if (a > PROBE_PI / 2) a = PROBE_PI - a;
+    if (a < -PROBE_PI / 2) a = -PROBE_PI - a;
+    float a2 = a * a;
+    return a * (1.f - a2 / 6.f * (1.f - a2 / 20.f * (1.f - a2 / 42.f * (1.f - a2 / 72.f))));
+}
+float cos(float a) { return sin(a + PROBE_PI / 2); }
+/* Powershield Bubble's GX link, how many Event_Init has added, and the
+ * batches its draw starts (shape, count, width, no depth). */
+static GOBJ bubble_gobj;
+static void (*bubble_draw)(GOBJ *gobj, int pass);
+static int bubble_link, bubble_priority, bubble_links, batch_count, batches[4][4];
+GOBJ *GObj_Create(int entity_class, int p_link, int p_priority) { return &bubble_gobj; }
+void GObj_AddGXLink(GOBJ *gobj, void *cb, int gx_link, int gx_pri) {
+    bubble_draw = cb; bubble_link = gx_link; bubble_priority = gx_pri; ++bubble_links;
+}
+static void DrawStart(u16 count, GFX_Params params) {
+    if (batch_count < 4) {
+        int *b = batches[batch_count];
+        b[0] = params.shape; b[1] = count; b[2] = params.size; b[3] = params.no_depth;
+    }
+    ++batch_count;
 }
 void EnvironmentCollision_WaitLanding(GOBJ *object) { }
 void Match_CorrectCamera(void) { }
@@ -323,7 +358,7 @@ void TestRallyInit(void) {
     *event_vars_ptr_loc = &vars;
     vars.event_gobj = &event; vars.menu_gobj = &menu_object; vars.settings = &settings_api;
     vars.set_powershield_observer = Observe; vars.set_osd_suppression = Suppress; vars.set_timing_overlay = Overlay;
-    vars.restart_on_fighters = RestartFighters;
+    vars.restart_on_fighters = RestartFighters; vars.GFX_Start = DrawStart;
     event.userdata = &data; menu_object.userdata = &menu_data;
     *stc_colldata = &test_stage; *stc_collline = test_lines; *stc_collvert = test_vertices;
     *stc_ftcommon = &common; *stc_gobj_lookup = gobj_lists;
@@ -335,7 +370,7 @@ void TestRallyInit(void) {
         ft[i].camera_subject = &camera[i];
         ft[i].ftData = &ft_data[i]; ft_data[i].modelLookup = lookup[i];
         ft[i].bones = bones[i];
-        lookup[i][SHIELD_PART] = 88;
+        lookup[i][PS_BUBBLE_SHIELD_PART] = 88;
         bones[i][88].joint = &shield_bone[i];
         shield_bone[i].parent = &body_bone[i];
         ft[i].attr.initial_shield_size = shield_size;
@@ -397,6 +432,55 @@ int TestRallyInfo(int key) {
     }
     return -999999;
 }
+/* Powershield Bubble: PlCo's shield constants, as the ISO has them. */
+void TestRallyBubbleCommon(void) { common.x260 = 60; common.x264 = .15f; common.x2d8 = .5f; }
+/* Your body (0) or shield bone (1): scale (thousandths) at x, y, z (thousandths). */
+void TestRallyBubbleJoint(int which, int scale_, int x, int y, int z) {
+    JOBJ *j = which ? &shield_bone[0] : &body_bone[0];
+    memset(j->rotMtx, 0, sizeof(Mtx));
+    j->rotMtx[0][0] = j->rotMtx[1][1] = j->rotMtx[2][2] = scale_ / 1000.f;
+    j->rotMtx[0][3] = x / 1000.f; j->rotMtx[1][3] = y / 1000.f; j->rotMtx[2][3] = z / 1000.f;
+}
+/* You: your state, the air, your shield's health (hundredths), and your
+ * reflector: 0 none, 1 on the shield bone with offset (thousandths) and size
+ * (thousandths), 2 on another bone. */
+void TestRallyBubbleYou(int state, int air, int health, int reflector, int ox, int oy, int mult) {
+    FighterData *f = &ft[0];
+    f->state_id = state; f->phys.air_state = air; f->shield.health = health / 100.f;
+    f->flags.reflect_enable = reflector != 0;
+    f->reflect_bubble.bone = reflector == 1 ? &shield_bone[0] : reflector == 2 ? &body_bone[0] : 0;
+    f->reflect_bubble.offset = (Vec3){ox / 1000.f, oy / 1000.f, 0};
+    f->reflect_bubble.size_mult = mult / 1000.f;
+}
+/* Run the bubble's GX link on a pass; returns how many batches it started. */
+int TestRallyDrawBubble(int pass) {
+    batch_count = 0;
+    if (bubble_draw) bubble_draw(&bubble_gobj, pass);
+    return batch_count;
+}
+int TestRallyBubble(int key) {
+    switch (key) {
+    case 0: return bubble_link;
+    case 1: return bubble_priority;
+    case 2: return bubble_links;
+    case 3: return OPT_BUBBLE;
+    case 4: return Options_Main[OPT_BUBBLE].val;
+    case 5: return Options_Main[OPT_BUBBLE].val_prev;
+    case 6: return bubble_saved;
+    case 7: return bubble_writes;
+    case 8: return (unsigned)Options_Main[OPT_BUBBLE].name;
+    case 9: return Options_Main[OPT_BUBBLE].value_num;
+    case 10: return (unsigned)Options_Main[OPT_HELP].name;
+    case 11: return MATCHGX_4;
+    case 12: return ASID_GUARDON;
+    case 13: return ASID_GUARDREFLECT;
+    }
+    if (key >= 100 && key < 116) return (unsigned)Options_Main[OPT_BUBBLE].values[key - 100];
+    if (key >= 120 && key < 124) return (unsigned)Options_Main[OPT_BUBBLE].desc[key - 120];
+    if (key >= 200 && key < 216) return batches[(key - 200) / 4][(key - 200) % 4];
+    return -999999;
+}
+void TestRallySavedBubble(int value) { bubble_saved = value; }
 unsigned TestRallyLabel(int which, int row) { return (unsigned)labels[which][row]; }
 /* The saved Strict Powershield OSD, as the next Event_Init reads it. */
 void TestRallySavedStrict(int value) { strict_flag = value; }

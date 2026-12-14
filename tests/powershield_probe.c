@@ -1069,7 +1069,7 @@ int TestPSBubble(int key) {
     case 6: return ASID_GUARDREFLECT;
     case 7: return ASID_WAIT;
     case 8: return FTKIND_YOSHI;
-    case 9: return MATCHGX_EFFECT;
+    case 9: return PS_BUBBLE_GX_LINK;
     }
     return -1;
 }
