@@ -240,19 +240,27 @@ patterns stand her under the right side platform instead.
 From `PlSs.dat` and `PlCo.dat` in the ISO (and the [decomp's side-B](https://github.com/doldecomp/melee/blob/master/src/melee/ft/kinds/ftSamus/ftsamusspecials.c)):
 
 - A 3-frame jumpsquat into a 1.7 short hop (22.75 high) or 2.1 full hop
-  (34.46), gravity 0.066 to a terminal 1.4. Entering the aerial missile clears
-  a fastfall, and she never fastfalls.
+  (34.46), gravity 0.066 to a terminal 1.4, and a 2.3 fastfall. Entering the
+  aerial missile clears a fastfall and caps her fall at terminal speed. She
+  only fastfalls on Battlefield's and Dream Land's platform drops.
 - Side-B is B with the stick at least 0.6 sideways and less than 0.55 up or
-  down. It's a **super missile** if the stick crossed the smash threshold fewer
-  than 3 frames before (special attribute 0x28), so every press comes after a
-  frame with the stick neutral.
+  down. It's a **super missile** if the stick crossed the smash threshold (0.8)
+  fewer than 3 frames before (special attribute 0x28), so every press comes
+  after a frame with the stick neutral. Otherwise it's a **homing missile**:
+  the Platform pattern's rise on Battlefield and Dream Land tilts the stick to
+  89 (0.70: the CPU stick reads raw/127), past 0.6 and under 0.8.
 - The aerial super missile (motion state 352) lasts 50 frames. The missile
   spawns on its animation frame 15 (its 16th frame) at joint 56, her cannon,
   9.92 above her feet, and flies flat: 0.6 a frame, speeding up to 2.2, for 75
-  frames, about 130 units. Landing during the move goes to Landing, and before
-  the spawn it cancels the missile.
+  frames, about 130 units. The aerial homing missile (motion state 351) lasts
+  60 and spawns on its frame 24. Landing during either move goes to Landing
+  (4 frames), and before the spawn it cancels the missile, unless she's
+  falling slower than 1.0 a frame: then it's a no-impact landing straight into
+  Wait (see [The platform cancel](#the-platform-cancel)).
 - Dropping through a platform is a smash down (0.66 within 6 frames) from
-  Wait: Squat, then Pass 2 frames later at −0.5.
+  Wait: Squat, then Pass 2 frames later at −0.5. Pass marks the stick's down
+  as old (`active_timer.lstick.y = 0xFE`), so a fastfall needs a fresh flick
+  (0.6625 within 4 frames).
 
 ### Missile Height
 
@@ -268,24 +276,35 @@ within that of the floor, while her ECB's bottom is 3.25 over them, so she
 can't land first.
 
 A missile after dropping from a platform can't be higher than one pressed on
-the drop's first frame, about 7 under the platform: Battlefield 20.1, Dream Land
-23.2, Yoshi's Story 17.3 (its platforms are 24.4 over the floor under them),
-Pokémon Stadium 17.9, and Fountain 5 to 20 as its platforms move. There, High
-is as high as the drop allows. From Fountain's lowest platforms she lands before
-the missile comes out.
+the drop's first frame, about 7 under the platform: Yoshi's Story 17.3 (its
+platforms are 24.4 over the floor under them), Pokémon Stadium 17.9, and
+Fountain 5 to 20 as its platforms move. On Battlefield and Dream Land the drop
+fastfalls, flicked down the think after Pass's first, so the highest missile is
+pressed the think after that, about 15.35 under the platform: Battlefield 11.85
+and Dream Land 14.8. Each fastfall frame moves her 2.3, so those missiles come
+out within 1.15 of the height. There, a higher Missile Height is as high as the
+drop allows. From Fountain's lowest platforms she lands before the missile
+comes out.
 
 ### Samus Pattern
 
 - **Short Hop** (the default): a short hop from the ground with a missile on
   the way down.
-- **Platform**: from under the side platform she full hops straight up with a
-  super missile on its first airborne frame, about 34.5 over her floor (a little
-  higher in game, where the jump has already risen its first frame), and lands
-  on the platform. After the Fire Speed delay she drops through it and fires on
-  the way down, at the Missile Height, then lands and goes again. That rising
-  missile flies over you on the ground, but 4 to 10 over the other side
-  platform: stand there to shield it. If the platform isn't there (one of
-  Fountain's sinks), the full hop just lands back on the ground.
+- **Platform**: from under the side platform she platform cancels up to it:
+  she hops straight up with a rising missile and lands on the platform after
+  the missile is out, with no lag (see [The platform cancel](#the-platform-cancel)).
+  On Pokémon Stadium and Yoshi's Story that's a short hop with a super missile,
+  on Battlefield a short hop with a homing missile and on Dream Land a full hop
+  with a homing missile. After the Fire Speed delay she drops through it and
+  fires a super missile on the way down, at the Missile Height, fastfalling
+  into it on Battlefield and Dream Land, then lands and goes again. A rising
+  super missile flies over you on the ground, but 6 to 7 over the other side
+  platform on Stadium and Yoshi's: stand there to shield it. A rising homing
+  missile turns toward you. Where no cancel works (a Fountain platform too
+  high or too low), she full hops with a super missile on its first airborne frame and
+  lands on the platform with Landing's lag, as the pattern did before. If the
+  platform isn't there (one of Fountain's sinks), the hop just lands back on
+  the ground.
 - **Random**: each time she can act on the ground, Short Hop or Platform.
 
 Final Destination has no platforms: Platform and Random show **(N/A)** and play
@@ -293,6 +312,79 @@ short hops. Fire Speed and the delay bounds set her wait on the ground and on a
 platform, and Direction mirrors her. **Movement** is Falco's only. With Samus,
 the rows and readouts say **Missile Height**, **Missile Recovery Cue**, **Act
 out of Missile**, **Missile hit** and **Reflected missile**.
+
+### The platform cancel
+
+Research notes (T11). Samus players fire faster from under a platform with the
+**platform cancel**: they hop with a missile on the way up and land on the
+platform during the move, after the missile is out. That landing has no lag, so
+they can drop through and fire again right away, where a hop that lands on the
+platform out of the move takes Landing's lag first. Sources:
+[HugS' missile guide](https://dignitas.gg/articles/smash-melee-hugs-missile-guide)
+and [Hitbox Arcade's platform missiles](https://www.hitboxarcade.com/blogs/smash-box/ssbm-samus-platform-missiles),
+which fastfalls the drop. They agree with the walk below: Battlefield takes a
+weak (homing) missile and its window is tiny, Dream Land a full hop and a weak
+missile, and Stadium, Yoshi's and Fountain a short hop with either.
+
+**Why there's no lag** (the [decomp](https://github.com/doldecomp/melee)): both
+aerial side-B collision callbacks land through `ft_80082B1C`, which goes
+straight to Wait (`ft_8008A2BC`) if she's falling slower than PlCo's 0x310
+(1.0 a frame, `ftCo_800D0EC8`), and to Landing (`ftCo_Landing_Enter_Basic`)
+otherwise. That's a no-impact landing. The missile's physics are gravity to
+terminal speed (`ftCommon_FallBasic`), so it covers the move's first 15 frames
+of falling.
+
+**Why the missile reaches higher**: she lands where her ECB's bottom crosses
+the platform going down, even while she's rising (her pose can lower it). The
+ECB is the box around six of her joints (ftData+0x44's list: 42, 48, 26, 14, 7
+and 4) with no smoothing (`mpColl_LoadECB_JObj`), and for her first 9 airborne
+frames its bottom stays at her feet (`ftCommon_8007D5D4` sets `ecb_lock` to 10
+on Jump and Pass). After that it's 1.2 to 1.7 over her feet in JumpF (4.1 near
+its end), but about 2 to 5.8 in either missile's pose. So the missile raises it, and
+a short hop (22.75) reaches Stadium's platforms (25 over the floor) and
+Yoshi's (24.4). `scripts/samus_missile.py` prints her ECB's bottom on each
+animation frame of JumpF and the two aerial missiles from the ISO:
+`samus_ecb_jump`, `samus_ecb_homing` and `samus_ecb_super` in
+`src/powershield.c`.
+
+**The windows**: the thinks a press can start the move on (think k is airborne
+frame k) and still cancel, walked from those tables and her jump (the jump's
+first airborne frame skips gravity unless the move starts on it):
+
+| Stage | Platform | Short hop super | Short hop homing | Full hop homing | Full hop super | The CPU |
+| --- | --- | --- | --- | --- | --- | --- |
+| Battlefield | 27.2 | none | 2 | none | none | short hop homing, think 2 |
+| Dream Land | 30.13 | none | none | 1–11 | 1–6 | full hop homing, think 6 |
+| Yoshi's Story | 24.4 | 1–9, 11–19 | 1–10 | none | none | short hop super, think 5 |
+| Pokémon Stadium | 25 | 1–9, 13–17 | 1–9 | none | none | short hop super, think 5 |
+
+Fountain's side platforms move from 12.4 to 27.4, and the CPU plans with the
+one over her as it is, and how fast it's moving, when she jumps: a short hop
+homing missile from 15.9 to 18.9, a short hop super missile from 19.1 to 26.9
+and a homing one again at 27.1. Below 15.9 she reaches the platform before
+the missile is out, and at 27.4 nothing reaches it.
+
+**The plan** (`PlanRise`): of a short hop's super missile, its homing missile,
+a full hop's homing missile and its super missile, the first whose window is 5
+thinks long, or else the longest, pressed on its middle think so a frame or
+two off still lands. Yoshi's homing window is a think longer than its super
+one, but players use the super missile there. A homing missile is the stick
+tilted to 89 (0.70), past side-B's 0.6 but under the smash 0.8. Battlefield's
+window is one think, so a frame off in game lands her back on the ground (the
+missile still fires): the Dolphin log says "Powershield: Samus's platform
+cancel landed on the ground", and the next rise is the full hop with a super
+missile, then she tries the cancel again.
+
+**How much faster**: on Stadium the cancel lands on airborne frame 33 with no
+lag. The full hop it replaced landed on frame 53 into Landing's lag. Rise to
+rise, with Fast fire speed, that's 70 frames to about 95. On Fountain, with
+the platform where it starts (22.1) against 27.4 (no cancel), it's 73 to 90.
+
+**The drops**: on Battlefield and Dream Land she fastfalls the drop into a
+low super missile. Pass marks the drop's down as old, so the stick goes
+neutral for a think and flicks down again once she's falling. That caps those
+missiles at Battlefield 11.85 and Dream Land 14.8 (see
+[Missile Height](#missile-height)).
 
 ### Tests and what Dolphin has to show
 
@@ -306,16 +398,29 @@ alternating rising and falling missiles on every stage with platforms, Random's
 mix, FD's N/A patterns, Fountain, the restart on FD from another stage, the rows
 each CPU greys out and names, Change Characters' Falco and Samus and Change
 Stage's six, and Samus Pattern saving and moving her. Each run checks for no
-wrong move (a homing missile, a bomb or up-B, B on the ground) and no fastfall.
+wrong move (a bomb or up-B, B on the ground) and no fastfall but Battlefield's
+and Dream Land's drops. The model has her ECB from the ISO and the no-impact
+landing, so the Platform tests check each stage's rise against the walk: every
+rise lands on the platform with no lag, each rising missile is the planned kind
+at the planned height, and the drops fastfall on Battlefield and Dream Land to
+their capped heights. They also check that the cancel's cycle is shorter than
+the full hop's on Fountain, that a cancel that misses (the model's pose 0.3
+lower than the walk's) makes the next rise the full hop, that the event's ECB
+tables and its plans for every Fountain height, still and moving, are the
+ISO's walk, and that it reads the platform over her and how fast it's moving.
 The model isn't Dolphin. Still to check in game:
 
 - Falco starts on the right on FD with you on the left, as before. The stage's
   spawns (slot 0 at −60, slot 1 at +60) say so; the code used to keep them.
-- The missiles are super missiles and their heights look like the table. If the
+- The falling missiles are super missiles and their heights look like the table. If the
   CPU's raw input is read the same frame instead of the next, each comes a frame
   earlier: up to 1.4 higher.
-- The drop through each platform, the full hop landing on each, and Fountain's
-  moving platforms.
+- The platform cancel on each stage: the rise lands on the platform straight
+  into Wait, with no Landing. Battlefield's one-think window is the closest
+  call: if the log says the cancel landed on the ground, the walk's timing or
+  ECB is off. The homing tilt (89) gives homing missiles.
+- The drop through each platform, the fastfall into a low super missile on
+  Battlefield and Dream Land, and Fountain's moving platforms.
 - The character select's CPU door shows only Falco and Samus and starts on
   Falco; a Random stage restarts on FD.
 - Reflected missiles read **Success**, and the readouts' labels.

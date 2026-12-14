@@ -43,6 +43,55 @@ static const float samus_heights[] = { 10.f, 13.f, 16.5f, 20.5f };
 /* Samus's side-B motion states: Homing and Super Missile, grounded and aerial. */
 enum { SAMUS_SPECIALS = 349, SAMUS_SPECIALAIRS_SMASH = 352 };
 
+/* The platform cancel (T11; docs/POWERSHIELD-TRAINING.md, "The platform
+ * cancel"). From under a side platform Samus hops with a missile on the way
+ * up and lands on the platform while it plays, after it's out. Her aerial
+ * missile lands through AS_DecideLandingOrNoImpactLand (ft_80082B1C): falling
+ * slower than PlCo 0x310 (1.0 a frame) it's a no-impact landing straight into
+ * Wait, else Landing's 4 frames. The missile's pose raises her ECB's bottom 2
+ * to 4 over her jump's, which is what lets a short hop catch Stadium's and
+ * Yoshi's platforms at all, and its drops near her peak land her while she's
+ * barely falling. Her ECB's bottom over her feet on each animation frame of
+ * JumpF and the aerial homing and super missiles, posed from PlSs.dat by
+ * scripts/samus_missile.py: change them only by rerunning it. */
+static const float samus_ecb_jump[41] = {
+    1.182f, 1.191f, 1.199f, 1.211f, 1.234f, 1.268f, 1.316f, 1.375f, 1.441f, 1.506f,
+    1.564f, 1.610f, 1.641f, 1.659f, 1.672f, 1.681f, 1.684f, 1.684f, 1.680f, 1.672f,
+    1.663f, 1.651f, 1.638f, 1.625f, 1.611f, 1.597f, 1.585f, 1.573f, 1.564f, 1.573f,
+    1.615f, 1.739f, 1.927f, 2.186f, 2.515f, 2.904f, 3.329f, 3.755f, 4.141f, 3.658f,
+    3.435f,
+};
+static const float samus_ecb_homing[61] = {
+    3.435f, 3.836f, 4.281f, 4.697f, 4.823f, 4.912f, 4.995f, 5.090f, 5.224f, 5.241f,
+    5.123f, 4.758f, 4.171f, 3.686f, 3.451f, 3.490f, 3.517f, 3.532f, 3.534f, 3.525f,
+    3.508f, 3.489f, 3.471f, 3.456f, 3.451f, 3.773f, 4.249f, 4.818f, 4.219f, 4.741f,
+    4.266f, 4.603f, 4.421f, 4.674f, 4.539f, 4.285f, 2.485f, 2.239f, 2.056f, 1.981f,
+    1.951f, 1.957f, 1.990f, 2.041f, 2.099f, 2.151f, 2.188f, 2.178f, 2.180f, 2.210f,
+    2.286f, 2.433f, 2.744f, 3.076f, 3.393f, 3.656f, 3.825f, 3.770f, 3.721f, 3.719f,
+    3.435f,
+};
+static const float samus_ecb_super[51] = {
+    3.435f, 3.802f, 4.704f, 4.226f, 3.910f, 5.008f, 5.799f, 5.113f, 3.953f, 3.136f,
+    3.123f, 3.133f, 3.154f, 3.176f, 3.204f, 3.246f, 3.395f, 3.550f, 3.638f, 4.158f,
+    3.615f, 4.130f, 3.857f, 4.118f, 3.975f, 4.128f, 4.109f, 4.133f, 4.082f, 3.868f,
+    3.578f, 3.338f, 3.221f, 3.227f, 3.303f, 3.428f, 3.582f, 3.744f, 3.888f, 3.749f,
+    3.053f, 2.644f, 2.494f, 2.405f, 2.371f, 2.390f, 2.544f, 2.767f, 3.073f, 3.472f,
+    3.435f,
+};
+#define SAMUS_JUMP_LAST 40           /* JumpF's last frame. */
+#define SAMUS_SUPER_SPAWN 15         /* The animation frames the missiles spawn on, */
+#define SAMUS_HOMING_SPAWN 24
+#define SAMUS_SUPER_LAST 50          /* and their last. */
+#define SAMUS_HOMING_LAST 60
+#define SAMUS_NO_IMPACT 1.f          /* PlCo 0x310: a missile landing falling slower is no-impact. */
+#define SAMUS_ECB_LOCK 10            /* The airborne frame her ECB's bottom leaves her feet (ftCommon_8007D5D4). */
+#define SAMUS_PRESS_LAST 30          /* The latest airborne think a rise's plan tries. */
+#define SAMUS_SAFE_RUN 5             /* A window this long is taken first: 2 off either way still lands. */
+/* 0.70 sideways (the CPU's stick is raw / 127, ftCo_GetCpuLStickX): past
+ * side-B's 0.6 (PlCo 0x218) but under the 0.8 smash threshold, so the timer
+ * ftSs_SpecialAirS_Enter reads stays 254 and it's a homing missile. */
+#define SAMUS_HOMING_TILT 89
+
 /* Falco's short hop laser at each height, Very Low to High: the thinks from
  * the first that finds him in the air, before airborne frame 1's physics, to
  * B (B lands on airborne frame delay + 1), and the falling thinks before the
@@ -207,9 +256,19 @@ static EventOption help_options[] = {
               "Green while shielding does not mean an instant dash."}},
     {.kind = OPTKIND_INFO, .name = "Samus's Patterns",
      .desc = {"Short Hop: a super missile on the way down, at its height.",
-              "Platform: a rising missile up to a side platform, then",
+              "Platform: a platform cancel up to a side platform, then",
               "drop through and missile on the way down, at its height.",
               "Final Destination has no platforms: short hops only."}},
+    {.kind = OPTKIND_INFO, .name = "Samus's Platform Cancel",
+     .desc = {"She hops with a missile and lands on the platform after",
+              "it's out, falling slower than 1.0 a frame: a no-impact",
+              "landing, with no lag at all. The missile's pose raises",
+              "her collision box, so a short hop reaches higher."}},
+    {.kind = OPTKIND_INFO, .name = "Platform Cancel by Stage",
+     .desc = {"Stadium, Yoshi's: short hop super missile. Battlefield:",
+              "short hop homing missile, a 1-frame window. Dream Land:",
+              "full hop homing missile. Fountain: when it's in reach.",
+              "BF and DL drops fastfall into a low super missile."}},
     {.kind = OPTKIND_INFO, .name = "Falco's Laser Patterns",
      .desc = {"Hi-Hi-Low and the other combos are Target Practice's",
               "full hop lasers; only the last one or two fly low enough",
@@ -311,7 +370,7 @@ static EventOption Options_Main[] = {
         .value_num = TM_PS_SAMUS_PATTERN_COUNT,
         .name = "Samus Pattern",
         .desc = {"Short Hop: a super missile on the way down.",
-                 "Platform: a rising missile up to a side platform,",
+                 "Platform: a platform cancel up to a side platform,",
                  "then drop through and missile on the way down.",
                  "Random mixes both. Samus only. This setting is saved."},
         .values = Options_SamusPattern,
@@ -455,13 +514,20 @@ static int combos_ready;
 
 /* Samus's plan, frame to frame. A cycle starts once she can act on the ground
  * or a platform and her fire delay runs out: on a platform she drops through,
- * and on the ground she short hops or, for Platform, full hops toward the
- * platform above with a rising missile. Each airtime fires one missile. */
+ * and on the ground she short hops or, for Platform, hops for the platform
+ * above with a rising missile, the platform cancel where one lands her with no
+ * lag (PlanRise). Each airtime fires one missile. */
 typedef struct SamusPlan {
     int wait;      /* Fire delay frames left; -1 until set. */
-    int platform;  /* This cycle full hops for the platform above. */
+    int platform;  /* This cycle hops for the platform above. */
     int full_hop;  /* Holding the jump through jumpsquat. */
-    int rising;    /* The rising missile is next. */
+    int rising;    /* The rising missile is next, */
+    int homing;    /* a homing missile, */
+    int rise_press; /* pressed on this airborne think (1 is the first). */
+    int attempt;   /* This rise is a platform cancel, until she lands. */
+    int missed;    /* The last platform cancel came down on the ground. */
+    int air;       /* Airborne thinks this airtime. */
+    int fastfall;  /* A drop's fastfall: 1 neutral, 2 flick down, 3 done; 0 none. */
     int dropping;  /* Frames the drop's down input has been held; 0 when not dropping. */
     int fired;     /* This airtime's missile is out. */
     int press;     /* Frames since an unconfirmed press; 0 for none. */
@@ -1547,11 +1613,15 @@ static void FalcoThink(FighterData *player_data, FighterData *falco_data) {
     }
 }
 
-/* Samus's super missiles, from raw inputs the game reads the next frame, like
- * Falco's. A super missile is B with the stick flicked fully sideways: it must
- * cross the smash threshold within 3 frames (PlSs special attribute 0x28), so
- * every press comes after a frame with the stick neutral, and never with the
- * stick up or down, which would be up-B or a bomb. She never fastfalls. */
+/* Samus's missiles, from raw inputs the fighters' input proc reads after the
+ * think, as Falco's: a press on the first think that finds her in the air
+ * starts the move on her first airborne frame. A super missile is B with the
+ * stick flicked fully sideways: it must cross the smash threshold within 3
+ * frames (PlSs special attribute 0x28), so every press comes after a frame
+ * with the stick neutral, and never with the stick up or down, which would be
+ * up-B or a bomb. A homing missile, which only a platform cancel's rise uses,
+ * tilts the stick instead (SAMUS_HOMING_TILT). She fastfalls only on
+ * Battlefield's and Dream Land's drops. */
 static int SamusFireDelay(void) {
     int speed = Options_Main[OPT_FIRE_SPEED].val;
     return speed == FIRE_SPEED_RANDOM ? GetRandomLaserDelay() : speed == FIRE_SPEED_SLOW ? 20 :
@@ -1561,13 +1631,18 @@ static float SamusTarget(void) { return samus_heights[PickHeight()]; }
 /* Where a missile pressed `later` frames from now would fly, above the floor
  * below her: her height SAMUS_MISSILE_DELAY frames after the press, falling as
  * the move falls (gravity to terminal speed, the same as a jump's or a
- * fall's), plus the cannon. */
+ * fall's: a fastfall's speed drops back to it on the move's first frame,
+ * ftCommon_FallBasic), plus the cannon. Until the press a fastfall keeps its
+ * speed. */
 static float SamusMissileHeight(FighterData *ft, int later, float *speed) {
     float y = ft->phys.pos.Y, v = ft->phys.self_vel.Y;
     float gravity = ft->attr.gravity, terminal = ft->attr.terminal_velocity;
     for (int i = 0; i < SAMUS_MISSILE_DELAY + later; ++i) {
-        v -= gravity;
-        if (v < -terminal) v = -terminal;
+        if (i < later && ft->flags.is_fastfall) v = -ft->attr.fastfall_velocity;
+        else {
+            v -= gravity;
+            if (v < -terminal) v = -terminal;
+        }
         y += v;
     }
     *speed = v;
@@ -1577,10 +1652,120 @@ static int SamusCanShoot(int state) {
     return state == ASID_JUMPF || state == ASID_JUMPB || (state >= ASID_FALL && state <= ASID_FALLB) ||
         state == ASID_PASS;
 }
-static void SamusPress(FighterData *ft, int dir) {
-    ft->cpu.lstickX = 127 * dir;
+static void SamusPress(FighterData *ft, int dir, int homing) {
+    ft->cpu.lstickX = (homing ? SAMUS_HOMING_TILT : 127) * dir;
     ft->cpu.held |= PAD_BUTTON_B;
     samus.press = 1;
+}
+/* Whether a hop at `v0` with the homing or super missile pressed on airborne
+ * think `press` lands her on a platform `height` over her floor, moving `rise`
+ * a frame, with a no-impact landing after the missile is out. Frame k is her
+ * airborne frame k, its physics then its landing check. Jumpsquat's last
+ * frame takes off in the animation proc, so a hop's first frame skips gravity
+ * (ftCo_Jump_Phys) unless the missile starts on it. Her ECB's bottom stays at
+ * her feet until frame SAMUS_ECB_LOCK, then it's JumpF's frame k - 1 or the
+ * missile's frame k - press. A platform lands her when her ECB's bottom
+ * crosses it going down, rising or not, as mpColl's floor check does. */
+static int SamusCancels(const FighterData *ft, float v0, int homing, int press, float height, float rise) {
+    const float *ecb = homing ? samus_ecb_homing : samus_ecb_super;
+    int spawn = homing ? SAMUS_HOMING_SPAWN : SAMUS_SUPER_SPAWN;
+    int last = homing ? SAMUS_HOMING_LAST : SAMUS_SUPER_LAST;
+    float gravity = ft->attr.gravity, terminal = ft->attr.terminal_velocity;
+    float squat = ft->attr.jump_startup_time, y = 0, v = v0, before = 0;
+    for (int k = 1; k - press <= last; ++k) {
+        int j = k - press;
+        if (k > 1 || press == 1) {
+            v -= gravity;
+            if (v < -terminal) v = -terminal;
+        }
+        y += v;
+        float bottom = y + (k < SAMUS_ECB_LOCK ? 0 :
+            j >= 0 ? ecb[j] : samus_ecb_jump[k - 1 < SAMUS_JUMP_LAST ? k - 1 : SAMUS_JUMP_LAST]);
+        float platform = height + rise * (squat + k);
+        if (before >= platform && bottom < platform) return j >= spawn && v > -SAMUS_NO_IMPACT;
+        if (before >= 0 && bottom < 0) return 0;  /* Back on her floor. */
+        before = bottom;
+    }
+    return 0;  /* The move ended first: a normal landing. */
+}
+/* The rise for a platform `height` over her floor, moving `rise` a frame. It
+ * tries a short hop with a super missile, a short hop with a homing missile,
+ * a full hop with a homing missile and one with a super missile, in that
+ * order, and takes the first that cancels on SAMUS_SAFE_RUN airborne thinks
+ * in a row, or else the one that cancels on the most (the first on a tie),
+ * pressed in the middle of them so a frame or two off still lands. 0 if none
+ * does. In the walk that's Stadium's and Yoshi's short hop super missiles
+ * (Yoshi's homing one cancels on a think more, but players use the super
+ * one), Battlefield's short hop homing missile (on the second think only),
+ * Dream Land's full hop homing missile, and Fountain's short hop when its
+ * platform is in reach. */
+typedef struct SamusRise { int full_hop, homing, press; } SamusRise;
+static int PlanSamusRise(const FighterData *ft, float height, float rise, SamusRise *plan) {
+    static const u8 tries[][2] = { {0, 0}, {0, 1}, {1, 1}, {1, 0} };
+    int best = 0;
+    for (unsigned i = 0; i < countof(tries) && best < SAMUS_SAFE_RUN; ++i) {
+        float v0 = tries[i][0] ? ft->attr.jump_v_initial_velocity : ft->attr.hop_v_initial_velocity;
+        for (int press = 1, run = 0; press <= SAMUS_PRESS_LAST + 1 && best < SAMUS_SAFE_RUN; ++press) {
+            if (press <= SAMUS_PRESS_LAST && SamusCancels(ft, v0, tries[i][1], press, height, rise)) {
+                ++run;
+                continue;
+            }
+            if (run > best) {
+                best = run;
+                *plan = (SamusRise){ tries[i][0], tries[i][1], press - run + (run - 1) / 2 };
+            }
+            run = 0;
+        }
+    }
+    return best > 0;
+}
+/* The live platform over x that her full hop reaches, the nearest: its height
+ * over the floor and how fast it's moving (Fountain's, from its ends' last
+ * frame). */
+static int PlatformAbove(float x, float *height, float *rise) {
+    float floor = FloorBelow(x);
+    int found = 0;
+    for (int i = 0; i < LineCount(); ++i) {
+        Vec2 a, b;
+        int platform;
+        float y;
+        if (!FloorLine(i, &a, &b, &platform) || !platform || !LineY(i, x, &y) || y <= floor ||
+            y - floor >= SAMUS_FULL_HOP_REACH || (found && y - floor >= *height)) continue;
+        CollLineDesc *line = (*stc_collline)[i].desc;
+        CollVert *prev = &(*stc_collvert)[line->vert_prev], *next = &(*stc_collvert)[line->vert_next];
+        float moved = (prev->pos_curr.Y - prev->pos_prev.Y + next->pos_curr.Y - next->pos_prev.Y) / 2;
+        *height = y - floor;
+        *rise = fabs(moved) < 1 ? moved : 0;
+        found = 1;
+    }
+    return found;
+}
+/* This cycle's rise: the platform cancel where one lands her (PlanSamusRise),
+ * else the full hop with a super missile on its first airborne frame, which
+ * lands on the platform with Landing's lag. A cancel that came down on the
+ * ground instead (the walk a frame off in game) makes the next rise the full
+ * hop, then it tries again. */
+static void PlanRise(FighterData *ft) {
+    SamusRise plan;
+    float height, rise;
+    samus.full_hop = 1;
+    samus.homing = samus.attempt = 0;
+    samus.rise_press = 1;
+    if (samus.missed) {
+        samus.missed = 0;
+        return;
+    }
+    if (!PlatformAbove(ft->phys.pos.X, &height, &rise) || !PlanSamusRise(ft, height, rise, &plan)) return;
+    samus.full_hop = plan.full_hop;
+    samus.homing = plan.homing;
+    samus.rise_press = plan.press;
+    samus.attempt = 1;
+}
+/* Battlefield's and Dream Land's are the high platforms: their drops fastfall
+ * into the missile, as players do for a low one. */
+static int FastfallDrops(void) {
+    int stage = Stage_GetExternalID();
+    return stage == GRKINDEXT_BATTLE || stage == GRKINDEXT_OLDPU;
 }
 /* A Damage state whose hitstun is over: its IASA takes what Wait's would. */
 static int OutOfHitstun(FighterData *ft) {
@@ -1597,7 +1782,12 @@ static void SamusThink(FighterData *player_data, FighterData *ft) {
         else { ft->cpu.lstickY = -127; return; }
     }
     if (!airborne) {
-        samus.fired = samus.press = 0;
+        if (samus.attempt && samus.air) {  /* Landed (jumpsquat is on the ground too). */
+            samus.missed = !OnPlatform(ft);
+            if (samus.missed) TMLOG("Powershield: Samus's platform cancel landed on the ground\n");
+            samus.attempt = 0;
+        }
+        samus.fired = samus.press = samus.air = samus.fastfall = 0;
         if (state == ASID_KNEEBEND) {
             if (samus.full_hop) ft->cpu.held |= PAD_BUTTON_Y;
             return;
@@ -1611,6 +1801,7 @@ static void SamusThink(FighterData *player_data, FighterData *ft) {
         if (OnPlatform(ft)) {
             /* Drop through: the stick from neutral to fully down. */
             samus.dropping = 1;
+            samus.fastfall = FastfallDrops();
             ft->cpu.lstickY = -127;
             return;
         }
@@ -1618,10 +1809,12 @@ static void SamusThink(FighterData *player_data, FighterData *ft) {
         samus.platform = pattern != TM_PS_SAMUS_SHORT_HOP &&
             PlatformOver(ft->phys.pos.X, 0, SAMUS_FULL_HOP_REACH, 0, 0) &&
             (pattern == TM_PS_SAMUS_PLATFORM || HSD_Randi(2));
-        samus.full_hop = samus.rising = samus.platform;
+        samus.rising = samus.platform;
+        if (samus.platform) PlanRise(ft);
         ft->cpu.held |= PAD_BUTTON_Y;
         return;
     }
+    ++samus.air;
     if (state >= SAMUS_SPECIALS && state <= SAMUS_SPECIALAIRS_SMASH) { samus.fired = 1; samus.press = 0; return; }
     if (samus.fired || !SamusCanShoot(state)) return;
     /* An unconfirmed press gets a frame to start the move; then the stick goes
@@ -1630,10 +1823,22 @@ static void SamusThink(FighterData *player_data, FighterData *ft) {
         if (++samus.press > 2) samus.press = 0;
         return;
     }
-    /* The full hop's rising missile, on its first airborne frame. */
+    /* The rising missile, on its planned airborne think. */
     if (samus.rising) {
+        if (samus.air < samus.rise_press) return;
         samus.rising = 0;
-        SamusPress(ft, dir);
+        SamusPress(ft, dir, samus.homing);
+        return;
+    }
+    /* A drop's fastfall: the stick neutral a think, since the drop's own down
+     * doesn't count (ftCo_Pass sets active_timer.lstick.y to 254), then a fresh
+     * flick down (PlCo 0x88 within 0x8C's 4 frames, ftCommon_CheckFallFast). */
+    if (samus.fastfall == 1) { samus.fastfall = 2; return; }
+    if (samus.fastfall == 2) {
+        if (ft->phys.self_vel.Y < 0) {
+            ft->cpu.lstickY = -127;
+            samus.fastfall = 3;
+        }
         return;
     }
     /* On the way down, on whichever frame comes closest to the height: now, if
@@ -1641,7 +1846,7 @@ static void SamusThink(FighterData *player_data, FighterData *ft) {
     float speed, later_speed, now = SamusMissileHeight(ft, 0, &speed);
     float next = SamusMissileHeight(ft, 1, &later_speed);
     if (speed < 0 && (now <= samus.target || (next < samus.target && samus.target - next > now - samus.target)))
-        SamusPress(ft, dir);
+        SamusPress(ft, dir, 0);
 }
 
 /* Whether one of the CPU's own shots is coming back at it (see vuln above).

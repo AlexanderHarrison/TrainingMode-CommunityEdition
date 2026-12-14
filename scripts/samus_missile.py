@@ -22,9 +22,20 @@ then laser_heights.rise of it) plus the cannon, and a double jump's rise
 apex for the highest double jump. src/jump_lines.h works out the same from the live
 fighter, with this cannon height (SAMUS_MISSILE_RISE).
 
+It also prints what Powershield Training's platform cancel (T11) plans with
+(docs/POWERSHIELD-TRAINING.md, "The platform cancel"): her ECB's bottom over TopN on
+each frame of her jump (JumpF), the aerial homing missile (SpecialAirS, action 305) and
+the aerial super missile, posed from the ISO as mpColl_LoadECB_JObj boxes ftData + 0x44's
+six joints (its parts; Samus has no reserved ones), with the airborne minimum of 0 under
+TopN; the homing missile's spawn frame; and PlCo.dat's no-impact landing speed (0x310,
+ftCo_800D0EC8), under which AS_DecideLandingOrNoImpactLand (ft_80082B1C) lands the
+aerial missile into Wait instead of Landing. src/powershield.c's samus_ecb_* tables are
+this output: change them only by rerunning it.
+
 Usage: python -I scripts/samus_missile.py [path/to/melee.iso]   (from the repository root)
 """
 from pathlib import Path
+import struct
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -36,7 +47,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SAMUS = 13  # FTKIND_SAMUS
 CANNON = 56  # The part ftSs_SpecialS_8012A074 spawns the missile at.
 SUPER_MISSILE_AIR = 'SpecialAir'  # Action 306, SpecialAirSSmash's.
+HOMING_MISSILE_AIR = 'SpecialAirS'  # Action 305, SpecialAirS's.
 PROJECTILE_FLAG = 0x60
+NO_IMPACT_LAND = 0x310  # PlCo's ftLoadCommonData: ftCo_800D0EC8's speed.
+# The event's ECB tables, by action: its jump (a hop from standing still is JumpF) and
+# both aerial missiles.
+ECB_TABLES = (('JumpF', 'samus_ecb_jump'), (HOMING_MISSILE_AIR, 'samus_ecb_homing'),
+              (SUPER_MISSILE_AIR, 'samus_ecb_super'))
 
 
 def flag_frame(body, script):
@@ -66,6 +83,30 @@ def flag_frame(body, script):
             return frame
         p += f.CMD_LENGTHS.get(op, 4)
     raise SystemExit('no projectile flag in the script')
+
+
+def ecb_bottoms(ft, move):
+    """Her ECB's bottom over TopN on each animation frame of an action, 0 to its last:
+    the lowest of ftData + 0x44's six parts, posed (jump_tops.Fighter.world), and 0 at
+    least, as mpColl_LoadECB_JObj leaves an airborne ECB."""
+    ids = struct.unpack_from('>6h', ft.body, f.u32(ft.body, ft.ftdata + 0x44))
+    out = []
+    for frame in range(ft.anim(move)[0] + 1):
+        world = ft.world(move, frame)
+        out.append(max(0., min(world[ft.part_joint[part]][1][3] for part in ids)))
+    return out
+
+
+def platform_cancel(iso):
+    """What the platform cancel plans with: the ECB tables by C name, the homing
+    missile's spawn frame and the no-impact landing speed."""
+    co = f.archive(f.read_file(iso, 'PlCo.dat'))
+    ft = jump_tops.Fighter(iso, jump_tops.CAST[SAMUS], SAMUS, co)
+    assert ft.anim(HOMING_MISSILE_AIR)[0] == 60, 'not the aerial homing missile'
+    body, roots = co
+    return {'tables': {name: ecb_bottoms(ft, move) for move, name in ECB_TABLES},
+            'homing_frame': flag_frame(ft.body, ft.scripts[HOMING_MISSILE_AIR]),
+            'no_impact': f.f32(body, f.u32(body, roots['ftLoadCommonData']) + NO_IMPACT_LAND)}
 
 
 def apex(v, gravity):
@@ -102,6 +143,14 @@ def main():
     print(f'  full hop apex {n["full_apex"]:.4f}: line {n["full"]:.4f}')
     print(f'  double jump rise {n["dj_rise"]:.4f}: line {n["double"]:.4f} over where she jumps')
     print(f'  highest double jump, from the full hop\'s apex: {n["highest"]:.4f}')
+    with open(path, 'rb') as iso:
+        c = platform_cancel(iso)
+    print(f'The aerial homing missile spawns on animation frame {c["homing_frame"]}; the aerial missile '
+          f'lands into Wait while falling slower than {c["no_impact"]:g} a frame')
+    print('Her ECB\'s bottom over TopN, each animation frame (src/powershield.c):')
+    for name, values in c['tables'].items():
+        rows = [', '.join(f'{v:.3f}f' for v in values[i:i + 10]) for i in range(0, len(values), 10)]
+        print(f'static const float {name}[{len(values)}] = {{\n    ' + ',\n    '.join(rows) + ',\n};')
 
 
 if __name__ == '__main__':

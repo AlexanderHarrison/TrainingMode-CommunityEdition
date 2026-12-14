@@ -93,7 +93,7 @@ class Fighter:
         pl, self.aj = f.read_file(iso, prefix + '.dat'), f.read_file(iso, prefix + 'AJ.dat')
         model = f.read_file(iso, prefix + 'Nr.dat')
         self.body, roots = f.archive(pl)
-        ft = next(off for n, off in roots.items() if n.startswith('ftData'))
+        ft = self.ftdata = next(off for n, off in roots.items() if n.startswith('ftData'))
         common, ext = f.u32(self.body, ft), f.u32(self.body, ft + 4)
         self.scale = f.f32(self.body, common + 0x8C)
         self.attr = {name: f.f32(self.body, common + off) for off, name in (

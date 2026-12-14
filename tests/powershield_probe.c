@@ -200,42 +200,96 @@ int TestPSAddLine(int ax, int ay, int bx, int by, int native_flags, int enabled)
     ((u8 *)&test_descriptors[i])[0xE] = native_flags >> 8;
     ((u8 *)&test_descriptors[i])[0xF] = native_flags;
     test_enabled[i] = enabled;
-    test_vertices[2 * i].pos_curr = (Vec2){ax / 1000.f, ay / 1000.f};
-    test_vertices[2 * i + 1].pos_curr = (Vec2){bx / 1000.f, by / 1000.f};
+    test_vertices[2 * i].pos_curr = test_vertices[2 * i].pos_prev = (Vec2){ax / 1000.f, ay / 1000.f};
+    test_vertices[2 * i + 1].pos_curr = test_vertices[2 * i + 1].pos_prev = (Vec2){bx / 1000.f, by / 1000.f};
     return i;
 }
-/* Move a live line, as Fountain's platforms do between frames. */
+/* Move a live line, as Fountain's platforms do between frames: here at once,
+ * so last frame's position moves with it. */
 void TestPSMoveLine(int line, int dy, int enabled) {
-    test_vertices[2 * line].pos_curr.Y += dy / 1000.f;
-    test_vertices[2 * line + 1].pos_curr.Y += dy / 1000.f;
+    for (int v = 2 * line; v <= 2 * line + 1; ++v) {
+        test_vertices[v].pos_curr.Y += dy / 1000.f;
+        test_vertices[v].pos_prev.Y += dy / 1000.f;
+    }
     test_enabled[line] = enabled;
 }
+/* A line moving `dy` a frame: where it was last frame. */
+void TestPSLineSpeed(int line, int dy) {
+    for (int v = 2 * line; v <= 2 * line + 1; ++v)
+        test_vertices[v].pos_prev.Y = test_vertices[v].pos_curr.Y - dy / 1000.f;
+}
 
-/* A model of Samus for the event's raw inputs, read the next frame as the game
- * reads a CPU's. Its numbers are PlSs.dat's and PlCo.dat's (see the doc): a
- * 3-frame jumpsquat into a 1.7 short hop or 2.1 full hop (whose first frame
- * skips gravity), 0.066 gravity to 1.4, and her air ECB's bottom 3.4 over her
- * feet. B with the stick 0.6 or more sideways (and less than 0.55 up or down)
- * is side-B, a super missile if the stick crossed 0.8 fewer than 3 frames
- * before; it spawns 9.92 over her feet on its 16th frame and lasts 50. A smash
- * down (0.66 within 6 frames) on a platform squats 2 frames, then Pass drops
- * through at -0.5. Landing lasts until she acts. */
+/* A model of Samus for the event's raw inputs, which each tick reads from the
+ * think before it, as the game's input proc reads a CPU's after the think. Its
+ * numbers are PlSs.dat's and PlCo.dat's (see the doc): a 3-frame jumpsquat into
+ * a 1.7 short hop or 2.1 full hop (whose first frame skips gravity unless a
+ * missile starts on it), 0.066 gravity to 1.4, and a fastfall (2.3) once
+ * falling in Jump, Fall or Pass with the stick flicked down. B with the stick
+ * 0.6 or more sideways (and less than 0.55 up or down) is side-B, a super
+ * missile if the stick crossed 0.8 fewer than 3 frames before, else a homing
+ * one; a super missile spawns 9.92 over her feet on its 16th frame and lasts
+ * 50, a homing one on its 25th and lasts 60, and either drops a fastfall to
+ * terminal speed. A smash down (0.66 within 6 frames) on a platform squats 2
+ * frames, then Pass drops through at -0.5, its own down not counting for a
+ * fastfall. Her ECB's bottom is her feet for her first 9 airborne frames
+ * (ftCommon_8007D5D4's lock), then her pose's on that frame, the ISO's
+ * (TestPSSamusECB), and she lands where it crosses a floor going down, rising
+ * or not: from either missile falling slower than 1.0 straight into Wait (a
+ * no-impact landing), else into Landing, which lasts until she acts. */
 #define SIM_HOP 1.7f
 #define SIM_JUMP 2.1f
 #define SIM_GRAVITY .066f
 #define SIM_TERMINAL 1.4f
+#define SIM_FASTFALL 2.3f
 #define SIM_ECB 3.4f
 #define SIM_RISE 9.92f
+#define SIM_NO_IMPACT 1.f
+#define SIM_ECB_LOCK 10
 enum { SIM_HOMING = 351, SIM_SUPER = 352 };
-typedef struct SimMissile { int height, x, dir, smash, descending, from_platform, frame; } SimMissile;
+/* Her ECB's bottom over her feet on each animation frame, from the ISO. */
+enum { SIM_ECB_JUMP, SIM_ECB_HOMING, SIM_ECB_SUPER, SIM_ECB_FALL, SIM_ECB_PASS, SIM_ECB_KINDS };
+#define SIM_ECB_FRAMES 64
+static float sim_ecb[SIM_ECB_KINDS][SIM_ECB_FRAMES];
+static int sim_ecb_frames[SIM_ECB_KINDS];
+typedef struct SimMissile { int height, x, dir, smash, descending, from_platform, frame, fastfall; } SimMissile;
 static SimMissile missiles[64];
 static int missile_count, wrong_moves, fastfalls, platform_landings, drops, ground_landings, sim_frames;
+static int no_impact_landings, lag_platform_landings;
 static struct {
     int held, x, y, x_cross, y_cross, frame, squat, pass_line, first_air, from_platform, stun, hit_tick;
+    int air_frames, fastfell;
+    float bottom;
 } sim = { .x_cross = 255, .y_cross = 255, .pass_line = -1 };
 /* CPU Vulnerability's Damage states (see Falco's model below). */
 static int IsDamage(int state) { return state == ASID_DAMAGEN2 || state == ASID_DAMAGEAIR2; }
 static void SimState(FighterData *f, int state) { f->state_id = state; f->TM.state_frame = 0; sim.frame = 0; }
+/* The tables' address, for the test to write, and how many frames each has. */
+float *TestPSSamusECB(int kind, int frames) {
+    sim_ecb_frames[kind] = frames;
+    return sim_ecb[kind];
+}
+static float SimTable(int kind, int frame) {
+    int last = sim_ecb_frames[kind] - 1;
+    return last < 0 ? SIM_ECB : sim_ecb[kind][frame < 0 ? 0 : frame > last ? last : frame];
+}
+/* Her ECB's bottom over her feet this frame: Jump and Pass come in at the
+ * animation proc, so their frame is one behind the count; a missile comes in
+ * at the input proc, on its frame 0. */
+static float SimECB(FighterData *f) {
+    if (sim.air_frames < SIM_ECB_LOCK) return 0;
+    switch (f->state_id) {
+    case ASID_JUMPF: return SimTable(SIM_ECB_JUMP, sim.frame - 1);
+    case ASID_PASS: return SimTable(SIM_ECB_PASS, sim.frame - 1);
+    case SIM_HOMING: return SimTable(SIM_ECB_HOMING, sim.frame);
+    case SIM_SUPER: return SimTable(SIM_ECB_SUPER, sim.frame);
+    case ASID_FALL: return SimTable(SIM_ECB_FALL, sim_ecb_frames[SIM_ECB_FALL] > 1 ? sim.frame % (sim_ecb_frames[SIM_ECB_FALL] - 1) : 0);
+    }
+    return SimTable(SIM_ECB_FALL, 0);
+}
+/* Leaving the ground: the ECB's bottom at her feet, locked. */
+static void SimTakeOff(FighterData *f) {
+    sim.air_frames = 0; sim.fastfell = 0; sim.bottom = f->phys.pos.Y; f->flags.is_fastfall = 0;
+}
 static float SimFloor(float x, int solid_only, int *index) {
     float best = -1000;
     *index = -1;
@@ -250,12 +304,15 @@ static float SimFloor(float x, int solid_only, int *index) {
 }
 static void SimLand(FighterData *f, int line, float y) {
     Vec2 a, b;
-    int platform = 0;
+    int platform = 0, state = f->state_id;
+    int no_impact = (state == SIM_SUPER || state == SIM_HOMING) && f->phys.self_vel.Y > -SIM_NO_IMPACT;
     FloorLine(line, &a, &b, &platform);
-    f->phys.pos.Y = y; f->phys.self_vel.Y = 0; f->phys.air_state = 0;
+    f->phys.pos.Y = y; f->phys.self_vel.Y = 0; f->phys.air_state = 0; f->flags.is_fastfall = 0;
     f->coll_data.ground_index = line;
     if (platform) ++platform_landings; else ++ground_landings;
-    SimState(f, ASID_LANDING);
+    if (no_impact) ++no_impact_landings;
+    else if (platform) ++lag_platform_landings;
+    SimState(f, no_impact ? ASID_WAIT : ASID_LANDING);
 }
 void TestPSEngineTick(void) {
     FighterData *f = &ft[1];
@@ -278,12 +335,15 @@ void TestPSEngineTick(void) {
             if (sim.frame >= 2) {
                 f->phys.self_vel.Y = held & PAD_BUTTON_Y ? SIM_JUMP : SIM_HOP;
                 f->phys.air_state = 1; sim.first_air = 1; sim.from_platform = 0;
+                SimTakeOff(f);
                 SimState(f, ASID_JUMPF);
             }
         } else if (state == ASID_SQUAT) {
             if (sim.squat && --sim.squat == 0) {
                 f->phys.air_state = 1; f->phys.self_vel.Y = -.5f; sim.pass_line = f->coll_data.ground_index;
                 sim.from_platform = 1; ++drops;
+                SimTakeOff(f);
+                sim.y_cross = 255;  /* ftCo_Pass: the drop's own down isn't a fresh flick. */
                 SimState(f, ASID_PASS);
             } else if (!sim.squat && sy > -.6875f) SimState(f, ASID_WAIT);
         } else if (state == ASID_WAIT || (state == ASID_LANDING && f->TM.state_frame >= 4) || damage_act) {
@@ -301,44 +361,50 @@ void TestPSEngineTick(void) {
             else {
                 if (sx * f->facing_direction < -.2f) f->facing_direction = sx > 0 ? 1 : -1;
                 f->phys.self_vel.X /= 2;
+                f->flags.is_fastfall = 0;
                 SimState(f, sim.x_cross < 3 ? SIM_SUPER : SIM_HOMING);
             }
-        } else if (can_act && f->phys.self_vel.Y < 0 && sy <= -.66f && sim.y_cross < 4) ++fastfalls;
+        } else if (can_act && !damage_act && f->phys.self_vel.Y < 0 && sy <= -.66f && sim.y_cross < 4 &&
+                   !f->flags.is_fastfall) {
+            f->flags.is_fastfall = 1; sim.fastfell = 1; ++fastfalls;
+        }
         state = f->state_id;
         /* Physics: the jump's first frame rises its whole speed. */
+        ++sim.air_frames;
         if (state == ASID_JUMPF && sim.first_air) sim.first_air = 0;
+        else if (f->flags.is_fastfall) f->phys.self_vel.Y = -SIM_FASTFALL;
         else {
             f->phys.self_vel.Y -= SIM_GRAVITY;
             if (f->phys.self_vel.Y < -SIM_TERMINAL) f->phys.self_vel.Y = -SIM_TERMINAL;
         }
         sim.first_air = 0;
-        float before = f->phys.pos.Y + SIM_ECB;
+        float before = sim.bottom;
         f->phys.pos.Y += f->phys.self_vel.Y;
-        float after = f->phys.pos.Y + SIM_ECB;
+        float after = sim.bottom = f->phys.pos.Y + SimECB(f);
         if ((state == SIM_SUPER && sim.frame == 15) || (state == SIM_HOMING && sim.frame == 24)) {
             int line;
             float floor = SimFloor(f->phys.pos.X, 1, &line);
             if (missile_count < 64) missiles[missile_count++] = (SimMissile){
                 (f->phys.pos.Y + SIM_RISE - floor) * 1000, f->phys.pos.X * 1000, f->facing_direction,
-                state == SIM_SUPER, f->phys.self_vel.Y < 0, sim.from_platform, sim_frames };
+                state == SIM_SUPER, f->phys.self_vel.Y < 0, sim.from_platform, sim_frames, sim.fastfell };
         }
-        if (f->phys.self_vel.Y < 0) {
-            /* Land on a floor crossed from above; a dropped platform lets her through. */
-            int best = -1;
-            float best_y = -1000;
-            for (int i = 0; i < LineCount(); ++i) {
-                float line_y;
-                if (i == sim.pass_line || !LineY(i, f->phys.pos.X, &line_y)) continue;
-                if (before >= line_y && after < line_y && line_y > best_y) { best = i; best_y = line_y; }
-            }
-            if (best >= 0 && IsDamage(state) && f->flags.hitstun) {
-                f->phys.pos.Y = best_y; f->phys.self_vel.Y = 0; f->phys.air_state = 0;
-                f->coll_data.ground_index = best; f->state_id = ASID_DAMAGEN2; sim.pass_line = -1;
-            } else if (best >= 0) { SimLand(f, best, best_y); sim.pass_line = -1; return; }
-            float pass_y;
-            if (sim.pass_line >= 0 && (!LineY(sim.pass_line, f->phys.pos.X, &pass_y) || after < pass_y - 1))
-                sim.pass_line = -1;
+        /* Land on a floor her ECB's bottom crossed from above, rising or not; a
+         * dropped platform lets her through. */
+        int best = -1;
+        float best_y = -1000;
+        for (int i = 0; i < LineCount(); ++i) {
+            float line_y;
+            if (i == sim.pass_line || !LineY(i, f->phys.pos.X, &line_y)) continue;
+            if (before >= line_y && after < line_y && line_y > best_y) { best = i; best_y = line_y; }
         }
+        if (best >= 0 && IsDamage(state) && f->flags.hitstun) {
+            f->phys.pos.Y = best_y; f->phys.self_vel.Y = 0; f->phys.air_state = 0;
+            f->coll_data.ground_index = best; f->state_id = ASID_DAMAGEN2; sim.pass_line = -1;
+        } else if (best >= 0) { SimLand(f, best, best_y); sim.pass_line = -1; return; }
+        float pass_y;
+        if (f->phys.self_vel.Y < 0 && sim.pass_line >= 0 &&
+            (!LineY(sim.pass_line, f->phys.pos.X, &pass_y) || after < pass_y - 1))
+            sim.pass_line = -1;
         int end = state == SIM_SUPER ? 50 : state == SIM_HOMING ? 60 : state == ASID_JUMPF ? 40 : state == ASID_PASS ? 30 : 0;
         if (end && sim.frame + 1 >= end) { SimState(f, ASID_FALL); return; }
     }
@@ -688,6 +754,11 @@ void TestPSMatch(int samus) {
     ft[1].attr.aerial_drift_stick_mult = .05f; ft[1].attr.aerial_drift_base = .02f;
     ft[1].attr.aerial_drift_max = .83f; ft[1].attr.aerial_friction = .02f;
     ft[1].attr.jump_startup_time = 5; ft[1].attr.ground_friction = .08f; ft[1].attr.walk_maximum_velocity = 1.4f;
+    if (samus) {  /* PlSs.dat's, for the event's platform cancel. */
+        ft[1].attr.hop_v_initial_velocity = SIM_HOP; ft[1].attr.jump_v_initial_velocity = SIM_JUMP;
+        ft[1].attr.fastfall_velocity = SIM_FASTFALL; ft[1].attr.jump_startup_time = 3;
+    }
+    ft[1].flags.is_fastfall = 0;
     memset(&fs, 0, sizeof(fs)); fs.x_cross = fs.y_cross = 255;
     falco_shot_count = falco_landing_count = falco_wrong = falco_cancelled = falco_falls = falco_fastfalls = falco_hops = 0;
     falco_shines = falco_shine_letgo = falco_shine_jumps = 0; hud_damage = -1; hud_calls = 0;
@@ -699,6 +770,7 @@ void TestPSMatch(int samus) {
     }
     memset(&sim, 0, sizeof(sim)); sim.x_cross = sim.y_cross = 255; sim.pass_line = -1;
     missile_count = wrong_moves = fastfalls = platform_landings = drops = ground_landings = sim_frames = 0;
+    no_impact_landings = lag_platform_landings = 0;
     saves = loads = 0; vars.game_timer = 0; restarted = -1; restart_cpu = -2;
     text_count = rows[0] = rows[1] = 0;
     Event_Init(&event); Event_Update();
@@ -713,7 +785,36 @@ void TestPSRandomValue(int index, int value) { rng_values[index] = value; }
 int TestPSMissile(int index, int key) {
     if (index >= missile_count) return -99999;
     SimMissile *m = &missiles[index];
-    return (int[]){m->height, m->x, m->dir, m->smash, m->descending, m->from_platform, m->frame}[key];
+    return (int[]){m->height, m->x, m->dir, m->smash, m->descending, m->from_platform, m->frame, m->fastfall}[key];
+}
+/* The event's ECB tables (kind: SIM_ECB_JUMP, _HOMING or _SUPER), thousandths, or -1 past the end. */
+int TestPSEventECB(int kind, int frame) {
+    const float *table = kind == SIM_ECB_JUMP ? samus_ecb_jump : kind == SIM_ECB_HOMING ? samus_ecb_homing : samus_ecb_super;
+    int count = kind == SIM_ECB_JUMP ? countof(samus_ecb_jump) : kind == SIM_ECB_HOMING ? countof(samus_ecb_homing) :
+        countof(samus_ecb_super);
+    return frame < count ? (int)(table[frame] * 1000 + .5f) : -1;
+}
+/* The event's rise for a platform `height` thousandths over her floor, moving
+ * `rise` thousandths a frame: 0 for none, else 1 << 24 | full hop << 16 |
+ * homing << 8 | the airborne think it presses on. */
+int TestPSSamusRise(int height, int rise) {
+    SamusRise plan;
+    if (!PlanSamusRise(&ft[1], height / 1000.f, rise / 1000.f, &plan)) return 0;
+    return 1 << 24 | plan.full_hop << 16 | plan.homing << 8 | plan.press;
+}
+/* The platform the event's rise plans with over x: its height over the floor
+ * (key 0) or how fast it's moving (1), thousandths, or -1 for none. */
+int TestPSPlatformAbove(int x, int key) {
+    float height, rise;
+    if (!PlatformAbove(x / 1000.f, &height, &rise)) return -1;
+    float value = (key ? rise : height) * 1000;
+    return (int)(value + (value < 0 ? -.5f : .5f));
+}
+/* Whether the event's walk cancels: a hop (full or short), the missile, the think. */
+int TestPSSamusCancels(int full_hop, int homing, int press, int height, int rise) {
+    FighterData *f = &ft[1];
+    float v0 = full_hop ? f->attr.jump_v_initial_velocity : f->attr.hop_v_initial_velocity;
+    return SamusCancels(f, v0, homing, press, height / 1000.f, rise / 1000.f);
 }
 int TestPSSim(int key) {
     switch (key) {
@@ -737,6 +838,8 @@ int TestPSSim(int key) {
     case 17: return ft[1].coll_data.ground_index;
     case 18: return contact_cb != 0;
     case 19: return suppression ? *suppression : -1;
+    case 20: return no_impact_landings;
+    case 21: return lag_platform_landings;
     }
     return 0;
 }
@@ -906,7 +1009,9 @@ void TestPSHit(int stun, int vx, int vy, int lift) {
     if (lift) {
         f->phys.pos.Y += lift / 1000.f; f->phys.air_state = 1;
         f->phys.self_vel.X = vx / 1000.f; f->phys.self_vel.Y = vy / 1000.f;
-        f->state_id = ASID_DAMAGEAIR2;
+        f->state_id = ASID_DAMAGEAIR2; f->flags.is_fastfall = 0;
+        /* Samus's model: an unlocked ECB where the hit put her. */
+        sim.air_frames = SIM_ECB_LOCK; sim.bottom = f->phys.pos.Y + SimTable(SIM_ECB_FALL, 0);
     } else {
         fs.vg = vx / 1000.f; f->state_id = ASID_DAMAGEN2;
     }

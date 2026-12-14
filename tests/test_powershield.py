@@ -463,11 +463,9 @@ SPEED, HEIGHT, DIRECTION, PATTERN = 0, 3, 4, 10
 FAST, RIGHT, LEFT = 3, 0, 1
 SHORT_HOP, PLATFORM, RANDOM = 0, 1, 2
 # Missile height above the floor below for Very Low, Low, Mid and High, and
-# how far the model's frame timing may move one. The rising missile comes out
-# where the full hop is 16 frames after B on its first airborne frame.
+# how far the model's frame timing may move one.
 TARGETS = {1: 10.0, 2: 13.0, 3: 16.5, 4: 20.5}
 TOLERANCE = .75
-RISING = 34.54
 # Menu rows.
 ROW_CHARACTERS, ROW_STAGE, ROW_HEIGHT, ROW_HEIGHT_MAX, ROW_LASER_PATTERN, ROW_PATTERN = 0, 1, 5, 6, 7, 8
 ROW_DIRECTION, ROW_LOCATION, ROW_POSITION, ROW_MOVEMENT, ROW_STRICT, ROW_OVERLAY = 9, 10, 11, 12, 16, 18
@@ -477,6 +475,80 @@ ROW_CPU_LINES, ROW_VULN = 19, 13
 CPU_LINES, CPU_VULN = 13, 14
 KIND_SAMUS, KIND_FALCO = 13, 22
 MATCHGX_4, GX_LINES = 4, 0xA8
+
+
+_samus_ecb = None
+# The probe model's ECB tables (SIM_ECB_*), by the ISO's action names.
+SIM_ECB = ('JumpF', 'SpecialAirS', 'SpecialAir', 'Fall', 'Pass')
+JUMP, HOMING, SUPER, FALL_ECB, PASS_ECB = range(5)
+
+
+def samus_ecb():
+    """Samus's ECB bottom over her feet on each animation frame of SIM_ECB's
+    actions, and the platform cancel's numbers, from the ISO (scripts/samus_missile.py)."""
+    global _samus_ecb
+    if _samus_ecb is None:
+        import sys
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import fighter_move_data as f
+        import jump_tops
+        import samus_missile
+        with open(ROOT / 'melee.iso', 'rb') as iso:
+            cancel = samus_missile.platform_cancel(iso)
+            ft = jump_tops.Fighter(iso, jump_tops.CAST[samus_missile.SAMUS], samus_missile.SAMUS,
+                                   f.archive(f.read_file(iso, 'PlCo.dat')))
+        _samus_ecb = ([samus_missile.ecb_bottoms(ft, move) for move in SIM_ECB], cancel)
+    return _samus_ecb
+
+
+def cancel_walk(full_hop, homing, press, height, rise=0., tables=None):
+    """The platform cancel's rules, walked apart from the event's: Samus's hop
+    (1.7, or 2.1 for a full hop) from 3 frames of jumpsquat, gravity 0.066 to
+    1.4 from frame 2, or frame 1 if the missile starts on it (the press's
+    think); her ECB's bottom at her feet until airborne frame 10, then JumpF's
+    frame k - 1 or the missile's frame k - press; landing where it crosses the
+    platform (height + rise a frame) going down. A cancel is that landing
+    after the missile spawns (homing frame 24, super 15) and before it ends
+    (60, 50), falling slower than PlCo's no-impact speed."""
+    ecb, cancel = samus_ecb() if tables is None else tables
+    move = ecb[HOMING if homing else SUPER]
+    spawn, last = (cancel['homing_frame'], 60) if homing else (15, 50)
+    y, v, before = 0., 2.1 if full_hop else 1.7, 0.
+    for k in range(1, press + last + 1):
+        j = k - press
+        if k > 1 or press == 1:
+            v = max(v - .066, -1.4)
+        y += v
+        bottom = y + (0 if k < 10 else move[j] if j >= 0 else ecb[JUMP][min(k - 1, 40)])
+        platform = height + rise * (3 + k)
+        if before >= platform > bottom:
+            return j >= spawn and v > -cancel['no_impact']
+        if before >= 0 > bottom:
+            return False
+        before = bottom
+    return False
+
+
+def cancel_plan(height, rise=0.):
+    """The rise: of a short hop's super missile, its homing one, a full hop's
+    homing one and its super one, the first that cancels on 5 thinks in a row,
+    else the one that cancels on the most (the first on a tie), pressed in the
+    middle of them, or None."""
+    best = None
+    for full_hop, homing in ((0, 0), (0, 1), (1, 1), (1, 0)):
+        runs, run = [], []
+        for press in range(1, 32):
+            if press <= 30 and cancel_walk(full_hop, homing, press, height, rise):
+                run.append(press)
+            elif run:
+                runs.append(run)
+                run = []
+        for run in runs:
+            if best is None or len(run) > best[0]:
+                best = (len(run), full_hop, homing, run[(len(run) - 1) // 2])
+            if best[0] >= 5:
+                return best[1:]
+    return best and best[1:]
 
 
 class StageCase(unittest.TestCase):
@@ -491,6 +563,13 @@ class StageCase(unittest.TestCase):
     def setUp(self):
         self.m = fixtures.Machine()
         load_probe(self.m)
+        self.load_samus_ecb(samus_ecb()[0])
+
+    def load_samus_ecb(self, tables):
+        """The probe Samus's ECB, each table's frames from the ISO (or a test's)."""
+        for kind, values in enumerate(tables):
+            address = self.m.call('TestPSSamusECB', kind, len(values))
+            self.m.cpu.mem_write(address, struct.pack(f'>{len(values)}f', *values))
 
     def sim(self, key):
         value = self.m.call('TestPSSim', key)
@@ -541,7 +620,7 @@ class StageCase(unittest.TestCase):
             self.m.call('TestPSRun', min(frames, 4))
             frames -= 4
     def missiles(self):
-        keys = ('height', 'x', 'dir', 'smash', 'descending', 'from_platform', 'frame')
+        keys = ('height', 'x', 'dir', 'smash', 'descending', 'from_platform', 'frame', 'fastfall')
         out = []
         for i in range(self.sim(0)):
             values = [self.m.call('TestPSMissile', i, k) for k in range(len(keys))]
@@ -550,8 +629,11 @@ class StageCase(unittest.TestCase):
             item['height'] /= 1000; item['x'] /= 1000
             out.append(item)
         return out
-    def clean(self):
-        self.assertEqual((self.sim(1), self.sim(2)), (0, 0))  # No wrong move or fastfall.
+    def clean(self, fastfalls=False):
+        """No wrong move, and no fastfall but Battlefield's and Dream Land's drops'."""
+        self.assertEqual(self.sim(1), 0)
+        if not fastfalls:
+            self.assertEqual(self.sim(2), 0)
 
 
 class SamusTests(StageCase):
@@ -613,40 +695,144 @@ class SamusTests(StageCase):
         for target in TARGETS.values():
             self.assertTrue(any(abs(h - target) < TOLERANCE + .5 for h in heights), (target, heights))
 
-    def test_platform_pattern_rises_to_the_side_platform_then_drops_and_fires_on_the_way_down(self):
+    def platform_height(self, lines, platform):
+        """A side platform's height over the floor under its middle."""
+        x = (platform[0] + platform[2]) / 2
+        floor = max(ay + (by - ay) * (x - ax) / (bx - ax) for ax, ay, bx, by, plat in lines
+                    if not plat and ax <= x <= bx)
+        return platform[1] - floor
+
+    def test_platform_pattern_cancels_onto_the_side_platform_then_drops_and_fires_on_the_way_down(self):
+        # Each stage's rise (full hop, homing, press think): Battlefield's short hop
+        # homing missile on its one think, Dream Land's full hop homing missile,
+        # Yoshi's and Stadium's short hop super missiles.
+        plans = {'GrNBa.dat': (0, 1, 2), 'GrOp.dat': (1, 1, 6), 'GrSt.dat': (0, 0, 5), 'GrPs.dat': (0, 0, 5)}
         for filename, stage, normal in LEGAL[1:]:
-            for height in (1, 4):
+            for height in (1, 2, 4):
                 with self.subTest(stage=filename, height=height):
                     lines = self.stage(filename, stage, normal)
                     platform = self.side_platform(lines, 1)
+                    over = self.platform_height(lines, platform)
+                    plan = plans[filename]
+                    self.assertEqual(cancel_plan(over), plan)
+                    full_hop, homing, press = plan
+                    fastfalls = filename in ('GrNBa.dat', 'GrOp.dat')
                     self.match(pattern=PLATFORM, height=height)
                     self.run_frames(1)
                     self.assertAlmostEqual(self.sim(6) / 1000, (platform[0] + platform[2]) / 2, places=2)
                     self.run_frames(700)
-                    self.clean()
+                    self.clean(fastfalls)
                     shots = self.missiles()
                     rising = [s for s in shots if not s['from_platform']]
                     falling = [s for s in shots if s['from_platform']]
-                    self.assertGreaterEqual(len(rising), 3)
-                    self.assertGreaterEqual(len(falling), 3)
-                    self.assertGreaterEqual((self.sim(3), self.sim(4)), (3, 3))  # Platform landings, drops.
+                    self.assertGreaterEqual(len(rising), 4)
+                    self.assertGreaterEqual(len(falling), 4)
+                    # Every rise lands on the platform with no lag: no-impact landings.
+                    self.assertGreaterEqual((self.sim(20), self.sim(4)), (4, 4))
+                    self.assertEqual(self.sim(21), 0)
+                    # Each rising missile spawns where the walk has her then.
+                    y, v = 0., 2.1 if full_hop else 1.7
+                    for k in range(1, press + (24 if homing else 15) + 1):
+                        if k > 1 or press == 1:
+                            v = max(v - .066, -1.4)
+                        y += v
                     for shot in rising:
-                        self.assertTrue(shot['smash'])
-                        self.assertFalse(shot['descending'])
-                        self.assertLess(abs(shot['height'] - RISING), 2.5)
-                    # A drop can't fire higher than pressing on its first frame:
-                    # 16 frames from -0.5 under gravity, plus the cannon.
-                    floor = max(ay + (by - ay) * ((platform[0] + platform[2]) / 2 - ax) / (bx - ax)
-                                for ax, ay, bx, by, plat in lines
-                                if not plat and ax <= (platform[0] + platform[2]) / 2 <= bx)
-                    highest = platform[1] - floor - 16 * .5 - .066 * 136 + 9.92
+                        self.assertEqual(shot['smash'], not homing)
+                        self.assertFalse(shot['descending'] or shot['fastfall'])
+                        self.assertLess(abs(shot['height'] - (y + 9.92)), .05)
+                    # The drops: from Battlefield's and Dream Land's a fastfall, the
+                    # stick flicked down the think after Pass's first, so the
+                    # highest missile is pressed the think after: Pass's -0.5 and
+                    # its gravity, a fastfall frame (2.3), then 16 frames of the
+                    # missile at terminal speed (1.4), and within half a fastfall
+                    # frame of the height. Elsewhere none: the highest is pressed on
+                    # the drop's first think, 16 frames from -0.5 under gravity.
+                    if fastfalls:
+                        highest, tolerance = over - .566 - 2.3 - 16 * 1.4 + 9.92, 1.16
+                    else:
+                        highest, tolerance = over - 16 * .5 - .066 * 136 + 9.92, TOLERANCE
                     for shot in falling:
                         self.assertTrue(shot['smash'] and shot['descending'])
-                        self.assertLess(abs(shot['height'] - min(TARGETS[height], highest)), TOLERANCE)
+                        self.assertEqual(shot['fastfall'], fastfalls)
+                        self.assertLess(abs(shot['height'] - min(TARGETS[height], highest)), tolerance)
+                    self.assertEqual(self.sim(2), len(falling) if fastfalls else 0)
                     # They alternate: up, then down from the platform.
                     order = [s['from_platform'] for s in shots]
                     self.assertTrue(all(a != b for a, b in zip(order, order[1:])), order)
                     self.assertTrue(all(s['dir'] == -1 for s in shots))
+
+    def test_the_platform_cancel_is_faster_than_the_old_full_hop(self):
+        # Fountain's right platform where it starts (22.125: a short hop's super
+        # missile cancels) and 5.25 higher, where nothing cancels and the rise is
+        # the old full hop with a super missile on its first airborne frame,
+        # which lands on the platform with Landing's lag. Rise to rise, the
+        # cancel's cycle is 73 frames to the full hop's 90 (on Stadium it's 70
+        # to about 95: there the full hop falls further to the platform).
+        cycles = {}
+        for dy in (0, 5250):
+            lines, left, right = self.fountain()
+            self.m.call('TestPSMoveLine', right, dy, 1)
+            self.assertEqual(cancel_plan(22.125 + dy / 1000) is None, dy > 0)
+            self.match(pattern=PLATFORM, height=1)
+            self.run_frames(800)
+            self.clean()
+            rising = [s['frame'] for s in self.missiles() if not s['from_platform']]
+            cycles[dy] = [b - a for a, b in zip(rising, rising[1:])]
+            self.assertGreaterEqual(len(cycles[dy]), 4)
+            self.assertEqual(len(set(cycles[dy])), 1, cycles[dy])
+            # Every rise lands on the platform: with no lag, or all with lag.
+            self.assertEqual((self.sim(20) > 0, self.sim(21) > 0), (dy == 0, dy > 0))
+        self.assertGreater(cycles[5250][0] - cycles[0][0], 15, cycles)
+
+    def test_a_cancel_that_misses_makes_the_next_rise_the_full_hop(self):
+        # A probe whose homing missile's pose sits 0.3 lower than the event's
+        # walk: Battlefield's short hop never reaches the platform, so each miss
+        # makes the next rise the old full hop with a super missile, which lands
+        # on the platform with Landing's lag, and then it tries again.
+        tables, cancel = samus_ecb()
+        lowered = list(tables)
+        lowered[HOMING] = [b - .3 for b in tables[HOMING]]
+        self.load_samus_ecb(lowered)
+        self.stage(*LEGAL[1])
+        self.match(pattern=PLATFORM, height=1)
+        self.run_frames(900)
+        self.clean(fastfalls=True)
+        rises = [s for s in self.missiles() if not s['from_platform']]
+        self.assertGreaterEqual(len(rises), 4)
+        self.assertEqual([s['smash'] for s in rises], [i % 2 == 1 for i in range(len(rises))])
+        self.assertEqual(self.sim(20), 0)  # Never a no-impact landing,
+        self.assertGreaterEqual(self.sim(21), len(rises) // 2)  # the full hops landing with lag.
+
+    def test_the_events_plans_and_ecb_tables_are_the_isos(self):
+        tables, cancel = samus_ecb()
+        self.assertEqual((cancel['homing_frame'], cancel['no_impact']), (24, 1.0))
+        for kind in (JUMP, HOMING, SUPER):
+            with self.subTest(table=SIM_ECB[kind]):
+                self.assertEqual(self.m.call('TestPSEventECB', kind, len(tables[kind])), 0xFFFFFFFF)
+                for frame, bottom in enumerate(tables[kind]):
+                    self.assertAlmostEqual(self.m.call('TestPSEventECB', kind, frame) / 1000, bottom, delta=.0015)
+        self.match(pattern=PLATFORM)
+        # Every height Fountain's side platforms take, still and moving as they
+        # do (0.15 up and 0.1 down a frame, scaled by 0.75), and the other stages'.
+        heights = [12.375 + .25 * i for i in range(61)] + [27.2, 30.1333, 24.3979, 25]
+        for over in heights:
+            for rise in (0, .1125, -.075):
+                with self.subTest(height=over, rise=rise):
+                    # The probe takes thousandths, so the walk gets what it gets.
+                    h, r = round(over * 1000), round(rise * 1000)
+                    plan = cancel_plan(h / 1000, r / 1000)
+                    got = self.m.call('TestPSSamusRise', h, r)
+                    self.assertEqual(got, 0 if plan is None else 1 << 24 | plan[0] << 16 | plan[1] << 8 | plan[2])
+
+    def test_the_rise_reads_the_platform_over_her_and_how_it_moves(self):
+        lines, left, right = self.fountain()
+        self.match(pattern=PLATFORM)
+        self.assertEqual(self.m.call('TestPSPlatformAbove', 35250, 0), 22125)
+        self.assertEqual(self.m.call('TestPSPlatformAbove', 35250, 1), 0)
+        self.m.call('TestPSLineSpeed', right, 113)
+        self.assertEqual(self.m.call('TestPSPlatformAbove', 35250, 1), 113)
+        self.m.call('TestPSMoveLine', right, 20000, 1)  # Out of her full hop's reach.
+        self.assertEqual(self.m.call('TestPSPlatformAbove', 35250, 0), 0xFFFFFFFF)
 
     def test_direction_left_mirrors_samus_under_the_left_platform(self):
         lines = self.stage(*LEGAL[1])  # Battlefield
@@ -655,7 +841,7 @@ class SamusTests(StageCase):
         self.run_frames(1)
         self.assertAlmostEqual(self.sim(6) / 1000, (platform[0] + platform[2]) / 2, places=2)
         self.run_frames(500)
-        self.clean()
+        self.clean(fastfalls=True)  # Battlefield's drops.
         shots = self.missiles()
         self.assertGreaterEqual(len(shots), 4)
         self.assertTrue(all(s['dir'] == 1 for s in shots))
@@ -665,7 +851,7 @@ class SamusTests(StageCase):
         self.m.call('TestPSRandom', 2, 0, 1, 0, 0)
         self.match(pattern=RANDOM)
         self.run_frames(900)
-        self.clean()
+        self.clean(fastfalls=True)
         shots = self.missiles()
         self.assertTrue(any(s['from_platform'] for s in shots))
         self.assertTrue(any(not s['from_platform'] and s['descending'] for s in shots))  # A short hop,
@@ -706,8 +892,9 @@ class SamusTests(StageCase):
                 shots = self.missiles()[before:]
                 self.assertGreaterEqual(len(shots), 2)
                 for shot in shots:
-                    self.assertTrue(shot['smash'])
+                    self.assertFalse(shot['fastfall'])
                     if shot['from_platform']:
+                        self.assertTrue(shot['smash'])
                         self.assertTrue(shot['descending'])
                         self.assertLess(shot['height'], TARGETS[2] + TOLERANCE)
                 if not enabled:  # No platform: full hops back to the ground.
