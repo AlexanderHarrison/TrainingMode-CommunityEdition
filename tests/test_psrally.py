@@ -2,6 +2,8 @@
 PowerPC code against tests/psrally_probe.c's model of the laser, the CPU's
 Wait IASA and the hit check's reflect and shield bubbles."""
 from pathlib import Path
+import math
+import struct
 import subprocess
 import unittest
 import test_settings as fixtures  # Puts build/test-deps on sys.path first.
@@ -11,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 REFLECTED, SHIELD, HURT = 1, 2, 3
 PAD_R, PAD_LR_ANY = 0x20, 0x80000000
 CKIND_FOX, CKIND_MARTH, CKIND_FALCO = 2, 9, 20
-OPT_SIDE, OPT_OSDS, OPT_STRICT, OPT_CUE = 1, 2, 3, 5
+OPT_SIDE, OPT_OSDS, OPT_STRICT, OPT_CUE, OPT_BUBBLE = 1, 2, 3, 5, 6
+GX_LINES = 0xA8
 # Act out of Laser's colors: 1f, 2f, 3f, 4+f, and Lavender before a regular shield's 1f.
 ACT_CYAN, ACT_GREEN, ACT_YELLOW, ACT_RED, ACT_EARLY = 0x00FFFFFF, 0x8DFF6EFF, 0xFFF000FF, 0xFF5050FF, 0xC8A0FFFF
 ASID_WAIT, ASID_SQUAT, ASID_GUARDREFLECT = 14, 39, 182
@@ -291,6 +294,125 @@ class RallyTests(unittest.TestCase):
         self.m.call('TestRallyRun', 1)
         self.assertEqual(self.info(34), before + 2)
         self.assertEqual([self.info(k) for k in range(5)], [-60000, 1, 60000, -1, ASID_WAIT])
+
+
+class BubbleTests(unittest.TestCase):
+    """Powershield Bubble: Powershield Training's dotted circle around your reflector
+    (src/powershield_bubble.h), the same saved row, behind you and your shield."""
+    @classmethod
+    def setUpClass(cls):
+        build()
+        import test_targets
+        cls.tt = test_targets
+
+    def setUp(self):
+        from unicorn import UC_HOOK_MEM_WRITE
+        self.m = fixtures.Machine()
+        load_probe(self.m, 'psrally-probe.elf', 'TestRallyInit')
+        self.m.cpu.mem_map(0xCC008000, 0x1000)
+        self.fifo = []
+        self.m.cpu.hook_add(UC_HOOK_MEM_WRITE, lambda cpu, access, address, size, value, user:
+                            self.fifo.append((size, value & 0xFFFFFFFF)), begin=0xCC008000, end=0xCC008003)
+        self.m.call('TestRallyBubbleCommon')
+
+    def bubble(self, key):
+        value = self.m.call('TestRallyBubble', key)
+        return value if value < 0x80000000 else value - 0x100000000
+
+    def text(self, pointer):
+        return bytes(self.m.cpu.mem_read(pointer, 80)).split(b'\0', 1)[0].decode()
+
+    def you(self, state=ASID_WAIT, air=0, health=60, reflector=0, offset=(0, 0), mult=0):
+        self.m.call('TestRallyBubbleYou', state, air, round(health * 100), reflector,
+                    *(round(v * 1000) & 0xFFFFFFFF for v in offset), round(mult * 1000))
+
+    def model(self, color=13):
+        """Your body at (-60, 11, 0.5) at Marth's model's 1.15, and the shield bone at your
+        feet; the row on a color (Gray by default)."""
+        self.m.call('TestRallyBubbleJoint', 0, 1150, *(round(v * 1000) & 0xFFFFFFFF for v in (-60, 11, .5)))
+        self.m.call('TestRallyBubbleJoint', 1, 690, *(round(v * 1000) & 0xFFFFFFFF for v in (-60, .2, 0)))
+        self.m.call('TestRallySetRow', OPT_BUBBLE, color)
+
+    def draw(self, pass_=0):
+        """The batches the bubble's GX link starts on a pass, and its vertices."""
+        self.fifo.clear()
+        count = self.m.call('TestRallyDrawBubble', pass_)
+        batches = [tuple(self.bubble(200 + 4 * i + k) for k in range(4)) for i in range(count)]
+        vertices = []
+        for at in range(0, len(self.fifo), 7):
+            sizes, values = zip(*self.fifo[at:at + 7])
+            self.assertEqual(sizes, (4, 4, 4, 1, 1, 1, 1))
+            vertices.append((*struct.unpack('>3f', struct.pack('>3I', *values[:3])), tuple(values[3:])))
+        return batches, vertices
+
+    def assertCircle(self, center, radius, color):
+        """Powershield Training's dots: 0.5 long, one every 1.5 around, at least 8, 2 pixels
+        wide with no depth test, in the color's base shade."""
+        batches, vertices = self.draw()
+        dots = max(8, min(96, int(2 * math.pi * radius / 1.5 + .5)))
+        step = 2 * math.pi / dots
+        arc = min(.5 / radius, step / 2)
+        self.assertEqual(batches, [(GX_LINES, 2 * dots, 12, 1)])
+        want = [a + d for a in (i * step for i in range(dots)) for d in (0, arc)]
+        rgba = self.tt.line_color(color - 1, self.tt.BASE)
+        self.assertEqual(len(vertices), len(want))
+        for (x, y, z, got), a in zip(vertices, want):
+            self.assertAlmostEqual(x, center[0] + radius * math.cos(a), delta=.002)
+            self.assertAlmostEqual(y, center[1] + radius * math.sin(a), delta=.002)
+            self.assertAlmostEqual(z, center[2], delta=.002)
+            self.assertEqual(got, rgba)
+
+    def test_the_row_is_under_the_cue_off_by_default_and_lists_the_line_colors(self):
+        self.assertEqual(self.bubble(3), OPT_BUBBLE)
+        self.assertEqual(self.text(self.bubble(8)), 'Powershield Bubble')
+        self.assertEqual(self.text(self.bubble(10)), 'Help')  # Over Help.
+        self.assertEqual((self.bubble(4), self.bubble(5), self.bubble(9)), (0, 0, 16))
+        self.assertEqual([self.text(self.bubble(100 + i)) for i in range(16)], ['Off'] + self.tt.LINE_NAMES[:15])
+        desc = [self.text(self.bubble(120 + i)) for i in range(4)]
+        self.assertTrue(all(len(line) <= 60 for line in desc), desc)
+        self.assertEqual(desc[3], 'Saved, and shared with Powershield Training.')
+        self.m.call('TestRallyBubbleJoint', 0, 1000, 0, 0, 0)
+        self.you()
+        self.assertEqual(self.draw(), ([], []))  # Off draws nothing.
+
+    def test_it_is_powershield_trainings_saved_row(self):
+        self.m.call('TestRallySetRow', OPT_BUBBLE, 9)
+        self.assertEqual((self.bubble(6), self.bubble(7)), (9, 1))
+        self.m.call('TestRallySetRow', OPT_BUBBLE, 0)
+        self.assertEqual((self.bubble(6), self.bubble(7)), (0, 2))
+        self.assertEqual(self.m.call('TestRallyInfo', 45), 0)  # Nothing else read or written.
+        for saved in (13, 0):  # Event_Init loads it into val and val_prev.
+            self.m.call('TestRallySavedBubble', saved)
+            self.m.call('TestRallyReinit')
+            self.assertEqual((self.bubble(4), self.bubble(5)), (saved, saved))
+
+    def test_it_draws_behind_the_fighters_on_link_4_pass_0(self):
+        self.assertEqual((self.bubble(0), self.bubble(1), self.bubble(2)), (self.bubble(11), 255, 1))
+        self.assertEqual(self.bubble(11), 4)
+        self.model()
+        self.you()
+        for pass_ in (1, 2):
+            self.assertEqual(self.draw(pass_), ([], []))
+        self.assertEqual(len(self.draw()[0]), 1)
+        self.m.call('TestRallyReinit')
+        self.assertEqual(self.bubble(2), 2)  # One link a match.
+
+    def test_it_circles_your_body_at_a_hard_shields_size_then_the_live_reflector(self):
+        self.model(color=13)
+        self.you()  # Your shield stays full here: 0.575 of its size.
+        self.assertCircle((-60, 11, .5), .75 * 1.15 * 11.75 * .575, 13)
+        # On a reflect frame: the shield bone (0.69 at (-60, 0.2, 0)) with the reflector's
+        # offset (0, 10) at 0.75 of it.
+        self.you(state=self.bubble(13), air=1, reflector=1, offset=(0, 10), mult=.75)
+        self.assertCircle((-60, 7.1, 0), .75 * .69, 13)
+
+    def test_hidden_in_the_air_in_shield_and_for_another_reflector(self):
+        self.model()
+        for kwargs in (dict(air=1), dict(state=self.bubble(12)), dict(state=self.bubble(13)),
+                       dict(state=13), dict(reflector=2, mult=.75)):
+            with self.subTest(**kwargs):
+                self.you(**kwargs)
+                self.assertEqual(self.draw(), ([], []))
 
 
 if __name__ == '__main__':

@@ -739,8 +739,12 @@ staying at 0, and the setting saving.
 
 **Powershield Bubble** (T11, saved), under CPU Hop Peak Lines, is Off (the
 default) or one of the 15 line colors, White to Lavender. Picking a color draws
-a dotted circle around your powershield's reflector, over your character and
+a dotted circle around your powershield's reflector, behind your character and
 your shield, so you can see what a shot has to touch and know when to press.
+It's the same saved setting as Powershield Powershielded Laser's row, and the
+[Powershield Bubble Gecko code](../slippi-gecko-codes/powershield-bubble/README.md)
+draws it in gray in any match. All three use
+[src/powershield_bubble.h](../src/powershield_bubble.h).
 The reflector is a sphere on the shield's bone, 3/4 of the shield's size
 ([above](#where-the-reflector-is-and-angling-the-shield)), and the circle is
 that sphere seen from the camera:
@@ -766,13 +770,14 @@ that sphere seen from the camera:
   powershield), while you're dead or respawning, and when your reflector is on
   another bone (Fox's or Falco's shine).
 
-Unlike the event's lines, which draw behind the fighters, the circle has to
-cover your character: it draws from the effects GX link (`MATCHGX_EFFECT`, 7)
-on pass 2, which the match camera draws after the fighters, with no depth test.
-The shield is an effect on that link at priority 1 and the circle's gobj is at
-255, so it lands over the shield too. The dots are Double Jump Height's, 0.5
-long and one every 1.5 around (8 at least), 2 pixels wide in the color's base
-shade.
+Like the event's lines, the circle draws behind the fighters, so it never
+covers your character: from GX link 4 (`MATCHGX_4`, `PS_BUBBLE_GX_LINK`) on
+pass 0 only, with no depth test, which the match camera draws before the
+fighters (link 5) and items (6) on each pass. The shield is an effect (link 7),
+so it draws over the circle too, translucent, and the circle shows through it.
+(It first drew over both, from the effects link's pass 2.) The dots are Double
+Jump Height's, 0.5 long and one every 1.5 around (8 at least), 2 pixels wide in
+the color's base shade.
 
 `BubbleTests` check the row's values and saving, the link, pass and priority,
 every vertex of the predicted circle at full, half, low and empty health
@@ -782,8 +787,8 @@ out of the match, for another reflector and with no model. Still to check in
 game: that the circle sits on your character where lasers and missiles get
 reflected (one that just touches it on a reflect frame reflects, one just
 outside it hits the shield), that it shrinks with shield damage, that it moves
-when you crouch, that it draws over your character and your shield, the live
-circle on the reflect frames, and the color saving.
+when you crouch, that it draws behind your character and shows through your
+shield, the live circle on the reflect frames, and the color saving.
 
 ## Persistence and verification
 
