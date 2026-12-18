@@ -301,6 +301,23 @@ void Event_Init(GOBJ *gobj) {
     hud_best_text->viewport_scale.Y = 1;
 
     // dummy text
+    GXColor shadow_color = {0, 0, 0, 255};
+    for (int i = 0; i < 4; i++) {
+        float x;
+        float y;
+        if (i % 2 == 0)
+            x = 1.f;
+        else
+            x = -1.f;
+        if (i < 2)
+            y = 1.f;
+        else
+            y = -1.f;
+        Text_AddSubtext(hud_score_text, x, y, "-");
+        Text_SetColor(hud_score_text, i, &shadow_color);
+        Text_AddSubtext(hud_best_text, x, y, "-");
+        Text_SetColor(hud_best_text, i, &shadow_color);
+    }
     Text_AddSubtext(hud_score_text, 0, 0, "-");
     Text_AddSubtext(hud_best_text, 0, 0, "-");
     
@@ -328,20 +345,25 @@ void Event_Think(GOBJ *event) {
 
     // Update egg count, hide when paused
     if (Pause_CheckStatus(1) != 2) {
-        Text_SetText(hud_score_text, 0, "%d", pole_counter);
+        for (int i = 0; i < 5; i++)
+            Text_SetText(hud_score_text, i, "%d", pole_counter);
 
         if (high_score > 0) {
-            Text_SetText(hud_best_text, 0, "Best: %d", high_score);
+            for (int i = 0; i < 5; i++)
+                Text_SetText(hud_best_text, i, "Best: %d", high_score);
             GXColor text_white = {255, 255, 255, 255};
-            Text_SetColor(hud_best_text, 0, &text_white);
+            Text_SetColor(hud_best_text, 4, &text_white);
         }
         else {
-            Text_SetText(hud_best_text, 0, "");
+            for (int i = 0; i < 5; i++)
+                Text_SetText(hud_best_text, i, "");
         }
     } 
     else {
-        Text_SetText(hud_score_text, 0, "");
-        Text_SetText(hud_best_text, 0, "");
+        for (int i = 0; i < 5; i++) {
+            Text_SetText(hud_score_text, i, "");
+            Text_SetText(hud_best_text, i, "");
+        }
     }
 
     // After 1 minute and not in free practice
