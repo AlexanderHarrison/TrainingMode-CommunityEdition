@@ -209,6 +209,36 @@ EventDesc FloatCancel = {
     .matchData = &FloatCancel_MatchData,
 };
 
+static EventMatchData Gentleman_MatchData = {
+    .timer = MATCH_TIMER_HIDE,
+    .matchType = MATCH_MATCHTYPE_TIME,
+    .hideGo = true,
+    .hideReady = true,
+    .isCreateHUD = false,
+    .timerRunOnPause = false,
+    .isCheckForZRetry = false,
+    .isShowScore = false,
+    .isRunStockLogic = false,
+    .isDisableHit = false,
+    .useKOCounter = false,
+    .timerSeconds = 0,
+};
+EventDesc Gentleman = {
+    .eventName = "Gentleman Training\n",
+    .eventDescription = "Practice Falcon's three-hit jab!\n",
+    .eventFile = "gentleman",
+    .jumpTableIndex = -1,
+    .CSSType = SLCHRKIND_EVENT,
+    .allowed_characters = { .hmn = CSSID_CAPTAIN_FALCON, .cpu = -1 },
+    .cpuKind = -1,
+    .stage = GRKINDEXT_FD,
+    .disable_hazards = true,
+    .force_sopo = false,
+    .scoreType = SCORETYPE_KO,
+    .callbackPriority = 20,
+    .matchData = &Gentleman_MatchData,
+};
+
 static EventMatchData Sweetspot_MatchData = {
     .timer = MATCH_TIMER_HIDE,
     .matchType = MATCH_MATCHTYPE_TIME,
@@ -747,6 +777,7 @@ static EventDesc *CharacterSpecific_Events[] = {
     &EscapeSheik,
     &EscapeDThrowKnee,
     &FloatCancel,
+    &Gentleman,
 };
 static EventPage CharacterSpecific_Page = {
     .name = "Character-specific Tech",
