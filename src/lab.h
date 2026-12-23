@@ -1503,7 +1503,15 @@ static EventOption LabOptions_CharacterRngGnW[] = {
         .OnChange = Lab_ChangeCharacterRng_Hammer,
     },
 };
-static EventOption LabOptions_CharacterRngIcies[] = {
+
+enum character_rng_icies_option {
+    OPTCHARRNG_ICIES_NANA_THROW,
+    OPTCHARRNG_ICIES_NANA_PUMMEL_ENABLE,
+    OPTCHARRNG_ICIES_NANA_PUMMEL_MIN,
+    OPTCHARRNG_ICIES_NANA_PUMMEL_MAX,
+    OPTCHARRNG_ICIES_COUNT,
+};
+static EventOption LabOptions_CharacterRngIcies[OPTCHARRNG_ICIES_COUNT] = {
     {
         .kind = OPTKIND_STRING,
         .name = "Nana Throw",

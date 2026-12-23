@@ -355,45 +355,53 @@ void Lab_ChangeCharacterRng_NanaThrow(GOBJ *menu_gobj, int value) {
     event_vars->rng->nana_throw = value;
 }
 
-static EventOption *Lab_FindCharRngOption(void (*OnChange)(GOBJ *menu_gobj, int value)) {
-    MenuData *menu_data = event_vars->menu_gobj->userdata;
-    EventMenu *menu = menu_data->curr_menu;
-    for (int i = 0; i < menu->option_num; ++i) {
-        if (menu->options[i].OnChange == OnChange)
-            return &menu->options[i];
-    }
-    return NULL;
-}
-
 void Lab_ChangeCharacterRng_NanaPummelEnable(GOBJ *menu_gobj, int value) {
     event_vars->rng->nana_pummel_enable = value;
 
-    EventOption *min_opt = Lab_FindCharRngOption(Lab_ChangeCharacterRng_NanaPummelMin);
-    if (min_opt) min_opt->disable = !value;
-    EventOption *max_opt = Lab_FindCharRngOption(Lab_ChangeCharacterRng_NanaPummelMax);
-    if (max_opt) max_opt->disable = !value;
+    GOBJ *hmn = Fighter_GetGObj(0);
+    FighterData *hmn_data = hmn->userdata;
+    CharacterRngOptions hmn_rng = character_rng_options[hmn_data->kind];
+    int icies_offset = hmn_rng.options == LabOptions_CharacterRngIcies ? 0 : hmn_rng.len;
+    EventOption *options = &LabMenu_CharacterRng.options[icies_offset];
+
+    options[OPTCHARRNG_ICIES_NANA_PUMMEL_MIN].disable = !value;
+    options[OPTCHARRNG_ICIES_NANA_PUMMEL_MAX].disable = !value;
 
     if (value) {
-        if (min_opt) event_vars->rng->nana_pummel_min = min_opt->val;
-        if (max_opt) event_vars->rng->nana_pummel_max = max_opt->val;
+        event_vars->rng->nana_pummel_min =
+            options[OPTCHARRNG_ICIES_NANA_PUMMEL_MIN].val;
+        event_vars->rng->nana_pummel_max =
+            options[OPTCHARRNG_ICIES_NANA_PUMMEL_MAX].val;
     }
 }
 
 void Lab_ChangeCharacterRng_NanaPummelMin(GOBJ *menu_gobj, int value) {
     event_vars->rng->nana_pummel_min = value;
+
+    GOBJ *hmn = Fighter_GetGObj(0);
+    FighterData *hmn_data = hmn->userdata;
+    CharacterRngOptions hmn_rng = character_rng_options[hmn_data->kind];
+    int icies_offset = hmn_rng.options == LabOptions_CharacterRngIcies ? 0 : hmn_rng.len;
+    EventOption *options = &LabMenu_CharacterRng.options[icies_offset];
+
     if (value > event_vars->rng->nana_pummel_max) {
         event_vars->rng->nana_pummel_max = value;
-        EventOption *max_opt = Lab_FindCharRngOption(Lab_ChangeCharacterRng_NanaPummelMax);
-        if (max_opt) max_opt->val = value;
+        options[OPTCHARRNG_ICIES_NANA_PUMMEL_MAX].val = value;
     }
 }
 
 void Lab_ChangeCharacterRng_NanaPummelMax(GOBJ *menu_gobj, int value) {
     event_vars->rng->nana_pummel_max = value;
+
+    GOBJ *hmn = Fighter_GetGObj(0);
+    FighterData *hmn_data = hmn->userdata;
+    CharacterRngOptions hmn_rng = character_rng_options[hmn_data->kind];
+    int icies_offset = hmn_rng.options == LabOptions_CharacterRngIcies ? 0 : hmn_rng.len;
+    EventOption *options = &LabMenu_CharacterRng.options[icies_offset];
+
     if (value < event_vars->rng->nana_pummel_min) {
         event_vars->rng->nana_pummel_min = value;
-        EventOption *min_opt = Lab_FindCharRngOption(Lab_ChangeCharacterRng_NanaPummelMin);
-        if (min_opt) min_opt->val = value;
+        options[OPTCHARRNG_ICIES_NANA_PUMMEL_MIN].val = value;
     }
 }
 
