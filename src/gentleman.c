@@ -66,9 +66,9 @@ static EventOption Options_Main[OPT_COUNT] = {
         .name = "Other Methods",
         .desc = {
             "There are other (worse) methods to gentleman:",
-            "1. Wait for Jab 1 to end, then Jab2 and Jab3.",
-            "2. Jab 2 and 2, wait for Jab 2 to end, then Jab3.",
-            "3. Release A in Jab3 hitlag instead of holding A.",
+            "1. Wait for Jab 1 or 2 to end before continuing.",
+            "That method is slow but doesn't require hitting.",
+            "2. Release A in Jab3 hitlag instead of holding A.",
         },
     },
     {
@@ -175,7 +175,10 @@ void Event_Think(GOBJ *menu) {
     FighterData *ft_data = ft->userdata;
 
     // overlays --------------------------------------------------------------
-    {
+
+    memset(&ft_data->color[1], 0, sizeof(ColorOverlay));
+    memset(&ft_data->color[0], 0, sizeof(ColorOverlay));
+    if (Options_Main[OPT_OVERLAY].val) {
         int state = ft_data->state_id;
         int state_frame = ft_data->state.frame;
         
@@ -184,8 +187,6 @@ void Event_Think(GOBJ *menu) {
         overlay |= state == ASID_ATTACK12 && state_frame > 8;
         overlay |= state == ASID_ATTACK13 && state_frame > 22;
     
-        memset(&ft_data->color[1], 0, sizeof(ColorOverlay));
-        memset(&ft_data->color[0], 0, sizeof(ColorOverlay));
         if (overlay) {
             ft_data->color[1].hex = (GXColor){100, 240, 100, 180};
             ft_data->color[1].color_enable = 1;
