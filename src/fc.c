@@ -102,7 +102,8 @@ void GX(GOBJ *gobj, int pass) {
         event_vars->HUD_DrawActionLogBar(
             action_log,
             action_colors,
-            countof(action_log)
+            countof(action_log),
+            1.f
         );
         
         // skip none and wait states

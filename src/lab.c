@@ -7322,7 +7322,7 @@ void ActionLog_GX(GOBJ *gobj, int pass) {
             }
         }
 
-        event_vars->HUD_DrawActionLogBar(action_log, action_colors, countof(action_log));
+        event_vars->HUD_DrawActionLogBar(action_log, action_colors, countof(action_log), 1.f);
         event_vars->HUD_DrawActionLogKey(key_names, key_colours, key_count);
     }
 }

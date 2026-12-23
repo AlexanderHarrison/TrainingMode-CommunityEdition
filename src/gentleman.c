@@ -18,7 +18,7 @@ static GXColor action_colors[Action_Count] = {
     {90, 90, 255, 180}, // blue - jab
     {160, 160, 255, 180}, // blue - jab
     {210, 210, 255, 180}, // blue - jab
-    {200, 120, 100, 180}, // red
+    {250, 120, 30, 180}, // red
 };
 
 static char *action_names[] = {
@@ -30,11 +30,11 @@ static char *action_names[] = {
     "Hitlag",
 };
 
-static u8 action_log[35];
-typedef struct { u8 a, b; } Range;
-static Range a_held_ranges[20];
+static u8 action_log[64] = {0};
+typedef struct { u8 a, b; u16 release_state; } APress;
+static APress a_presses[30];
 static u32 action_log_cur = countof(action_log); // start with log disabled
-static u32 a_held_range_cur = 0;
+static u32 a_press_cur = 0;
 static GOBJ *barrel;
 
 void Exit(GOBJ *menu) {
@@ -43,7 +43,9 @@ void Exit(GOBJ *menu) {
 }
 
 enum options_main {
-    OPT_BARREL,
+    OPT_GUIDE,
+    OPT_GUIDE2,
+    OPT_OVERLAY,
     OPT_EXIT,
 
     OPT_COUNT
@@ -52,11 +54,29 @@ enum options_main {
 static EventOption Options_Main[OPT_COUNT] = {
     {
         .kind = OPTKIND_INFO,
-        .name = "Guide",
+        .name = "READ: Guide",
         .desc = {
-            "To gentleman, release A during",
-            "hitlag of either Jab 1 or Jab 2,",
-            "then hold A for all of Jab 3.",
+            "To gentleman, release A during hitlag of either",
+            "Jab 1 or Jab 2, then hold A for all of Jab 3.",
+            "Aim to release in hitlag for both Jab 1 and 2.",
+        },
+    },
+    {
+        .kind = OPTKIND_INFO,
+        .name = "Other Methods",
+        .desc = {
+            "There are other (worse) methods to gentleman:",
+            "1. Wait for Jab 1 to end, then Jab2 and Jab3.",
+            "2. Jab 2 and 2, wait for Jab 2 to end, then Jab3.",
+            "3. Release A in Jab3 hitlag instead of holding A.",
+        },
+    },
+    {
+        .kind = OPTKIND_TOGGLE,
+        .val = true,
+        .name = "Late Jab Overlay",
+        .desc = {
+            "Become green when you can act out of Jabs.",
         },
     },
     {
@@ -81,17 +101,22 @@ void GX(GOBJ *gobj, int pass) {
         Rect bar = event_vars->HUD_DrawActionLogBar(
             action_log,
             action_colors,
-            countof(action_log)
+            countof(action_log),
+            0.6f
         );
-        
-        Rect rects[countof(a_held_ranges)];
-        GXColor rect_colours[countof(a_held_ranges)];
-        for (u8 i = 0; i < a_held_range_cur; ++i) {
+
+        Rect rects[countof(a_presses)];
+        GXColor rect_colours[countof(a_presses)];
+        for (u8 i = 0; i < a_press_cur; ++i) {
             float w = bar.w / (float)countof(action_log);
-            
-            Range r = a_held_ranges[i];
+
+            APress r = a_presses[i];
             float x0 = bar.x + w*(float)r.a;
-            float x1 = bar.x + w*(float)r.b + w;
+            float x1 = bar.x + w*(float)r.b;
+
+            if (x0 > bar.x + bar.w) continue;
+            if (x1 > bar.x + bar.w) x1 = bar.x + bar.w;
+
             const float height = 0.3f;
             rects[i] = (Rect) { .x = x0, .w = x1-x0, .y = bar.y - height, .h = height };
 
@@ -100,23 +125,24 @@ void GX(GOBJ *gobj, int pass) {
             };
             
             int color = Red;
-            if (i < 2) {
-                // jab1 / jab2
-                if (action_log[r.b] == Action_Hitlag && action_log[r.b+1] == Action_Hitlag)
+            if (i < 3) {
+                // jab1/jab2/jab3 released during hitlag
+                if (action_log[r.b] == Action_Hitlag && action_log[r.b-1] == Action_Hitlag)
                     color = Green;
             }
-            else if (i == 2) {
-                if ((u32)r.b + 1 == action_log_cur)
+            if (i == 2) {
+                // jab3 held til end
+                if (r.release_state < ASID_ATTACK13 || ASID_ATTACK100START < r.release_state)
                     color = Green;
             }
-            
+
             static GXColor colors[2] = {
                 {255, 120, 120, 255}, // red
                 {40, 180, 30, 255}, // green
             };
             rect_colours[i] = colors[color];
         } 
-        event_vars->HUD_DrawRects(rects, rect_colours, a_held_range_cur);
+        event_vars->HUD_DrawRects(rects, rect_colours, a_press_cur);
 
         // skip none and wait states
         event_vars->HUD_DrawActionLogKey(
@@ -128,18 +154,8 @@ void GX(GOBJ *gobj, int pass) {
 }
 
 int Barrel_OnTakeDamage(GOBJ *_) {
-    // GOBJ *ft = Fighter_GetGObj(0);
-    // FighterData *ft_data = ft->userdata;
-    // int state = ft_data->state_id;
-    
-    // if (ASID_FLOATATTACKN <= state && state <= ASID_FLOATATTACKD) {
-    //     ItemData *data = barrel->userdata;
-    //     Effect_SpawnSync(1063, barrel, &data->pos);
-    // }
     return false;
 }
-
-void Barrel_OnDestroy(GOBJ *_) {} // TODO remove ?
 
 void Event_Init(GOBJ *menu) {
     GOBJ *gobj = GObj_Create(0, 0, 0);
@@ -158,16 +174,33 @@ void Event_Think(GOBJ *menu) {
     GOBJ *ft = Fighter_GetGObj(0);
     FighterData *ft_data = ft->userdata;
 
+    // overlays --------------------------------------------------------------
+    {
+        int state = ft_data->state_id;
+        int state_frame = ft_data->state.frame;
+        
+        bool overlay = false;
+        overlay |= state == ASID_ATTACK11 && state_frame > 8;
+        overlay |= state == ASID_ATTACK12 && state_frame > 8;
+        overlay |= state == ASID_ATTACK13 && state_frame > 22;
+    
+        memset(&ft_data->color[1], 0, sizeof(ColorOverlay));
+        memset(&ft_data->color[0], 0, sizeof(ColorOverlay));
+        if (overlay) {
+            ft_data->color[1].hex = (GXColor){100, 240, 100, 180};
+            ft_data->color[1].color_enable = 1;
+        }
+    }
+
     // barrel ------------------------------------------------------------
     {
         // Some internal functions adjust these in think functions,
         // so we need to set it every frame.
         ItemData *data = barrel->userdata;
         data->it_func->OnTakeDamage = Barrel_OnTakeDamage;
-        data->it_func->OnDestroy = Barrel_OnDestroy;
         data->can_hold = false;
     }
-    
+
     // action log --------------------------------------------------------------
     {
         int state = ft_data->state_id;
@@ -179,7 +212,7 @@ void Event_Think(GOBJ *menu) {
             cur_action = Action_Hitlag;
         } else if (state == ASID_ATTACK11) {
             cur_action = Action_Jab1;
-            if (ft_data->TM.state_frame == 1)
+            if (ft_data->TM.state_frame == 0)
                 reset = true;
         } else if (state == ASID_ATTACK12) {
             cur_action = Action_Jab2;
@@ -191,25 +224,29 @@ void Event_Think(GOBJ *menu) {
 
         if (reset) {
             memset(action_log, Action_None, sizeof(action_log));
+            memset(a_presses, 0, sizeof(a_presses));
             action_log_cur = 0;
-            a_held_range_cur = 0;
+            a_press_cur = 0;
         }
 
-        if (action_log_cur < countof(action_log)) {
+        if (a_press_cur < countof(a_presses)) {
             HSD_Pad *pad = PadGetEngine(ft_data->pad_index);
-            if (pad->held & PAD_BUTTON_A) {
-                if (action_log_cur == 0 || a_held_ranges[a_held_range_cur-1].b != action_log_cur-1) {
-                    // new A press
-                    a_held_ranges[a_held_range_cur++] = (Range){ action_log_cur, action_log_cur };
-                }
-                else {
-                    // increment old A press
-                    a_held_ranges[a_held_range_cur-1].b = action_log_cur;
-                }
+            if (pad->down & PAD_BUTTON_A) {
+                a_presses[a_press_cur++].a = action_log_cur;
             }
-
-            action_log[action_log_cur++] = cur_action;
+            if (pad->held & PAD_BUTTON_A) {
+                a_presses[a_press_cur-1].b = action_log_cur;
+            }
+            else if (pad->heldPrev & PAD_BUTTON_A) {
+                a_presses[a_press_cur-1].b = action_log_cur;
+                a_presses[a_press_cur-1].release_state = state;
+            }
         }
+
+        if (action_log_cur < countof(action_log))
+            action_log[action_log_cur] = cur_action;
+
+        action_log_cur++;
     }
 }
 

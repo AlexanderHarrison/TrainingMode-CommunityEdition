@@ -219,7 +219,7 @@ void HUD_DrawTextEx(
     GXColor text_color, GXColor border_color,
     float border_offset, int align
 );
-Rect HUD_DrawActionLogBar(u8 *action_log, GXColor *color_lookup, int log_count);
+Rect HUD_DrawActionLogBar(u8 *action_log, GXColor *color_lookup, int log_count, float x_scale);
 void HUD_DrawActionLogKey(char **action_names, GXColor *action_colors, int action_count);
 void HUD_DrawInfoPanel(const char **label, const char **info, int count);
 
@@ -284,7 +284,7 @@ typedef struct EventVars
         GXColor text_color, GXColor border_color,
         float border_offset, int align
     );
-    Rect (*HUD_DrawActionLogBar)(u8 *action_log, GXColor *color_lookup, int log_count);
+    Rect (*HUD_DrawActionLogBar)(u8 *action_log, GXColor *color_lookup, int log_count, float x_scale);
     void (*HUD_DrawActionLogKey)(char **action_names, GXColor *action_colors, int action_count);
     void (*HUD_DrawInfoPanel)(const char **label, const char **info, int count);
 } EventVars;

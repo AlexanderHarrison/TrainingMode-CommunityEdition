@@ -609,7 +609,8 @@ void Ledgedash_HitLogGX(GOBJ *gobj, int pass)
     event_vars->HUD_DrawActionLogBar(
         event_data->action_state.action_log,
         action_colors,
-        countof(event_data->action_state.action_log)
+        countof(event_data->action_state.action_log),
+        1.f
     );
     event_vars->HUD_DrawActionLogKey(
         names,

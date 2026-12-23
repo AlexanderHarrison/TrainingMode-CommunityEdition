@@ -1137,14 +1137,17 @@ static float action_key_size_decrement = 1.2f;
 static float action_key_y_pos = 15.f;
 static float action_key_height = 6.f;
 
-Rect HUD_DrawActionLogBar(u8 *action_log, GXColor *color_lookup, int log_count) {
+Rect HUD_DrawActionLogBar(u8 *action_log, GXColor *color_lookup, int log_count, float x_scale) {
     Rect rects[log_count + 1];
     GXColor colors[log_count + 1];
     
+    float log_sq_w = log_size * x_scale;
+    float log_sq_h = log_size;
+
     float rect_count = (float)log_count;
-    float w = rect_count * log_size + (rect_count + 1.f) * log_padding;
-    
-    Rect background = { -w/2.f, log_y_pos, w, log_size + log_padding*2.f }; 
+    float w = rect_count * log_sq_w + (rect_count + 1.f) * log_padding;
+
+    Rect background = { -w/2.f, log_y_pos, w, log_sq_h + log_padding*2.f }; 
     rects[0] = background;
     colors[0] = log_background_color;
 
@@ -1152,7 +1155,7 @@ Rect HUD_DrawActionLogBar(u8 *action_log, GXColor *color_lookup, int log_count) 
     Rect ret = background;
     
     for (int i = 0; i < log_count; ++i) {
-        RectSplitL(&rects[i+1], &background, log_size, log_padding);
+        RectSplitL(&rects[i+1], &background, log_sq_w, log_padding);
         colors[i+1] = color_lookup[action_log[i]];
     }
 

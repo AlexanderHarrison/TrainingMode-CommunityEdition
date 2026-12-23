@@ -188,7 +188,8 @@ static void Event_GX(GOBJ *menu, int pass) {
         Rect rect_bar = event_vars->HUD_DrawActionLogBar(
             action_log,
             action_colors,
-            countof(action_log)
+            countof(action_log),
+            1.f
         );
 
         // skip none state
