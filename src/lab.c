@@ -358,6 +358,56 @@ void Lab_ChangeCharacterRng_NanaThrow(GOBJ *menu_gobj, int value) {
     event_vars->rng->nana_throw = value;
 }
 
+void Lab_ChangeCharacterRng_NanaPummelEnable(GOBJ *menu_gobj, int value) {
+    event_vars->rng->nana_pummel_enable = value;
+
+    GOBJ *hmn = Fighter_GetGObj(0);
+    FighterData *hmn_data = hmn->userdata;
+    CharacterRngOptions hmn_rng = character_rng_options[hmn_data->kind];
+    int icies_offset = hmn_rng.options == LabOptions_CharacterRngIcies ? 0 : hmn_rng.len;
+    EventOption *options = &LabMenu_CharacterRng.options[icies_offset];
+
+    options[OPTCHARRNG_ICIES_NANA_PUMMEL_MIN].disable = !value;
+    options[OPTCHARRNG_ICIES_NANA_PUMMEL_MAX].disable = !value;
+
+    if (value) {
+        event_vars->rng->nana_pummel_min =
+            options[OPTCHARRNG_ICIES_NANA_PUMMEL_MIN].val;
+        event_vars->rng->nana_pummel_max =
+            options[OPTCHARRNG_ICIES_NANA_PUMMEL_MAX].val;
+    }
+}
+
+void Lab_ChangeCharacterRng_NanaPummelMin(GOBJ *menu_gobj, int value) {
+    event_vars->rng->nana_pummel_min = value;
+
+    GOBJ *hmn = Fighter_GetGObj(0);
+    FighterData *hmn_data = hmn->userdata;
+    CharacterRngOptions hmn_rng = character_rng_options[hmn_data->kind];
+    int icies_offset = hmn_rng.options == LabOptions_CharacterRngIcies ? 0 : hmn_rng.len;
+    EventOption *options = &LabMenu_CharacterRng.options[icies_offset];
+
+    if (value > event_vars->rng->nana_pummel_max) {
+        event_vars->rng->nana_pummel_max = value;
+        options[OPTCHARRNG_ICIES_NANA_PUMMEL_MAX].val = value;
+    }
+}
+
+void Lab_ChangeCharacterRng_NanaPummelMax(GOBJ *menu_gobj, int value) {
+    event_vars->rng->nana_pummel_max = value;
+
+    GOBJ *hmn = Fighter_GetGObj(0);
+    FighterData *hmn_data = hmn->userdata;
+    CharacterRngOptions hmn_rng = character_rng_options[hmn_data->kind];
+    int icies_offset = hmn_rng.options == LabOptions_CharacterRngIcies ? 0 : hmn_rng.len;
+    EventOption *options = &LabMenu_CharacterRng.options[icies_offset];
+
+    if (value < event_vars->rng->nana_pummel_min) {
+        event_vars->rng->nana_pummel_min = value;
+        options[OPTCHARRNG_ICIES_NANA_PUMMEL_MIN].val = value;
+    }
+}
+
 // --------------------------------------------------------
 
 void Lab_StartMoveCPU(GOBJ *menu_gobj) {
