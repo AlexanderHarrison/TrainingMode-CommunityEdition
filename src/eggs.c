@@ -216,7 +216,10 @@ void Event_Think(GOBJ *event)
 
         if (stc_match->match.timer == MATCH_TIMER_COUNTUP)
         {
-            event_vars->HUD_DrawText("Free Practice", &best_rect, 0.35f);
+            Rect free_practice_rect = { -24.6f, 17.6f, 0, 0 };
+            GXColor free_practice_color = {255, 211, 0, 255};
+            GXColor border_color = {0, 0, 0, 255};
+            event_vars->HUD_DrawTextEx("Free Practice", &free_practice_rect, 0.35f, free_practice_color, border_color, 1.f, 0);
         }
         else if (high_score > 0)
         {
