@@ -7,7 +7,6 @@
 #define Pole_ScaleQueued (Vec3) {0.1f, 0.2f, 0.1f}
 #define PoleJOBJ_Aura 3
 
-static Text *hud_score_text, *hud_best_text;
 int high_score, pole_counter;
 
 static GOBJ *active_pole_gobj;
@@ -276,33 +275,6 @@ static void Pole_ChangeState(GOBJ *pole_gobj, int state) {
 void Event_Init(GOBJ *gobj) {
     // use wavedash pole as slalom pole
     assets = Archive_GetPublicAddress(event_vars->event_archive, "wavedash");
-
-    int canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
-
-    // Create text objects
-    hud_score_text = Text_CreateText(2, canvas);
-    hud_score_text->kerning = 1;
-    hud_score_text->align = 0;
-    hud_score_text->use_aspect = 1;
-    hud_score_text->trans.X = 50;
-    hud_score_text->trans.Y = 25;
-    hud_score_text->viewport_scale.X = 1;
-    hud_score_text->viewport_scale.Y = 1;
-    
-    hud_best_text = Text_CreateText(2, canvas);
-    hud_best_text->kerning = 1;
-    hud_best_text->align = 0;
-    hud_best_text->use_aspect = 1;
-    hud_best_text->trans.X = 50;
-    hud_best_text->trans.Y = 40;
-    hud_best_text->scale.X = 0.35;
-    hud_best_text->scale.Y = 0.35;
-    hud_best_text->viewport_scale.X = 1;
-    hud_best_text->viewport_scale.Y = 1;
-
-    // dummy text
-    Text_AddSubtext(hud_score_text, 0, 0, "-");
-    Text_AddSubtext(hud_best_text, 0, 0, "-");
     
     high_score = Events_GetSavedScore(stc_memcard->EventBackup.event);
 
@@ -326,22 +298,18 @@ void Event_Think(GOBJ *event) {
     if (!active_pole_gobj)
         Pole_QueueNext();
 
-    // Update egg count, hide when paused
     if (Pause_CheckStatus(1) != 2) {
-        Text_SetText(hud_score_text, 0, "%d", pole_counter);
+        char score_text[16];
+        char best_text[32];
+        Rect score_rect = { -24.1f, 19.2f, 0, 0 };
+        Rect best_rect = { -22.6f, 17.7f, 0, 0 };
+        sprintf(score_text, "%d", pole_counter);
+        event_vars->HUD_DrawText(score_text, &score_rect, 1.f);
 
         if (high_score > 0) {
-            Text_SetText(hud_best_text, 0, "Best: %d", high_score);
-            GXColor text_white = {255, 255, 255, 255};
-            Text_SetColor(hud_best_text, 0, &text_white);
+            sprintf(best_text, "Best: %d", high_score);
+            event_vars->HUD_DrawText(best_text, &best_rect, 0.35f);
         }
-        else {
-            Text_SetText(hud_best_text, 0, "");
-        }
-    } 
-    else {
-        Text_SetText(hud_score_text, 0, "");
-        Text_SetText(hud_best_text, 0, "");
     }
 
     // After 1 minute and not in free practice

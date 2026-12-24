@@ -28,9 +28,6 @@ float RandomRange(float low, float high);
 int Egg_OnTakeDamage(GOBJ *gobj);
 void Event_Think(GOBJ *event);
 
-static GXColor text_gold = {255, 211, 0, 255};
-static GXColor text_white = {255, 255, 255, 255};
-
 static float EggOptions_Size[] = {1.0f, .5f, 2.0f};
 static const char *EggOptions_SizeText[] = {"Normal", "Small", "Large"};
 

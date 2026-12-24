@@ -7,10 +7,6 @@ static int accumulated_damage = 0;
 static Vec3 coll_pos, last_coll_pos;
 static GOBJ *egg_gobj;
 static CmSubject *cam;
-static GOBJ *hud_score_gobj, *hud_best_gobj;
-static JOBJ *hud_score_jobj, *hud_best_jobj;
-static int canvas;
-static Text *hud_score_text, *hud_best_text;
 
 void Exit(GOBJ *menu) 
 {
@@ -151,41 +147,6 @@ void Event_Init(GOBJ *gobj)
     cam->boundtop_proj = 10;
     cam->boundbottom_proj = -10;
 
-    // hud setup
-    hud_score_gobj = GObj_Create(0, 0, 0);
-    GObj_AddObject(hud_score_gobj, 3, hud_score_jobj);
-    GObj_AddGXLink(hud_score_gobj, GXLink_Common, GXLINK_HUD, 80);
-
-    hud_best_gobj = GObj_Create(0, 0, 0);
-    GObj_AddObject(hud_best_gobj, 3, hud_best_jobj);
-    GObj_AddGXLink(hud_best_gobj, GXLink_Common, GXLINK_HUD, 80);
-    canvas = Text_CreateCanvas(2, 0, 0, 0, 0, GXLINK_HUD, 81, 19);
-    
-    // Create text objects
-    hud_score_text = Text_CreateText(2, canvas);
-    hud_score_text->kerning = 1;
-    hud_score_text->align = 0;
-    hud_score_text->use_aspect = 1;
-    hud_score_text->trans.X = 50;
-    hud_score_text->trans.Y = 25;
-    hud_score_text->viewport_scale.X = 1;
-    hud_score_text->viewport_scale.Y = 1;
-    
-    hud_best_text = Text_CreateText(2, canvas);
-    hud_best_text->kerning = 1;
-    hud_best_text->align = 0;
-    hud_best_text->use_aspect = 1;
-    hud_best_text->trans.X = 50;
-    hud_best_text->trans.Y = 40;
-    hud_best_text->scale.X = 0.35;
-    hud_best_text->scale.Y = 0.35;
-    hud_best_text->viewport_scale.X = 1;
-    hud_best_text->viewport_scale.Y = 1;
-
-    // dummy text
-    Text_AddSubtext(hud_score_text, 0, 0, "-");
-    Text_AddSubtext(hud_best_text, 0, 0, "-");
-    
     high_score = Events_GetSavedScore(stc_memcard->EventBackup.event);
 
     stc_match->end_kind = MATCHENDKIND_NONE;
@@ -244,29 +205,27 @@ void Event_Think(GOBJ *event)
         cam->cam_pos.Z = egg_data->pos.Z;
     }
 
-    // Update egg count, hide when paused
     if (Pause_CheckStatus(1) != 2)
     {
-        Text_SetText(hud_score_text, 0, "%d", egg_counter);
+        char score_text[16];
+        char best_text[32];
+        Rect score_rect = { -24.1f, 19.2f, 0, 0 };
+        Rect best_rect = { -22.6f, 17.7f, 0, 0 };
+        sprintf(score_text, "%d", egg_counter);
+        event_vars->HUD_DrawText(score_text, &score_rect, 1.f);
+
         if (stc_match->match.timer == MATCH_TIMER_COUNTUP)
         {
-            Text_SetText(hud_best_text, 0, "Free Practice");
-            Text_SetColor(hud_best_text, 0, &text_gold);
+            Rect free_practice_rect = { -24.6f, 17.6f, 0, 0 };
+            GXColor free_practice_color = {255, 211, 0, 255};
+            GXColor border_color = {0, 0, 0, 255};
+            event_vars->HUD_DrawTextEx("Free Practice", &free_practice_rect, 0.35f, free_practice_color, border_color, 1.f, 0);
         }
         else if (high_score > 0)
         {
-            Text_SetText(hud_best_text, 0, "Best: %d", high_score);
-            Text_SetColor(hud_best_text, 0, &text_white);
+            sprintf(best_text, "Best: %d", high_score);
+            event_vars->HUD_DrawText(best_text, &best_rect, 0.35f);
         }
-        else
-        {
-            Text_SetText(hud_best_text, 0, "");
-        }
-    } 
-    else
-    {
-        Text_SetText(hud_score_text, 0, "");
-        Text_SetText(hud_best_text, 0, "");
     }
 
     // After 1 minute and not in free practice

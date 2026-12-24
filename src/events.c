@@ -831,6 +831,7 @@ EventVars stc_event_vars = {
     .HUD_DrawRects = HUD_DrawRects,
     .HUD_DrawTris = HUD_DrawTris,
     .HUD_DrawText = HUD_DrawText,
+    .HUD_DrawTextEx = HUD_DrawTextEx,
     .HUD_DrawActionLogBar = HUD_DrawActionLogBar,
     .HUD_DrawActionLogKey = HUD_DrawActionLogKey,
     .HUD_DrawInfoPanel = HUD_DrawInfoPanel,
@@ -986,6 +987,7 @@ void HUD_DrawTextEx(
 
     Text *hud_text = *text_ptr;
 
+    hud_text->align = align;
     for (int i = 0; i < 4; ++i)
         Text_SetColor(hud_text, i, &border_color);
     Text_SetColor(hud_text, 4, &text_color);
